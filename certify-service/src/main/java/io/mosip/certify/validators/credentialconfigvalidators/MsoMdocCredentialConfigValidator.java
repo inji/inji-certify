@@ -7,12 +7,12 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.dto.CredentialConfigurationDTO;
+import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.core.util.MdocValueUtils;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
-import io.mosip.certify.utils.MDocProcessor;
 import io.mosip.certify.utils.MdlDataElements;
-import io.mosip.certify.utils.PhotoIdDataElements;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashSet;
@@ -86,12 +86,12 @@ public class MsoMdocCredentialConfigValidator {
      * @throws CertifyException when the template declares an element identifier of that namespace twice
      */
     public static List<String> findMissingPhotoIdElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
-        if (!"DataProvider".equals(pluginMode) || !PhotoIdDataElements.DOC_TYPE.equals(credentialConfig.getDocType())) {
+        if (!"DataProvider".equals(pluginMode) || !PhotoIdDTO.DOC_TYPE.equals(credentialConfig.getDocType())) {
             return List.of();
         }
         return declaredElements(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()),
-                PhotoIdDataElements.NAMESPACE, "Photo ID")
-                .map(PhotoIdDataElements::missingMandatory)
+                PhotoIdDTO.NAMESPACE, "Photo ID")
+                .map(PhotoIdDTO::missingMandatory)
                 .orElse(List.of());
     }
 
@@ -206,7 +206,7 @@ public class MsoMdocCredentialConfigValidator {
     private static void requireSupportedCborTags(JsonNode node, String path) {
         if (node.isObject()) {
             JsonNode tag = node.get(Constants.__CBOR_TAG);
-            if (tag != null && !(tag.isInt() && (tag.intValue() == MDocProcessor.FULL_DATE_TAG || tag.intValue() == MDocProcessor.TDATE_TAG))) {
+            if (tag != null && !(tag.isInt() && (tag.intValue() == MdocValueUtils.FULL_DATE_TAG || tag.intValue() == MdocValueUtils.TDATE_TAG))) {
                 throw new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED,
                         "The __cbor_tag at " + (path.isEmpty() ? "the top of the template" : path)
                                 + " must be the integer 0 (tdate) or 1004 (full-date).");

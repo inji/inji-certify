@@ -12,7 +12,11 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
+import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.core.util.MdocValueUtils;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CoseSignRequestDto;
 import io.mosip.kernel.signature.service.CoseSignatureService;
@@ -29,11 +33,9 @@ import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.KeyType;
 
@@ -48,6 +50,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import static io.mosip.certify.core.util.MdocValueUtils.FULL_DATE_TAG;
+import static io.mosip.certify.core.util.MdocValueUtils.TDATE_TAG;
+import static io.mosip.certify.core.util.MdocValueUtils.isDateOnly;
+import static io.mosip.certify.core.util.MdocValueUtils.isFullDate;
+import static io.mosip.certify.core.util.MdocValueUtils.isJpegOrJpeg2000;
+import static io.mosip.certify.core.util.MdocValueUtils.parseDateTime;
+import static io.mosip.certify.core.util.MdocValueUtils.tdate;
 
 /**
  * Utility class for mDoc (Mobile Document) specific operations.
@@ -66,28 +76,10 @@ public class MDocProcessor {
     private static final DateTimeFormatter VALIDITY_INFO_DATETIME_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'");
 
-    /** The CBOR tag of a full-date (RFC 8943). */
-    public static final int FULL_DATE_TAG = 1004;
-
-    /** The CBOR tag of a tdate, an RFC 3339 date-time (RFC 8949). */
-    public static final int TDATE_TAG = 0;
-
-    /** The leading bytes of a JPEG (SOI marker). */
-    private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
-
-    /** The leading bytes of a JPEG2000 codestream (SOC and SIZ markers). */
-    private static final byte[] JPEG2000_CODESTREAM_SIGNATURE = {(byte) 0xFF, 0x4F, (byte) 0xFF, 0x51};
-
-    /** The leading bytes of a JP2 file (the JPEG2000 signature box). */
-    private static final byte[] JP2_SIGNATURE = {0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20};
-
     /** The range a CBOR integer (major types 0 and 1) holds: -2^64 to 2^64 - 1 (RFC 8949, 3.1). */
     private static final BigInteger CBOR_INTEGER_MIN = BigInteger.ONE.shiftLeft(64).negate();
 
     private static final BigInteger CBOR_INTEGER_MAX = BigInteger.ONE.shiftLeft(64).subtract(BigInteger.ONE);
-
-    private static final String INVALID_PHOTO_ID_BIRTH_DATE =
-            "birth_date must be a full-date (YYYY-MM-DD) or a map with a full-date birth_date and an optional approximate_mask";
 
     private final ObjectMapper objectMapper;
 
@@ -97,6 +89,9 @@ public class MDocProcessor {
 
     private final KeymanagerService keymanagerService;
 
+    /** Checks the Photo ID elements through PhotoIdDTO. */
+    private final Validator validator;
+
     /** The time the validityInfo dates are taken from. */
     private final Clock clock;
 
@@ -104,8 +99,9 @@ public class MDocProcessor {
     public MDocProcessor(ObjectMapper objectMapper,
                          MDocConfig mDocConfig,
                          CoseSignatureService coseSignatureService,
-                         KeymanagerService keymanagerService) {
-        this(objectMapper, mDocConfig, coseSignatureService, keymanagerService, Clock.systemUTC());
+                         KeymanagerService keymanagerService,
+                         Validator validator) {
+        this(objectMapper, mDocConfig, coseSignatureService, keymanagerService, validator, Clock.systemUTC());
     }
 
     /** With the clock the validityInfo dates are taken from, so that tests can fix the time. */
@@ -113,11 +109,13 @@ public class MDocProcessor {
                   MDocConfig mDocConfig,
                   CoseSignatureService coseSignatureService,
                   KeymanagerService keymanagerService,
+                  Validator validator,
                   Clock clock) {
         this.objectMapper = objectMapper;
         this.mDocConfig = mDocConfig;
         this.coseSignatureService = coseSignatureService;
         this.keymanagerService = keymanagerService;
+        this.validator = validator;
         this.clock = clock;
     }
 
@@ -275,7 +273,7 @@ public class MDocProcessor {
         if (!(value instanceof String text)) {
             return null;
         }
-        if (isDateOnlyString(text)) {
+        if (isDateOnly(text)) {
             return LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE).atStartOfDay(ZoneOffset.UTC);
         }
         ZonedDateTime dateTime = parseDateTime(text);
@@ -284,19 +282,6 @@ public class MDocProcessor {
         }
         ZonedDateTime startOfDay = dateTime.truncatedTo(ChronoUnit.DAYS);
         return startOfDay.equals(dateTime) ? startOfDay : startOfDay.plusDays(1);
-    }
-
-    /** An RFC 3339 date-time in UTC, preserving precision for boundary calculations, or null. */
-    private static ZonedDateTime parseDateTime(String text) {
-        try {
-            if (!text.matches("\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})")) {
-                return null;
-            }
-            return OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                    .atZoneSameInstant(ZoneOffset.UTC);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
     }
 
     /** A validityInfo date written out in the template is refused: only its placeholder is accepted. */
@@ -388,7 +373,7 @@ public class MDocProcessor {
                 Object tag = map.get(Constants.__CBOR_TAG);
                 Object content = map.get(Constants.__CBOR_VALUE);
                 if (Integer.valueOf(FULL_DATE_TAG).equals(tag)) {
-                    if (!(content instanceof String text && isDateOnlyString(text))) {
+                    if (!(content instanceof String text && isDateOnly(text))) {
                         throw new IllegalArgumentException(identifier + ": a value tagged 1004 must be a full-date (YYYY-MM-DD)");
                     }
                 } else if (Integer.valueOf(TDATE_TAG).equals(tag)) {
@@ -513,9 +498,35 @@ public class MDocProcessor {
      * signing failure. calculateDigests then only tags and decodes them: a byte string can't cross the JSON
      * hand-off to addProof, so it is decoded there.
      */
-    private static void requireValidElements(Map<String, Object> nameSpaces) {
+    private void requireValidElements(Map<String, Object> nameSpaces) {
         requireValidNamespaceElements(nameSpaces, MdlDataElements.NAMESPACE, MDocProcessor::requireValidMdlElement);
-        requireValidNamespaceElements(nameSpaces, PhotoIdDataElements.NAMESPACE, MDocProcessor::requireValidPhotoIdElement);
+        requireValidPhotoIdElements(nameSpaces);
+    }
+
+    /**
+     * The org.iso.23220.1 elements are mapped by element identifier onto a PhotoIdDTO, whose validation
+     * (PhotoIdValidator) checks each value against the encoding ISO/IEC TS 23220-2 gives its element. The
+     * first invalid element in template order fails issuance. Mandatory elements are checked on Add and
+     * Update of the configuration, not here.
+     */
+    private void requireValidPhotoIdElements(Map<String, Object> nameSpaces) {
+        if (!(nameSpaces.get(PhotoIdDTO.NAMESPACE) instanceof List<?> elements)) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (Object element : elements) {
+            Map<?, ?> item = (Map<?, ?>) element;
+            values.put((String) item.get(Constants.ELEMENT_IDENTIFIER), item.get(Constants.ELEMENT_VALUE));
+        }
+        Map<String, String> errors = new HashMap<>();
+        for (ConstraintViolation<PhotoIdDTO> violation : validator.validate(objectMapper.convertValue(values, PhotoIdDTO.class))) {
+            errors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
+        }
+        for (String identifier : values.keySet()) {
+            if (errors.containsKey(identifier)) {
+                throw new IllegalArgumentException(errors.get(identifier));
+            }
+        }
     }
 
     private static void requireValidNamespaceElements(Map<String, Object> nameSpaces, String namespace,
@@ -564,67 +575,11 @@ public class MDocProcessor {
         }
     }
 
-    /**
-     * ISO/IEC TS 23220-4, Annex C: birth_date is a full-date or a birth_date map, issue_date and expiry_date
-     * are full-dates only and portrait_capture_date a date-time, as text or already tagged (1004, 0) by the
-     * template; age_in_years and age_birth_year are unsigned integers; every age_over_NN is a boolean;
-     * portrait is a byte string, which
-     * Certify requires to be a JPEG or JPEG2000 image. The messages leave the value out so that a holder's
-     * data does not end up in the logs.
-     */
-    private static void requireValidPhotoIdElement(String identifier, Object value) {
-        if (PhotoIdDataElements.BIRTH_DATE.equals(identifier)) {
-            requirePhotoIdBirthDate(value);
-        } else if (PhotoIdDataElements.FULL_DATE.contains(identifier)) {
-            if (!isFullDate(value)) {
-                throw new IllegalArgumentException(identifier + " must be a full-date (YYYY-MM-DD)");
-            }
-        } else if (PhotoIdDataElements.TDATE.contains(identifier)) {
-            if (tdate(value) == null) {
-                throw new IllegalArgumentException(identifier + " must be an RFC 3339 date-time");
-            }
-        } else if (PhotoIdDataElements.isByteString(identifier)) {
-            requireByteString(identifier, value, PhotoIdDataElements.PORTRAIT.equals(identifier));
-        } else if ("age_in_years".equals(identifier) || "age_birth_year".equals(identifier)) {
-            boolean unsignedInteger =
-                    (value instanceof Integer i && i >= 0)
-                    || (value instanceof Long l && l >= 0)
-                    || (value instanceof BigInteger b && b.signum() >= 0);
-            if (!unsignedInteger) {
-                throw new IllegalArgumentException(identifier + " must be an unsigned integer");
-            }
-        } else if (PhotoIdDataElements.isAgeOver(identifier) && !(value instanceof Boolean)) {
-            // A quoted "true" is text, which a verifier reading the attestation would not accept as one.
-            throw new IllegalArgumentException(identifier + " must be a boolean (true or false), not text or a number");
-        }
-    }
-
-    /**
-     * ISO/IEC TS 23220-2, 6.3.1.1.3: birth_date is a full-date, or a map with a full-date birth_date and an
-     * optional approximate_mask of eight digits, each 0 or 1, and no other keys. A value the template tagged
-     * itself counts as the full-date form.
-     */
-    private static void requirePhotoIdBirthDate(Object value) {
-        if (!(value instanceof Map<?, ?> map) || map.containsKey(Constants.__CBOR_TAG)) {
-            if (!isFullDate(value)) {
-                throw new IllegalArgumentException(INVALID_PHOTO_ID_BIRTH_DATE);
-            }
-            return;
-        }
-        if (!PhotoIdDataElements.BIRTH_DATE_KEYS.containsAll(map.keySet()) || !isFullDate(map.get(PhotoIdDataElements.BIRTH_DATE))) {
-            throw new IllegalArgumentException(INVALID_PHOTO_ID_BIRTH_DATE);
-        }
-        if (map.containsKey(PhotoIdDataElements.APPROXIMATE_MASK)
-                && !(map.get(PhotoIdDataElements.APPROXIMATE_MASK) instanceof String mask && mask.matches("[01]{8}"))) {
-            throw new IllegalArgumentException("birth_date: approximate_mask must be 8 digits, each 0 or 1");
-        }
-    }
-
     /** A checked birth_date: the full-date, alone or inside the map, becomes tag 1004. */
     private static Object asPhotoIdBirthDate(Object value) {
         if (value instanceof Map<?, ?> map && !map.containsKey(Constants.__CBOR_TAG)) {
             Map<Object, Object> encoded = new HashMap<>(map);
-            encoded.put(PhotoIdDataElements.BIRTH_DATE, asFullDate(map.get(PhotoIdDataElements.BIRTH_DATE)));
+            encoded.put(PhotoIdDTO.BIRTH_DATE, asFullDate(map.get(PhotoIdDTO.BIRTH_DATE)));
             return encoded;
         }
         return asFullDate(value);
@@ -653,7 +608,7 @@ public class MDocProcessor {
         if (MdlDataElements.NAMESPACE.equals(namespace)) {
             return encodeMdlElement(element);
         }
-        if (PhotoIdDataElements.NAMESPACE.equals(namespace)) {
+        if (PhotoIdDTO.NAMESPACE.equals(namespace)) {
             return encodePhotoIdElement(element);
         }
         return element;
@@ -669,13 +624,13 @@ public class MDocProcessor {
         String identifier = (String) element.get(Constants.ELEMENT_IDENTIFIER);
         Object value = element.get(Constants.ELEMENT_VALUE);
         Object encoded = value;
-        if (PhotoIdDataElements.BIRTH_DATE.equals(identifier)) {
+        if (PhotoIdDTO.BIRTH_DATE.equals(identifier)) {
             encoded = asPhotoIdBirthDate(value);
-        } else if (PhotoIdDataElements.FULL_DATE.contains(identifier)) {
+        } else if (PhotoIdDTO.ISSUE_DATE.equals(identifier) || PhotoIdDTO.EXPIRY_DATE.equals(identifier)) {
             encoded = asFullDate(value);
-        } else if (PhotoIdDataElements.TDATE.contains(identifier)) {
+        } else if (PhotoIdDTO.PORTRAIT_CAPTURE_DATE.equals(identifier)) {
             encoded = createCBORTaggedDateTime(tdate(value).format(VALIDITY_INFO_DATETIME_FORMATTER));
-        } else if (PhotoIdDataElements.isByteString(identifier)) {
+        } else if (PhotoIdDTO.PORTRAIT.equals(identifier)) {
             encoded = decodeBase64(identifier, (String) value);
         }
         return withEncodedValue(element, value, encoded);
@@ -769,32 +724,9 @@ public class MDocProcessor {
         }
     }
 
-    /** Whether the value is a date (YYYY-MM-DD) as text, or one the template already tagged 1004. */
-    private static boolean isFullDate(Object value) {
-        Object date = value instanceof String ? value : tagContent(value, FULL_DATE_TAG);
-        return date instanceof String text && isDateOnlyString(text);
-    }
-
     /** A checked full-date: text becomes tag 1004, and one the template already tagged is kept. */
     private static Object asFullDate(Object value) {
         return value instanceof String text ? createCBORTaggedDate(text) : value;
-    }
-
-    /** The content of a value the template tagged with this CBOR tag, or null. */
-    private static Object tagContent(Object value, int tag) {
-        if (value instanceof Map<?, ?> tagged && Integer.valueOf(tag).equals(tagged.get(Constants.__CBOR_TAG))) {
-            return tagged.get(Constants.__CBOR_VALUE);
-        }
-        return null;
-    }
-
-    /** A date-time, as text or already tagged 0 by the template, in UTC; null when the value is not one. */
-    private static ZonedDateTime tdate(Object value) {
-        Object dateTimeText = value instanceof String ? value : tagContent(value, TDATE_TAG);
-        if (dateTimeText instanceof String text && !isDateOnlyString(text)) {
-            return parseDateTime(text);
-        }
-        return null;
     }
 
     /**
@@ -809,36 +741,13 @@ public class MDocProcessor {
         return asFullDate(value);
     }
 
-    /**
-     * Accepts base64 and base64url, with or without padding, alone or as a base64 data URI
-     * (data:image/jpeg;base64,...), the form identity sources keep photos in.
-     */
+    /** Base64 text decoded (MdocValueUtils.decodeBase64); text that is not base64 fails naming the element. */
     private static byte[] decodeBase64(String identifier, String text) {
-        String base64 = text.trim();
-        int comma = base64.indexOf(',');
-        if (base64.startsWith("data:") && comma > 0 && base64.substring(0, comma).endsWith(";base64")) {
-            base64 = base64.substring(comma + 1);
-        }
-        try {
-            return Base64.getDecoder().decode(base64.replace('-', '+').replace('_', '/'));
-        } catch (IllegalArgumentException e) {
+        byte[] bytes = MdocValueUtils.decodeBase64(text);
+        if (bytes == null) {
             throw new IllegalArgumentException(identifier + " must be base64 encoded");
         }
-    }
-
-    /**
-     * The portrait must be JPEG or JPEG2000 (ISO/IEC 18013-5, 7.2.2), recognised by its leading bytes:
-     * a JPEG, a JPEG2000 codestream or a JP2 file.
-     */
-    private static boolean isJpegOrJpeg2000(byte[] image) {
-        return startsWith(image, JPEG_SIGNATURE)
-                || startsWith(image, JPEG2000_CODESTREAM_SIGNATURE)
-                || startsWith(image, JP2_SIGNATURE);
-    }
-
-    private static boolean startsWith(byte[] bytes, byte[] prefix) {
-        return bytes.length >= prefix.length
-                && Arrays.equals(bytes, 0, prefix.length, prefix, 0, prefix.length);
+        return bytes;
     }
 
     public static byte[] encodeToCBOR(Object obj) throws Exception {
@@ -980,18 +889,6 @@ public class MDocProcessor {
         return new UnicodeString(obj.toString());
     }
 
-
-    /**
-     * Checks if a string represents a date-only value (YYYY-MM-DD)
-     */
-    private static boolean isDateOnlyString(String str) {
-        try {
-            LocalDate.parse(str, DateTimeFormatter.ISO_LOCAL_DATE);
-            return str.matches("\\d{4}-\\d{2}-\\d{2}");
-        } catch (DateTimeParseException e) {
-            return false;
-        }
-    }
 
     /**
      * Creates a CBOR tagged date (tag 1004) for date-only strings
