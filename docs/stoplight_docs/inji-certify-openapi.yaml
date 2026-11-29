@@ -1322,9 +1322,8 @@ paths:
                   credentialStatus:
                     statusPurpose: revocation
                     statusListIndex: 5
-                    id: 'http://localhost:8090/v1/certify/status-list/7bf52e81-f3bb-40ec-a0f9-a714847fd067#5'
                     type: BitstringStatusListEntry
-                    statusListCredential: 'http://localhost:8090/v1/certify/status-list/7bf52e81-f3bb-40ec-a0f9-a714847fd067'
+                    statusListCredential: '7bf52e81-f3bb-40ec-a0f9-a714847fd067'
                   status: false
       responses:
         '200':
@@ -1345,7 +1344,7 @@ paths:
         '403':
           description: Forbidden - Caller does not have permission.
         '404':
-          description: Not Found - The specified credentialId or statusListCredential does not exist.
+          description: 'No status list credential exists for the given statusListCredential ID.'
         '409':
           description: 'Conflict - The requested status update cannot be performed.'
         '500':
@@ -2433,8 +2432,7 @@ components:
             id:
               type: string
               nullable: true
-              description: 'The identifier for the credential status entry itself (e.g., https://example.com/status/1#123). Optional, system may generate/manage.'
-              format: uri
+              description: 'Optional. If sent, it must equal statusListCredential.'
             type:
               type: string
               nullable: true
@@ -2451,8 +2449,7 @@ components:
             statusListCredential:
               type: string
               nullable: true
-              description: The URL/ID of the Status List VC document to use. Required if using StatusList.
-              format: uri
+              description: 'The UUID of the Status List Credential (status_list_credential.id), not the status list URL.'
           required:
             - statusListIndex
             - statusListCredential
