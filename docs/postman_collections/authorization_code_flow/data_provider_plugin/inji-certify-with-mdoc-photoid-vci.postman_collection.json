@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "06bd3d30-54ae-4a20-985b-f85157a306ec",
-    "name": "Inji Certify With Mock Photo ID VCI",
-    "description": "Issues an ISO/IEC TS 23220 Photo ID (docType org.iso.23220.photoid.1, `PhotoIDCredential`) as an mso_mdoc. Certify must run in DataProvider mode with the `mock-photoid` profile (docker-compose: `active_profile_env=default,mock-photoid`), which reads the holders' data from photo_id_data.csv. Uses the `ENV Mock Identity Bearer` environment; individual_id must be an `id` in photo_id_data.csv. `PhotoIDCredential` is seeded by certify_init.sql, so run \"Add New Config\" only on a database without it.",
+    "name": "Inji Certify With mDoc Photo ID VCI",
+    "description": "Issues an ISO/IEC TS 23220 Photo ID (docType org.iso.23220.photoid.1, `PhotoIDCredential`) as an mso_mdoc. Certify must run in DataProvider mode with the `mdoc-photoid` profile (docker-compose: `active_profile_env=default,mdoc-photoid`), which reads the holders' data from photo_id_data.csv. Uses the `ENV Mock Identity Bearer` environment; individual_id must be an `id` in photo_id_data.csv. `PhotoIDCredential` is seeded by certify_init.sql, so run \"Add New Config\" only on a database without it.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

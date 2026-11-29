@@ -272,7 +272,7 @@ VALUES (
     NULL  -- upd_dtimes (optional)
 );
 
--- Photo ID (mock-photoid profile): an ISO/IEC TS 23220 Photo ID in mso_mdoc, built and signed by Certify
+-- Photo ID (mdoc-photoid profile): an ISO/IEC TS 23220 Photo ID in mso_mdoc, built and signed by Certify
 -- from the photo_id_data.csv row. Its elements are in two namespaces: org.iso.23220.1 and org.iso.23220.photoid.1.
 INSERT INTO certify.credential_config (
     credential_config_key_id,

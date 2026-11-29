@@ -144,7 +144,7 @@ Certify now builds the Mobile Security Object and encodes the mDL data elements 
 
 ## `mso_mdoc` credentials other than the mDL: ISO/IEC TS 23220 Photo ID
 
-Certify issues an ISO/IEC TS 23220 Photo ID (docType `org.iso.23220.photoid.1`) as it issues the mDL ([#1181](https://github.com/inji/inji-certify/issues/1181)), and the docker-compose setup includes one (`mock-photoid` profile, `PhotoIDCredential`). The full template rules are in [Credential Issuer Configuration](./Credential_Issuer_Configuration.md#mso_mdoc-templates). In DataProvider plugin mode:
+Certify issues an ISO/IEC TS 23220 Photo ID (docType `org.iso.23220.photoid.1`) as it issues the mDL ([#1181](https://github.com/inji/inji-certify/issues/1181)), and the docker-compose setup includes one (`mdoc-photoid` profile, `PhotoIDCredential`). The full template rules are in [Credential Issuer Configuration](./Credential_Issuer_Configuration.md#mso_mdoc-templates). In DataProvider plugin mode:
 
 - **Photo ID elements:** in the `org.iso.23220.1` namespace, `portrait` is encoded as a byte string and must be a JPEG or JPEG2000 image, `issue_date` and `expiry_date` as full-dates (a date-time is rejected, unlike the mDL), `portrait_capture_date` as a tdate, and `birth_date` as a full-date, alone or inside a `{"birth_date": ..., "approximate_mask": ...}` map; `age_in_years` and `age_birth_year` must be unsigned integers, and every `age_over_NN` must be a boolean. An invalid value fails issuance with `mdoc_template_processing_failed` (before signing).
 - **Mandatory Photo ID elements:** Add and Update reject an `org.iso.23220.photoid.1` template missing an ISO/IEC TS 23220-4 (Annex C) mandatory element, with the new error code `photo_id_mandatory_fields_missing`, as they do for the mDL.
