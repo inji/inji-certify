@@ -315,8 +315,8 @@ public class PreAuthorizedCodeService {
         // A code with no stored data is unknown, evicted by the cache TTL, or already redeemed
         // (claiming evicts the data), so it is refused before any of its fields are read.
         if (codeData == null) {
-            log.error("Pre-authorized code already used or invalid");
-            throw new CertifyException(ErrorConstants.INVALID_GRANT, "Pre-authorized code has already been used  or invalid");
+            log.error("Pre-authorized code not found or already redeemed");
+            throw new CertifyException(ErrorConstants.INVALID_GRANT, "Pre-authorized code has already been used or invalid");
         }
 
         // Expiry is checked before the code is claimed. An expired code can never be redeemed
@@ -329,8 +329,8 @@ public class PreAuthorizedCodeService {
         // Atomically claim the live code: only the first caller succeeds, every other one is
         // refused as already used.
         if (!vciCacheService.claimPreAuthCode(request.getPre_authorized_code())) {
-            log.error("Pre-authorized code already used or invalid");
-            throw new CertifyException(ErrorConstants.INVALID_GRANT, "Pre-authorized code has already been used  or invalid");
+            log.error("Pre-authorized code claimed by a concurrent request");
+            throw new CertifyException(ErrorConstants.INVALID_GRANT, "Pre-authorized code has already been used or invalid");
         }
 
         // Validate transaction code if required
