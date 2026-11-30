@@ -56,13 +56,15 @@ public class MsoMdocCredentialConfigValidator {
 
     /**
      * An mDL template must declare every ISO/IEC 18013-5 Table 5 mandatory element in the
-     * org.iso.18013.5.1 namespace. Checked in DataProvider mode only, where Certify builds the mDL
+     * org.iso.18013.5.1 namespace, with an elementValue other than null: a null element is left out at
+     * issuance, so it counts as missing. Checked in DataProvider mode only, where Certify builds the mDL
      * from the template; in VCIssuance mode the plugin builds it. A value may be an unquoted reference
      * such as "elementValue": ${drivingPrivileges}. A template whose mDL identifiers are only known once
      * Velocity renders it (a directive such as #foreach, or nameSpaces, the mDL namespace, its element list,
      * an element or an identifier that is a reference such as ${elements} or ${element.id}) is not checked.
      *
-     * @return the mandatory elements the template does not declare, empty when none are missing
+     * @return the mandatory elements the template does not declare, or declares with a null elementValue,
+     *         empty when none are missing
      * @throws CertifyException when the template declares an mDL element identifier twice
      */
     public static List<String> findMissingMdlElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
@@ -82,7 +84,8 @@ public class MsoMdocCredentialConfigValidator {
      * org.iso.23220.1 namespace, as an mDL template must declare its own (see findMissingMdlElements, whose
      * rules for DataProvider mode, unquoted references and templates only known once rendered apply here too).
      *
-     * @return the mandatory elements the template does not declare, empty when none are missing
+     * @return the mandatory elements the template does not declare, or declares with a null elementValue,
+     *         empty when none are missing
      * @throws CertifyException when the template declares an element identifier of that namespace twice
      */
     public static List<String> findMissingPhotoIdElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
@@ -222,10 +225,14 @@ public class MsoMdocCredentialConfigValidator {
 
     /**
      * The identifiers in the given namespace of a document (named in the duplicate message, such as mDL), or
-     * empty when they are only known after rendering.
+     * empty when they are only known after rendering. An element whose elementValue is the literal null is
+     * left out at issuance, so it is not counted as declared; it still counts towards duplicates. A value
+     * that only renders as null, such as an unquoted ${portrait}, can't be seen here and is left out at
+     * issuance.
      */
     private static Optional<Set<String>> declaredElements(String template, String namespace, String document) {
         Set<String> declared = new HashSet<>();
+        Set<String> identifiers = new HashSet<>();
         if (template == null || template.isBlank()) {
             return Optional.of(declared);
         }
@@ -257,10 +264,13 @@ public class MsoMdocCredentialConfigValidator {
             if (identifier.contains("$")) {
                 return Optional.empty();
             }
-            if (!declared.add(identifier)) {
+            if (!identifiers.add(identifier)) {
                 // A verifier asking for this element could not tell which of the two values is the document's.
                 throw new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED,
                         "Duplicate " + document + " element identifier: " + identifier + ".");
+            }
+            if (!item.path(Constants.ELEMENT_VALUE).isNull()) {
+                declared.add(identifier);
             }
         }
         return Optional.of(declared);

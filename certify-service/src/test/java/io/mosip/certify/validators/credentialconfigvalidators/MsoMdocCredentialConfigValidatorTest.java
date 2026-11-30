@@ -523,6 +523,51 @@ class MsoMdocCredentialConfigValidatorTest {
     }
 
     @Test
+    void should_reportMandatoryElementAsMissing_when_mdlTemplateSetsItToNull() {
+        // a null element is left out at issuance, so the mDL would be issued without it
+        Map<String, String> elements = valuesOf(MdlDataElements.MANDATORY);
+        elements.put("family_name", "null");
+        elements.put("portrait", "null");
+        CredentialConfigurationDTO config = mdlConfig(templateWithValues(MdlDataElements.NAMESPACE, elements));
+
+        assertEquals(List.of("family_name", "portrait"),
+                MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider"));
+    }
+
+    @Test
+    void should_reportMandatoryElementAsMissing_when_photoIdTemplateSetsItToNull() {
+        Map<String, String> elements = valuesOf(PhotoIdDTO.mandatoryElements());
+        elements.put("portrait", "null");
+        elements.put("age_over_18", "null");
+        CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDTO.NAMESPACE, elements));
+
+        assertEquals(List.of("portrait", "age_over_18"),
+                MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+    }
+
+    @Test
+    void should_reportNothing_when_onlyAnOptionalElementIsNullOrAMandatoryOneIsAnUnquotedReference() {
+        // an unquoted ${portrait} may render as null, but that is only known at issuance
+        Map<String, String> elements = valuesOf(PhotoIdDTO.mandatoryElements());
+        elements.put("nationality", "null");
+        elements.put("portrait", "${portrait}");
+        CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDTO.NAMESPACE, elements));
+
+        assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider").isEmpty());
+    }
+
+    @Test
+    void should_reject_when_anElementIsDeclaredTwiceAndOneCopyIsNull() {
+        String template = "{\"docType\": \"${_doctype}\", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
+                + "{\"elementIdentifier\": \"family_name\", \"elementValue\": null}, "
+                + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}}";
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
+        assertEquals("Duplicate mDL element identifier: family_name.", exception.getMessage());
+    }
+
+    @Test
     void should_notCheckPhotoIdElements_when_docTypeIsNotPhotoIdOrPluginModeIsVcIssuance() {
         String template = mdlTemplate(PhotoIdDTO.NAMESPACE, List.of("family_name"));
         CredentialConfigurationDTO otherDocType = photoIdConfig(template);
@@ -660,5 +705,20 @@ class MsoMdocCredentialConfigValidatorTest {
                 .collect(Collectors.joining(", "));
         String template = "{\"docType\": \"${_doctype}\", \"nameSpaces\": {\"" + namespace + "\": [" + items + "]}}";
         return Base64.getEncoder().encodeToString(template.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Each element with the text value "x", in order, as raw JSON values that a test can replace. */
+    private static Map<String, String> valuesOf(List<String> elements) {
+        Map<String, String> values = new LinkedHashMap<>();
+        elements.forEach(element -> values.put(element, "\"x\""));
+        return values;
+    }
+
+    /** A template whose elementValues are written as given: "null", "\"text\"" or an unquoted "${reference}". */
+    private static String templateWithValues(String namespace, Map<String, String> elements) {
+        String items = elements.entrySet().stream()
+                .map(element -> "{\"elementIdentifier\": \"" + element.getKey() + "\", \"elementValue\": " + element.getValue() + "}")
+                .collect(Collectors.joining(", "));
+        return base64("{\"docType\": \"${_doctype}\", \"nameSpaces\": {\"" + namespace + "\": [" + items + "]}}");
     }
 }

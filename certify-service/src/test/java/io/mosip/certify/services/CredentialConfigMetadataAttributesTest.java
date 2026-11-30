@@ -631,7 +631,7 @@ public class CredentialConfigMetadataAttributesTest {
 
         Assert.assertEquals(ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING, exception.getErrorCode());
         Assert.assertEquals("A Photo ID template must contain every ISO/IEC TS 23220-4 (Annex C) mandatory element in the "
-                        + "org.iso.23220.1 namespace. Missing: given_name, birth_date, portrait, issue_date, expiry_date, "
+                        + "org.iso.23220.1 namespace, with a value other than null. Missing: given_name, birth_date, portrait, issue_date, expiry_date, "
                         + "issuing_authority, issuing_country, age_over_18.", exception.getMessage());
         verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
