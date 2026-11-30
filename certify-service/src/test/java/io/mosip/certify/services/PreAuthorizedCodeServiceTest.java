@@ -472,6 +472,8 @@ public class PreAuthorizedCodeServiceTest {
                 () -> preAuthorizedCodeService.exchangePreAuthorizedCode(tokenRequest));
 
         Assert.assertEquals("tx_code_required", exception.getErrorCode());
+        // A missing tx_code is checked after the claim, so the code is consumed: one guess per code.
+        verify(vciCacheService).claimPreAuthCode(preAuthCode);
     }
 
     @Test
@@ -496,5 +498,7 @@ public class PreAuthorizedCodeServiceTest {
                 () -> preAuthorizedCodeService.exchangePreAuthorizedCode(tokenRequest));
 
         Assert.assertEquals("tx_code_mismatch", exception.getErrorCode());
+        // A wrong tx_code is checked after the claim, so the code is consumed: one guess per code.
+        verify(vciCacheService).claimPreAuthCode(preAuthCode);
     }
 }
