@@ -165,7 +165,7 @@ To run folder **4. VCI** in one go, right-click it and choose **Run folder**, ke
 |---|---|---|
 | `invalid_individual_id` at **3. Send OTP** | The `individual_id` is not a holder in this eSignet | Use `2154189532` or `8267411571` on collab |
 | `invalid_client` at **6. Get Tokens V2** | `clientId` and `privateKey_jwk` don't match a client registered on this eSignet, or `aud` is wrong | Keep the environment's `wallet-demo` key and set `aud` as above |
-| `mso_mdoc_config_exists` at **Add New Config** | `PhotoIDCredential` is already in the database | Skip it; the configuration is already there |
+| `mso_mdoc_config_exists` at **Add New Config** | A configuration already uses this docType | Get `PhotoIDCredential` and confirm its settings. Skip Add only if it is the expected configuration. Otherwise, resolve the conflicting configuration before continuing. |
 | `unknown_credential_configuration` at **8** | **Add New Config** was not run | Run it, then repeat step 8 |
 | `mdoc_template_processing_failed` at **8** | A CSV value does not have the form the Photo ID needs; the message names the element, for example `portrait must be a JPEG or JPEG2000 image` | Fix that value in `photo_id_data.csv` and recreate Certify |
 | `mdoc_template_processing_failed` at **8** although the CSV looks right | Certify is not running the `mdoc-photoid` profile, so it read another credential's CSV, which has no Photo ID columns | Check `active_profile_env` (step 4) and recreate Certify |

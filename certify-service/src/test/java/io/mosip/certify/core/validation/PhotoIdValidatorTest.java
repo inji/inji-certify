@@ -206,14 +206,15 @@ class PhotoIdValidatorTest {
     }
 
     @Test
-    void should_reject_when_familyOrGivenNameIsNotText() {
-        // ISO/IEC TS 23220-2, Table 2: both are tstr; a number from an unquoted reference is not converted
-        for (String identifier : List.of("family_name", "given_name")) {
+    void should_reject_when_aTextElementIsNotText() {
+        // ISO/IEC TS 23220-2, Table 2: these are tstr; a number from an unquoted reference is not converted
+        for (String identifier : List.of("family_name", "given_name", "issuing_authority", "issuing_country")) {
             for (Object value : List.of(42, 4.2, true, Map.of("name", "Doe"), List.of("Doe"))) {
                 assertEquals(identifier + " must be text", rejectionMessage(identifier, value), identifier + "=" + value);
             }
         }
-        assertEquals(Map.of(), violations(Map.of("family_name", "Doe", "given_name", "John")));
+        assertEquals(Map.of(), violations(Map.of("family_name", "Doe", "given_name", "John",
+                "issuing_authority", "Regional Identity Office, Bengaluru", "issuing_country", "IN")));
     }
 
     @Test
