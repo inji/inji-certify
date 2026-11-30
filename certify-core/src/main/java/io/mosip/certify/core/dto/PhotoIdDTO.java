@@ -5,7 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.validation.ValidPhotoId;
 import jakarta.validation.constraints.NotNull;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -124,10 +127,24 @@ public class PhotoIdDTO {
 
     /**
      * Every other element of the namespace, by element identifier. Any age_over_NN other than age_over_18
-     * lands here and must be a boolean; the rest are not checked.
+     * lands here and must be a boolean; the rest are not checked. It has no generated getter or setter, so
+     * Jackson sees no otherElements property: an element named otherElements is added here like any other
+     * instead of replacing the map, which would drop the age_over_NN values collected before it.
      */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private final Map<String, Object> otherElements = new LinkedHashMap<>();
+
+    /** Collects an element that has no field of its own. */
     @JsonAnySetter
-    private Map<String, Object> otherElements = new LinkedHashMap<>();
+    public void addOtherElement(String identifier, Object value) {
+        otherElements.put(identifier, value);
+    }
+
+    /** The elements that have no field of their own, by element identifier, in template order. */
+    public Map<String, Object> otherElements() {
+        return otherElements;
+    }
 
     /** The element identifiers every Photo ID must carry, in Table C.1 order. */
     public static List<String> mandatoryElements() {

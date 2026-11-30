@@ -1307,6 +1307,22 @@ public class MDocProcessorTest {
     }
 
     @Test
+    public void should_reject_when_photoIdAgeOverIsFollowedByAnElementNamedOtherElements() {
+        // otherElements is the DTO's catch-all map; an element with that name must not replace it and hide age_over_21
+        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
+                + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "{\"elementIdentifier\": \"age_over_21\", \"elementValue\": \"yes\"},"
+                + "{\"elementIdentifier\": \"otherElements\", \"elementValue\": {\"x\": 1}}]}}";
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        assertEquals("Error processing templated JSON: age_over_21 must be a boolean (true or false), not text or a number",
+                exception.getMessage());
+    }
+
+    @Test
     public void should_accept_when_photoIdAgeInYearsAndBirthYearAreUnsignedIntegers() throws Exception {
         for (Object value : List.of(0, 41, 1985L, new BigInteger("18446744073709551615"))) {
             String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","

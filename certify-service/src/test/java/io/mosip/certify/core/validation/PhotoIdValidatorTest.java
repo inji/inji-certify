@@ -168,6 +168,18 @@ class PhotoIdValidatorTest {
     }
 
     @Test
+    void should_reject_when_anAgeOverIsFollowedByAnElementNamedOtherElements() {
+        // an element named otherElements must not replace the map holding the age_over_NN values before it
+        Map<String, Object> photoId = new LinkedHashMap<>();
+        photoId.put("age_over_21", "yes");
+        photoId.put("otherElements", Map.of("x", 1));
+
+        assertEquals(Map.of("age_over_21", "age_over_21 must be a boolean (true or false), not text or a number"),
+                violations(photoId));
+        assertEquals(Map.of("age_over_21", "yes", "otherElements", Map.of("x", 1)), toPhotoId(photoId).otherElements());
+    }
+
+    @Test
     void should_reject_when_anAgeOverIsNotABoolean() {
         // a quoted "true" is the usual mistake: "elementValue": "${ageOver18}" instead of ${ageOver18}
         for (String identifier : List.of("age_over_18", "age_over_21")) {
@@ -259,7 +271,7 @@ class PhotoIdValidatorTest {
     void should_keepElementsWithoutAField_when_theNamespaceIsMappedToTheDto() {
         PhotoIdDTO photoId = toPhotoId(validPhotoId());
 
-        assertEquals(Map.of("nationality", "IN", "age_over_65", false), photoId.getOtherElements());
+        assertEquals(Map.of("nationality", "IN", "age_over_65", false), photoId.otherElements());
         assertEquals("Doe", photoId.getFamilyName());
         assertEquals(true, photoId.getAgeOver18());
     }

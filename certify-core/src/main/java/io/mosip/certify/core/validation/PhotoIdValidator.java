@@ -54,7 +54,7 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
         valid &= requireUnsignedInteger(context, AGE_IN_YEARS, photoId.getAgeInYears());
         valid &= requireUnsignedInteger(context, AGE_BIRTH_YEAR, photoId.getAgeBirthYear());
         valid &= requireBoolean(context, AGE_OVER_18, photoId.getAgeOver18());
-        for (Map.Entry<String, Object> element : photoId.getOtherElements().entrySet()) {
+        for (Map.Entry<String, Object> element : photoId.otherElements().entrySet()) {
             if (AGE_OVER_NN.matcher(element.getKey()).matches()) {
                 valid &= requireBoolean(context, element.getKey(), element.getValue());
             }

@@ -42,10 +42,7 @@ mosip.certify.mock.data-provider.csv.identifier-column=id
 mosip.certify.mock.data-provider.csv.data-columns=id,familyName,givenName,familyNameViz,givenNameViz,birthDate,portrait,issueDate,expiryDate,ageOver18,sex,nationality,documentNumber,ageInYears,ageBirthYear,portraitCaptureDate,birthplace,nameAtBirth,residentAddress,residentCity,residentPostalCode,residentCountry,personId,administrativeNumber,birthCountry,birthState,birthCity,residentStreet,residentHouseNumber,residentState,travelDocumentNumber
 mosip.certify.mock.data-provider.csv-registry-uri=/home/mosip/config/photo_id_data.csv
 
-mosip.injicertify.mock.host=localhost:8090
 mosip.api.public.host=api.collab.mosip.net
-mosip.certify.domain.url=http://${mosip.injicertify.mock.host}
-mosip.certify.identifier=${mosip.certify.domain.url}
 mosip.certify.database.name=inji_certify_mock
 mosip.certify.credential-config.issuer.display={\
   {\
