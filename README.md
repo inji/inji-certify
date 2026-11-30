@@ -143,9 +143,10 @@ mosip.certify.integration.scan-base-package=<your.plugin.base.package>
 ```
 
 * See [VCIssuance vs DataProvider](./docs/technical_docs/VCIssuance_Vs_DataProvider.md) for the differences.
-* Once a custom plugin has been developed, mount its JAR into the `loader_path/certify/` directory of the container as
-  described in [Certify Service with Plugins](./certify-service-with-plugins/README.md). Docker Compose steps are in
-  [this guide](./docker-compose/docker-compose-injistack/README.md).
+* Once a custom plugin has been developed, mount its JAR into the container's plugin directory, `/home/inji/additional_jars/`
+  (the `loader_path_env` set in the [Dockerfile](./certify-service/Dockerfile)), as described in
+  [Certify Service with Plugins](./certify-service-with-plugins/README.md). With Docker Compose, place the JAR in the
+  host's `loader_path/certify/` directory and mount it there; see [this guide](./docker-compose/docker-compose-injistack/README.md).
 
 ## Local Setup
 
