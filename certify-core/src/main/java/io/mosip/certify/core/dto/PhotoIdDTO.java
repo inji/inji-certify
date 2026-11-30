@@ -36,6 +36,10 @@ public class PhotoIdDTO {
     /** The namespace of the generic ISO/IEC TS 23220-2 data elements, which carries the Photo ID's core elements. */
     public static final String NAMESPACE = "org.iso.23220.1";
 
+    public static final String FAMILY_NAME = "family_name";
+
+    public static final String GIVEN_NAME = "given_name";
+
     public static final String BIRTH_DATE = "birth_date";
 
     /** The optional key of a birth_date map: eight digits, each 0 or 1, marking the unknown YYYYMMDD digits. */
@@ -70,11 +74,13 @@ public class PhotoIdDTO {
             .toList();
 
     @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
-    @JsonProperty("family_name")
+    /** Text (tstr, ISO/IEC TS 23220-2, Table 2). */
+    @JsonProperty(FAMILY_NAME)
     private Object familyName;
 
     @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
-    @JsonProperty("given_name")
+    /** Text (tstr, ISO/IEC TS 23220-2, Table 2). */
+    @JsonProperty(GIVEN_NAME)
     private Object givenName;
 
     /**

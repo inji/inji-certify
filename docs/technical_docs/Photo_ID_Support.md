@@ -34,7 +34,8 @@ mosip.certify.integration.audit-plugin=LoggerAuditService
 mosip.certify.integration.data-provider-plugin=MockCSVDataProviderPlugin
 mosip.certify.plugin-mode=DataProvider
 
-# Only recorded as the issuer in the ledger: a Photo ID is verified with the certificate inside it, not a DID.
+# Issuer DID. It also feeds inji.did.verify.uri, which the verify library resolves during VP verification.
+# A Photo ID mdoc is verified with the certificate inside it, not with this DID.
 mosip.certify.data-provider-plugin.did-url=did:web:inji.github.io:inji-config:dev-int-inji:mock-mdl
 
 # The holders' data: one CSV row per holder, matched on the access token's sub

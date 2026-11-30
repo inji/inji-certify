@@ -18,7 +18,7 @@ import static io.mosip.certify.core.util.MdocValueUtils.tdate;
 
 /**
  * Checks each value of a {@link PhotoIdDTO} against the encoding ISO/IEC TS 23220-2 gives its element, before
- * anything is signed: issue_date and expiry_date are full-dates (a date-time is rejected, unlike the mDL);
+ * anything is signed: family_name and given_name are text; issue_date and expiry_date are full-dates (a date-time is rejected, unlike the mDL);
  * portrait_capture_date is a date-time; birth_date is a full-date, alone or inside a
  * {"birth_date": ..., "approximate_mask": ...} map; portrait is base64 JPEG or JPEG2000; age_in_years and
  * age_birth_year are unsigned integers; and every age_over_NN is a boolean. A value the template tagged itself
@@ -45,6 +45,8 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
         }
         context.disableDefaultConstraintViolation();
         boolean valid = true;
+        valid &= requireText(context, FAMILY_NAME, photoId.getFamilyName());
+        valid &= requireText(context, GIVEN_NAME, photoId.getGivenName());
         valid &= check(context, BIRTH_DATE, photoId.getBirthDate(), birthDateError(photoId.getBirthDate()));
         valid &= check(context, PORTRAIT, photoId.getPortrait(), portraitError(photoId.getPortrait()));
         valid &= requireFullDate(context, ISSUE_DATE, photoId.getIssueDate());
@@ -69,6 +71,11 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
         }
         context.buildConstraintViolationWithTemplate(error).addPropertyNode(identifier).addConstraintViolation();
         return false;
+    }
+
+    /** A tstr element: a number or any other non-text value would be encoded as another CBOR type, so it is rejected, not converted. */
+    private static boolean requireText(ConstraintValidatorContext context, String identifier, Object value) {
+        return check(context, identifier, value, value instanceof String ? null : identifier + " must be text");
     }
 
     private static boolean requireFullDate(ConstraintValidatorContext context, String identifier, Object value) {

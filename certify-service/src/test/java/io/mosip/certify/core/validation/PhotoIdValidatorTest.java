@@ -200,9 +200,20 @@ class PhotoIdValidatorTest {
 
     @Test
     void should_notCheckOtherElements_when_theyHaveNoRule() {
-        // document_number may look like a date, and family_name like a number: only their presence is mandatory
-        assertEquals(Map.of(), violations(Map.of("document_number", "2026-01-15", "family_name", 42,
+        // document_number may look like a date: only elements with a rule are checked
+        assertEquals(Map.of(), violations(Map.of("document_number", "2026-01-15",
                 "nationality", "IN", "resident_address", Map.of("street", "MG Road"))));
+    }
+
+    @Test
+    void should_reject_when_familyOrGivenNameIsNotText() {
+        // ISO/IEC TS 23220-2, Table 2: both are tstr; a number from an unquoted reference is not converted
+        for (String identifier : List.of("family_name", "given_name")) {
+            for (Object value : List.of(42, 4.2, true, Map.of("name", "Doe"), List.of("Doe"))) {
+                assertEquals(identifier + " must be text", rejectionMessage(identifier, value), identifier + "=" + value);
+            }
+        }
+        assertEquals(Map.of(), violations(Map.of("family_name", "Doe", "given_name", "John")));
     }
 
     @Test
