@@ -2,7 +2,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_LandRegistry_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_LandRegistry_01
-      description: Validate JSON response for both Accept headers on LandRegistry openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on LandRegistry openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -10,12 +10,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -23,7 +41,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_LandRegistry_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_LandRegistry_02
-      description: Validate JSON response for both Accept headers on LandRegistry oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on LandRegistry oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -31,12 +49,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -44,7 +80,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_LandRegistry_Accept_DidDocument_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/did.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_LandRegistry_03
-      description: Validate JSON response for both Accept headers on LandRegistry did.json
+      description: Validate JSON response for all requested Accept headers on LandRegistry did.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -52,12 +88,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -65,7 +119,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_LandRegistry_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_LandRegistry_04
-      description: Validate JSON response for both Accept headers on LandRegistry jwks.json
+      description: Validate JSON response for all requested Accept headers on LandRegistry jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -73,12 +127,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -86,7 +158,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Mock_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Mock_01
-      description: Validate JSON response for both Accept headers on Mock openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on Mock openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -95,12 +167,30 @@ WellKnownEndpoint:
 }'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -108,7 +198,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Mock_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Mock_02
-      description: Validate JSON response for both Accept headers on Mock oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on Mock oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -117,12 +207,30 @@ WellKnownEndpoint:
 }'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -130,7 +238,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Mock_Accept_DidDocument_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/did.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Mock_03
-      description: Validate JSON response for both Accept headers on Mock did.json
+      description: Validate JSON response for all requested Accept headers on Mock did.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -139,12 +247,30 @@ WellKnownEndpoint:
 }'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -152,7 +278,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Mock_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Mock_04
-      description: Validate JSON response for both Accept headers on Mock jwks.json
+      description: Validate JSON response for all requested Accept headers on Mock jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -161,12 +287,30 @@ WellKnownEndpoint:
 }'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -174,7 +318,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_MosipID_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_MosipID_01
-      description: Validate JSON response for both Accept headers on MosipID openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on MosipID openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -182,12 +326,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -195,7 +357,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_MosipID_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_MosipID_02
-      description: Validate JSON response for both Accept headers on MosipID oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on MosipID oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -203,12 +365,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -216,7 +396,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_MosipID_Accept_DidDocument_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/did.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_MosipID_03
-      description: Validate JSON response for both Accept headers on MosipID did.json
+      description: Validate JSON response for all requested Accept headers on MosipID did.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -224,12 +404,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -237,7 +435,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_MosipID_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_MosipID_04
-      description: Validate JSON response for both Accept headers on MosipID jwks.json
+      description: Validate JSON response for all requested Accept headers on MosipID jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -245,12 +443,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -258,7 +474,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Sunbird_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Sunbird_01
-      description: Validate JSON response for both Accept headers on Sunbird openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on Sunbird openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -266,12 +482,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -279,7 +513,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Sunbird_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Sunbird_02
-      description: Validate JSON response for both Accept headers on Sunbird oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on Sunbird oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -287,12 +521,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -300,7 +552,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_Sunbird_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_Sunbird_03
-      description: Validate JSON response for both Accept headers on Sunbird jwks.json
+      description: Validate JSON response for all requested Accept headers on Sunbird jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -308,12 +560,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -321,7 +591,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdl_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mDoc_01
-      description: Validate JSON response for both Accept headers on mDoc openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on mDoc openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -329,12 +599,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -342,7 +630,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdl_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mDoc_02
-      description: Validate JSON response for both Accept headers on mDoc oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on mDoc oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -350,12 +638,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -363,7 +669,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdl_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mDoc_03
-      description: Validate JSON response for both Accept headers on mDoc jwks.json
+      description: Validate JSON response for all requested Accept headers on mDoc jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -371,12 +677,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -384,7 +708,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdocvp_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mdocvp_01
-      description: Validate JSON response for both Accept headers on mdocvp openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on mdocvp openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -392,12 +716,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -405,7 +747,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdocvp_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mdocvp_02
-      description: Validate JSON response for both Accept headers on mdocvp oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on mdocvp oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -413,12 +755,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -426,7 +786,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdocvp_Accept_DidDocument_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/did.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mdocvp_03
-      description: Validate JSON response for both Accept headers on mdocvp did.json
+      description: Validate JSON response for all requested Accept headers on mdocvp did.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -434,12 +794,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -447,7 +825,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_mdocvp_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_mdocvp_04
-      description: Validate JSON response for both Accept headers on mdocvp jwks.json
+      description: Validate JSON response for all requested Accept headers on mdocvp jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -455,12 +833,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -468,7 +864,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_PreAuthCode_Accept_OpenidCredentialIssuer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/openid-credential-issuer
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_PreAuthCode_01
-      description: Validate JSON response for both Accept headers on PreAuthCode openid-credential-issuer
+      description: Validate JSON response for all requested Accept headers on PreAuthCode openid-credential-issuer
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -476,12 +872,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -489,7 +903,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_PreAuthCode_Accept_OAuthAuthorizationServer_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/oauth-authorization-server
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_PreAuthCode_02
-      description: Validate JSON response for both Accept headers on PreAuthCode oauth-authorization-server
+      description: Validate JSON response for all requested Accept headers on PreAuthCode oauth-authorization-server
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -497,12 +911,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -510,7 +942,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_PreAuthCode_Accept_DidDocument_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/did.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_PreAuthCode_03
-      description: Validate JSON response for both Accept headers on PreAuthCode did.json
+      description: Validate JSON response for all requested Accept headers on PreAuthCode did.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -518,12 +950,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'
@@ -531,7 +981,7 @@ WellKnownEndpoint:
    InjiCertify_WellKnownEndpoint_PreAuthCode_Accept_Jwks_all_Valid_Smoke:
       endPoint: $INJICERTIFYBASEURL$/v1/certify/.well-known/jwks.json
       uniqueIdentifier: TC_InjiCertify_WellKnownEndpoint_PreAuthCode_04
-      description: Validate JSON response for both Accept headers on PreAuthCode jwks.json
+      description: Validate JSON response for all requested Accept headers on PreAuthCode jwks.json
       role: resident
       restMethod: get
       inputTemplate: injicertify/WellKnownEndpoint/WellKnownEndpoint
@@ -539,12 +989,30 @@ WellKnownEndpoint:
       input: '{}'
       output: '{
     "Status (Accept: application/json)": "200",
+    "Status (No Accept header)": "200",
+    "Status (Accept: */*)": "200",
+    "Status (Accept: application/*)": "200",
     "Status (Accept: application/jwt)": "200",
-    "Status equal": "true",
+    "Status (Accept: text/html)": "200",
+    "Status (Accept: application/xml)": "200",
+    "Status (Accept: text/plain)": "200",
     "Content-Type (Accept: application/json)": "application/json",
+    "Content-Type (No Accept header)": "application/json",
+    "Content-Type (Accept: */*)": "application/json",
+    "Content-Type (Accept: application/*)": "application/json",
     "Content-Type (Accept: application/jwt)": "application/json",
+    "Content-Type (Accept: text/html)": "application/json",
+    "Content-Type (Accept: application/xml)": "application/json",
+    "Content-Type (Accept: text/plain)": "application/json",
     "Non-empty body (Accept: application/json)": "true",
+    "Non-empty body (No Accept header)": "true",
+    "Non-empty body (Accept: */*)": "true",
+    "Non-empty body (Accept: application/*)": "true",
     "Non-empty body (Accept: application/jwt)": "true",
+    "Non-empty body (Accept: text/html)": "true",
+    "Non-empty body (Accept: application/xml)": "true",
+    "Non-empty body (Accept: text/plain)": "true",
+    "Status equal": "true",
     "JSON response content matches": "true",
     "No error document": "true"
 }'

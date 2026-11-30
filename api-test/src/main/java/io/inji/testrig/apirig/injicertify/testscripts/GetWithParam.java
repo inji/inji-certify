@@ -207,26 +207,45 @@ public class GetWithParam extends InjiCertifyUtil implements ITest {
 	}
 
 	private static void verifyWellKnownResponse(String url, String expectedOutput) throws AdminTestException {
-		Response json = getWellKnownResponse(url, "application/json");
-		Response jwt = getWellKnownResponse(url, "application/jwt");
-		String jsonBodyText = json.asString();
-		String jwtBodyText = jwt.asString();
-		JsonNode jsonBody = parseJsonObject(jsonBodyText);
-		JsonNode jwtBody = parseJsonObject(jwtBodyText);
+		Map<String, Response> responses = new LinkedHashMap<>();
+		responses.put("Accept: application/json", getWellKnownResponse(url, "application/json"));
+		responses.put("No Accept header", getWellKnownResponse(url, null));
+		responses.put("Accept: */*", getWellKnownResponse(url, "*/*"));
+		responses.put("Accept: application/*", getWellKnownResponse(url, "application/*"));
+		responses.put("Accept: application/jwt", getWellKnownResponse(url, "application/jwt"));
+		responses.put("Accept: text/html", getWellKnownResponse(url, "text/html"));
+		responses.put("Accept: application/xml", getWellKnownResponse(url, "application/xml"));
+		responses.put("Accept: text/plain", getWellKnownResponse(url, "text/plain"));
 
 		Map<String, String> actual = new LinkedHashMap<>();
-		actual.put("Status (Accept: application/json)", String.valueOf(json.getStatusCode()));
-		actual.put("Status (Accept: application/jwt)", String.valueOf(jwt.getStatusCode()));
-		actual.put("Status equal", String.valueOf(json.getStatusCode() == jwt.getStatusCode()));
-		actual.put("Content-Type (Accept: application/json)", mediaType(json));
-		actual.put("Content-Type (Accept: application/jwt)", mediaType(jwt));
-		actual.put("Non-empty body (Accept: application/json)", String.valueOf(jsonBodyText != null && !jsonBodyText.isBlank()));
-		actual.put("Non-empty body (Accept: application/jwt)", String.valueOf(jwtBodyText != null && !jwtBodyText.isBlank()));
-		boolean sameContent = jsonBody != null && jsonBody.equals(jwtBody);
+		int expectedStatus = -1;
+		boolean statusesEqual = true;
+		boolean sameContent = true;
+		boolean noErrorDocument = true;
+		JsonNode firstBody = null;
+		for (Map.Entry<String, Response> entry : responses.entrySet()) {
+			String acceptLabel = entry.getKey();
+			Response response = entry.getValue();
+			String bodyText = response.asString();
+			JsonNode body = parseJsonObject(bodyText);
+
+			actual.put("Status (" + acceptLabel + ")", String.valueOf(response.getStatusCode()));
+			actual.put("Content-Type (" + acceptLabel + ")", mediaType(response));
+			actual.put("Non-empty body (" + acceptLabel + ")",
+					String.valueOf(bodyText != null && !bodyText.isBlank()));
+
+			if (expectedStatus == -1) {
+				expectedStatus = response.getStatusCode();
+				firstBody = body;
+			} else {
+				statusesEqual &= expectedStatus == response.getStatusCode();
+				sameContent &= firstBody != null && firstBody.equals(body);
+			}
+			noErrorDocument &= body != null && !body.has("errors") && !body.has("error");
+		}
+		actual.put("Status equal", String.valueOf(statusesEqual));
 		actual.put("JSON response content matches", String.valueOf(sameContent));
-		actual.put("No error document", String.valueOf(jsonBody != null && jwtBody != null
-				&& !jsonBody.has("errors") && !jsonBody.has("error")
-				&& !jwtBody.has("errors") && !jwtBody.has("error")));
+		actual.put("No error document", String.valueOf(noErrorDocument));
 
 		JSONObject expectedJson = new JSONObject(expectedOutput);
 		if (expectedJson.length() != actual.size()) {
@@ -237,17 +256,51 @@ public class GetWithParam extends InjiCertifyUtil implements ITest {
 			expected.put(field, expectedJson.getString(field));
 		}
 
-		Map<String, List<OutputValidationDto>> validation = OutputValidationUtil.compareActuExpValue(
-				actual, expected, GlobalConstants.EXPECTED_VS_ACTUAL);
-		Reporter.log(ReportUtil.getOutputValidationReport(validation));
-		if (!OutputValidationUtil.publishOutputResult(validation)) {
+		Map<String, List<OutputValidationDto>> allValidation = new LinkedHashMap<>();
+		for (String acceptLabel : responses.keySet()) {
+			Map<String, String> responseActual = new LinkedHashMap<>();
+			Map<String, String> responseExpected = new LinkedHashMap<>();
+			addValidationField(responseActual, responseExpected, actual, expected,
+					"Status (" + acceptLabel + ")");
+			addValidationField(responseActual, responseExpected, actual, expected,
+					"Content-Type (" + acceptLabel + ")");
+			addValidationField(responseActual, responseExpected, actual, expected,
+					"Non-empty body (" + acceptLabel + ")");
+			logValidationGroup(acceptLabel, responseActual, responseExpected, allValidation);
+		}
+
+		Map<String, String> commonActual = new LinkedHashMap<>();
+		Map<String, String> commonExpected = new LinkedHashMap<>();
+		addValidationField(commonActual, commonExpected, actual, expected, "Status equal");
+		addValidationField(commonActual, commonExpected, actual, expected, "JSON response content matches");
+		addValidationField(commonActual, commonExpected, actual, expected, "No error document");
+		logValidationGroup("Common validations", commonActual, commonExpected, allValidation);
+
+		if (!OutputValidationUtil.publishOutputResult(allValidation)) {
 			throw new AdminTestException("Well-known response validation failed: " + url);
 		}
 	}
 
+	private static void addValidationField(Map<String, String> actualGroup, Map<String, String> expectedGroup,
+			Map<String, String> actual, Map<String, String> expected, String field) {
+		actualGroup.put(field, actual.get(field));
+		expectedGroup.put(field, expected.get(field));
+	}
+
+	private static void logValidationGroup(String groupName, Map<String, String> actual,
+			Map<String, String> expected, Map<String, List<OutputValidationDto>> allValidation) {
+		Map<String, List<OutputValidationDto>> groupValidation = OutputValidationUtil.compareActuExpValue(
+				actual, expected, GlobalConstants.EXPECTED_VS_ACTUAL);
+		Reporter.log("<h4>Well-known response validation: " + groupName + "</h4>");
+		Reporter.log(ReportUtil.getOutputValidationReport(groupValidation));
+		groupValidation.forEach((key, value) ->
+				allValidation.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(value));
+	}
+
 	private static Response getWellKnownResponse(String url, String accept) {
-		GlobalMethods.reportRequest("Accept: " + accept, "", url);
-		Response response = given().accept(accept).get(url);
+		String requestDescription = accept == null ? "No Accept header" : "Accept: " + accept;
+		GlobalMethods.reportRequest(requestDescription, "", url);
+		Response response = accept == null ? given().get(url) : given().accept(accept).get(url);
 		GlobalMethods.reportResponse(response.getHeaders().asList().toString(), url, response);
 		return response;
 	}
