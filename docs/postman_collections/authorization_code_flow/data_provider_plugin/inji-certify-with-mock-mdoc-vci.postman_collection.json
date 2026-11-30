@@ -379,7 +379,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.globals.get('pmlib_code'))\n\nconst pkce = pmlib.pkceChallenge();\npm.collectionVariables.set(\"codeChallenge\",pkce.code_challenge);\npm.collectionVariables.set(\"codeChallengeMethod\",pkce.code_challenge_method);\npm.collectionVariables.set(\"codeVerifier\",pkce.code_verifier);"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))\n\nconst pkce = pmlib.pkceChallenge();\npm.collectionVariables.set(\"codeChallenge\",pkce.code_challenge);\npm.collectionVariables.set(\"codeChallengeMethod\",pkce.code_challenge_method);\npm.collectionVariables.set(\"codeVerifier\",pkce.code_verifier);"
                 ]
               }
             }
@@ -569,7 +569,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.globals.get('pmlib_code'))\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"RS256\"\n};\n\n\n//sign token\n//Note: Key pair is generated in \"Create OIDC client\" pre-requests script\n//generated private and public keys are stored in the postman environment \nconst signed_jwt = pmlib.clientAssertPrivateKey(JSON.parse(pm.environment.get(\"privateKey_jwk\")), pm.environment.get('clientId'), pm.environment.get('aud'), exp = 60,  \"RS256\");\n\npm.collectionVariables.set(\"client_assertion\",signed_jwt);\n"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"RS256\"\n};\n\n\n//sign token\n//Note: Key pair is generated in \"Create OIDC client\" pre-requests script\n//generated private and public keys are stored in the postman environment \nconst signed_jwt = pmlib.clientAssertPrivateKey(JSON.parse(pm.environment.get(\"privateKey_jwk\")), pm.environment.get('clientId'), pm.environment.get('aud'), exp = 60,  \"RS256\");\n\npm.collectionVariables.set(\"client_assertion\",signed_jwt);\n"
                 ]
               }
             },
@@ -669,7 +669,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.globals.get('pmlib_code'))\nkeyPair = pmlib.rs.KEYUTIL.generateKeypair(\"EC\", \"secp256r1\");\njwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);\njwkPublicKey  = pmlib.rs.KEYUTIL.getJWK(keyPair.pubKeyObj);\njwkPublicKey[\"alg\"] = \"ES256\";\njwkPublicKey[\"use\"] = \"sig\";\n\npm.environment.set(\"holder_public_key\", JSON.stringify(jwkPublicKey))\npm.environment.set(\"holder_private_key\", JSON.stringify(jwkPrivateKey));\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"ES256\",\n    \"typ\" : \"openid4vci-proof+jwt\",\n    \"jwk\" : JSON.parse(pm.environment.get(\"holder_public_key\"))\n};\n\n\nconsole.log(\"Getting c_nonce >> \" +  pm.environment.get('c_nonce'));\n\nconst signed_jwt = pmlib.jwtSign(JSON.parse(pm.environment.get(\"holder_private_key\")), {\n    // \"aud\" : 'http://localhost:8090',\n    \"aud\": pm.environment.get(\"audUrl\"),\n\t\"nonce\": pm.environment.get('c_nonce'),\n    \"iss\" : pm.environment.get('clientId'),\n}, header, exp=600, alg = \"ES256\")\n\nconsole.log(\"modified aud\")\n\nconsole.log(\"proof - \",signed_jwt)\n\npm.collectionVariables.set(\"proof_jwt\",signed_jwt);\n"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))\nkeyPair = pmlib.rs.KEYUTIL.generateKeypair(\"EC\", \"secp256r1\");\njwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);\njwkPublicKey  = pmlib.rs.KEYUTIL.getJWK(keyPair.pubKeyObj);\njwkPublicKey[\"alg\"] = \"ES256\";\njwkPublicKey[\"use\"] = \"sig\";\n\npm.environment.set(\"holder_public_key\", JSON.stringify(jwkPublicKey))\npm.environment.set(\"holder_private_key\", JSON.stringify(jwkPrivateKey));\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"ES256\",\n    \"typ\" : \"openid4vci-proof+jwt\",\n    \"jwk\" : JSON.parse(pm.environment.get(\"holder_public_key\"))\n};\n\n\nconsole.log(\"Getting c_nonce >> \" +  pm.environment.get('c_nonce'));\n\nconst signed_jwt = pmlib.jwtSign(JSON.parse(pm.environment.get(\"holder_private_key\")), {\n    // \"aud\" : 'http://localhost:8090',\n    \"aud\": pm.environment.get(\"audUrl\"),\n\t\"nonce\": pm.environment.get('c_nonce'),\n    \"iss\" : pm.environment.get('clientId'),\n}, header, exp=600, alg = \"ES256\")\n\nconsole.log(\"modified aud\")\n\nconsole.log(\"proof - \",signed_jwt)\n\npm.collectionVariables.set(\"proof_jwt\",signed_jwt);\n"
                 ]
               }
             },
