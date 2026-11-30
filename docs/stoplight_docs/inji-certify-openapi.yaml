@@ -1344,7 +1344,7 @@ paths:
         '403':
           description: Forbidden - Caller does not have permission.
         '404':
-          description: 'No status list credential exists for the given statusListCredential ID.'
+          description: 'Not Found - No status list credential exists for the given statusListCredential ID.'
         '409':
           description: 'Conflict - The requested status update cannot be performed.'
         '500':
