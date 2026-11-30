@@ -319,7 +319,8 @@ public class PreAuthorizedCodeService {
             throw new CertifyException(ErrorConstants.INVALID_GRANT, "Pre-authorized code has already been used or invalid");
         }
 
-        // Expiry is checked before the code is claimed. An expired code can never be redeemed
+        // Expiry is checked before the code is claimed. An expired code can never be redeemed,
+        // so it is refused without being claimed.
         long currentTime = System.currentTimeMillis();
         if (codeData.getExpiresAt() < currentTime) {
             log.error("Pre-authorized code expired. Expiry: {}, Current: {}", codeData.getExpiresAt(), currentTime);
