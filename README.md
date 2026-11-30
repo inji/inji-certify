@@ -192,9 +192,9 @@ onboarded. The [docker-compose setup](./docker-compose/docker-compose-injistack/
 (`mock-mdl` profile), and [Credential Issuer Configuration](./docs/technical_docs/Credential_Issuer_Configuration.md)
 describes the `mso_mdoc` credential configuration.
 
-Certify issues other `mso_mdoc` documents the same way. The docker-compose setup includes an ISO/IEC TS 23220 Photo ID
-(docType `org.iso.23220.photoid.1`, `mdoc-photoid` profile), whose portrait, dates and mandatory elements Certify
-encodes and checks as the specification requires.
+Certify issues other `mso_mdoc` documents the same way, such as an ISO/IEC TS 23220 Photo ID
+(docType `org.iso.23220.photoid.1`), whose portrait, dates and mandatory elements Certify encodes and checks as the
+specification requires. [Photo ID Support](./docs/technical_docs/Photo_ID_Support.md) describes how to set it up.
 
 ## Databases
 
