@@ -1,6 +1,8 @@
-> ❗ **Important\!** Before you proceed, you should be aware of OpenID4VC & W3C VC. Please read the following standards before proceeding:
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?branch=develop&project=inji_inji-certify&metric=alert_status)](https://sonarcloud.io/dashboard?branch=develop&id=inji_inji-certify)
+
+> ❗ **Important\!** Before you proceed, you should be aware of OpenID4VCI & W3C VC. Please read the following standards before proceeding:
 >
->   * [OpenID4VC - OpenID for Verifiable Credential Issuance - 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)
+>   * [OpenID4VCI – OpenID for Verifiable Credential Issuance – 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-final.html)
 >   * [W3C VC - Verifiable Credentials Overview](https://www.w3.org/TR/vc-overview/)
 
 -----
@@ -9,6 +11,7 @@
 
 * [Overview](#overview)
 * [Architecture](#architecture)
+* [Repository Structure](#repository-structure)
 * [Plugin Support](#plugin-support)
 * [Deployment](#deployment)
 * [Local Setup](#local-setup)
@@ -18,36 +21,44 @@
 * [Upcoming Features](#upcoming-features)
 * [Documentation](#documentation)
 * [Contribution & Community](#contribution--community)
+* [License](#license)
 
 -----
 
 ## Overview
 
-Inji Certify enables issuers to generate, sign and issue a verifiable credentials. It follows the standard of OpenID4VCI
-(Open ID For VC Issuance) 1.0. It also issues VC complaints with W3C Verifiable Credentials (1.1 & 2.0). Issuers can
-configure credential schemas for different certificate types, generating credentials in different VC formats such JSON-LD,
-SD-JWT etc.
+Inji Certify enables issuers to generate, sign and issue verifiable credentials. It follows the standard of OpenID4VCI
+(OpenID for VC Issuance) 1.0. It also issues VCs compliant with W3C Verifiable Credentials (1.1 & 2.0). Issuers can
+configure credential schemas for different certificate types, generating credentials in different VC formats such as
+JSON-LD (`ldp_vc`), SD-JWT (`dc+sd-jwt`) and mDL (`mso_mdoc`).
 
-In particular, certify focuses on the issuer’s role in and provides the following features from OpenID4VCI 1.0:
+In particular, certify focuses on the issuer’s role in OpenID4VCI and provides the following features from OpenID4VCI 1.0:
 
 | Feature                                                             | Coverage |
 |:--------------------------------------------------------------------|:---------|
-| Issuer Metadata                                                     | ✅       |
-| Support for access token validation                                 | ✅       |
-| Credential Issuance                                                 | ✅       |
-| Support for dedicated nonce endpoint (`POST /nonce`)                | ✅       |
-| Credential Binding with did:.. keys                                 | ✅       |
-| Credential Binding with jwt proof                                   | ✅       |
-| DPoP-constrained access token support (RFC 9449)                    | ✅       |
-| Support for JSON\_LD VC Format                                      | ✅       |
-| Support for IETF SD\_JWT VC Format with support only for dc+sd\_jwt | ✅       |
-| Revocation support for JSON\_LD                                     | ✅       |
-| Credential Offer with Pre Authorization Code Flow                   | ✅       |
-| Credential Issuance with Interactive Authorization Request          | ✅       |
-| Presentation during Issuance Flow                                   | ✅       |
-| Support for mDoc/mDL VC Format (DataProvider mode)                  | ✅       |
-| Credential Offer with Authorization Code Flow(redirect-to-web)      | ❌       |
-| Credential Binding with cwt proof                                   | ❌       |
+| Issuer Metadata                                                     | ✅        |
+| Support for access token validation                                 | ✅        |
+| Credential Issuance                                                 | ✅        |
+| Support for dedicated nonce endpoint (`POST /nonce`)                | ✅        |
+| Credential binding with did:key / did:jwk                           | ✅        |
+| Credential Binding with jwt proof                                   | ✅        |
+| DPoP-constrained access token support (RFC 9449) ([docs](./docs/technical_docs/DPoP_Support.md)) | ✅        |
+| Support for JSON\_LD VC Format                                      | ✅        |
+| Data Integrity proofs (`ecdsa-rdfc-2019`, `ecdsa-jcs-2019`, `eddsa-rdfc-2022`, `eddsa-jcs-2022`) ([docs](./docs/technical_docs/Data_Integrity_Proof_Support.md)) | ✅        |
+| Support for IETF SD\_JWT VC Format with support only for dc+sd\_jwt ([docs](./docs/technical_docs/SD_JWT_Support.md)) | ✅        |
+| Revocation (BitstringStatusList), `ldp_vc` only ([docs](./docs/technical_docs/VC_Revocation_Support.md)) | ✅        |
+| Credential Offer with Pre Authorization Code Flow ([docs](./docs/technical_docs/Pre_Authorized_Code.md)) | ✅        |
+| Credential Issuance with Interactive Authorization Request ([docs](./docs/technical_docs/Presentation_During_Issuance.md)) | ✅        |
+| Presentation during Issuance Flow ([docs](./docs/technical_docs/Presentation_During_Issuance.md)) | ✅        |
+| Support for mDoc/mDL VC Format (DataProvider mode) ([docs](./docs/technical_docs/Credential_Issuer_Configuration.md)) | ✅        |
+| Credential Offer with Authorization Code Flow (redirect-to-web)     | ❌        |
+| Credential Binding with cwt proof                                   | ❌        |
+| Batch credential issuance (`batch_credential_issuance`)             | ❌        |
+| Deferred credential endpoint                                        | ❌        |
+| Notification endpoint                                               | ❌        |
+| Credential request and response encryption                          | ❌        |
+| Signed issuer metadata                                              | ❌        |
+| Key attestation (`key_attestation`)                                 | ❌        |
 
 To know more about features available in certify please refer to [this
 documentation](https://docs.inji.io/inji-certify/overview/features).
@@ -60,6 +71,22 @@ interacts with external digital wallets via APIs.
 For a detailed view of Inji Certify’s architecture and components, check this
 [link](https://docs.inji.io/inji-certify/technical-overview/components).
 
+## Repository Structure
+
+| Path | Contents |
+|:-----|:---------|
+| `certify-service/` | Spring Boot application: controllers, services, credential generators, filters, DB entities |
+| `certify-core/` | Shared DTOs, constants, exception types and service interfaces |
+| `certify-integration-api/` | Plugin SPIs (`DataProviderPlugin`, `VCIssuancePlugin`, `AuditPlugin`) published to plugin authors |
+| `certify-service-with-plugins/` | Docker image that bundles the plugin JARs ([README](./certify-service-with-plugins/README.md)) |
+| `db_scripts/` | Database creation scripts ([README](./db_scripts/README.md)) |
+| `db_upgrade_script/` | Database upgrade and rollback scripts per release ([README](./db_upgrade_script/README.md)) |
+| `docker-compose/` | Local Docker Compose setup ([README](./docker-compose/docker-compose-injistack/README.md)) |
+| `helm/` | Helm charts for Kubernetes deployment |
+| `deploy/` | Kubernetes install scripts ([README](./deploy/README.md)) |
+| `api-test/` | API test automation ([README](./api-test/README.md)) |
+| `docs/` | Technical docs and Postman collections ([README](./docs/README.md)) |
+
 ## Plugin Support
 
 Inji Certify provides a **plugin-based architecture** that enables modular, extensible, and customizable credential
@@ -70,7 +97,10 @@ issuance workflows.
 * **VC Issuance Plugins** Handle the retrieval and alignment of Verifiable Credentials (VCs) as per standards, and
   manage the issuance process.
 * **Data Provider Plugins** Fetch raw data from various sources, generate the credential, sign it, and issue it.
-* Currently supported integrations: PostgresSQL and CSV files.
+* Currently supported integrations:
+  * Data Provider: PostgreSQL, CSV files, and MOSIP IDA
+    ([guide](./docs/technical_docs/How_To_Use_Mosip_IDA_DataProvider_Plugin.md))
+  * VC Issuance: Sunbird RC (sample integration in the [Postman collections](./docs/README.md#postman-collections))
 
 ### How to Use Plugins
 
@@ -88,51 +118,83 @@ issuance workflows.
 
 ### Advanced: Creating Custom Plugins
 
-For advanced users, you can develop your own plugins by implementing the `DataProviderPlugin` interface:
+For advanced users, you can develop your own plugins by implementing one of the SPIs in `certify-integration-api`
+(`io.mosip.certify.api.spi`):
+
+* `DataProviderPlugin` – supplies the holder's data; Certify builds and signs the credential.
+* `VCIssuancePlugin` – returns a fully signed credential itself (Certify acts as an OpenID4VCI proxy).
+* `AuditPlugin` – receives audit events.
 
 ```java
 public interface DataProviderPlugin {
-    // Implement your custom logic here
+    JSONObject fetchData(Map<String, Object> identityDetails) throws DataProviderExchangeException;
 }
 ```
 
-* **Reference Implementation:** [Postgres Data Provider
-  Plugin](https://github.com/inji/digital-credential-plugins/tree/master/postgres-dataprovider-plugin)
-* Once a custom plugin has been developed refer to this
-  [document](https://github.com/inji/inji-certify/blob/master/docs/Custom-Plugin-K8s.md) to deploy the plugin.
+A plugin is wired in through these properties:
+
+```properties
+# DataProvider or VCIssuance
+mosip.certify.plugin-mode=DataProvider
+# Class name of the plugin implementation (DataProvider mode)
+mosip.certify.integration.data-provider-plugin=<YourDataProviderPlugin>
+# Package that Spring scans to find the plugin
+mosip.certify.integration.scan-base-package=<your.plugin.base.package>
+```
+
+* See [VCIssuance vs DataProvider](./docs/technical_docs/VCIssuance_Vs_DataProvider.md) for the differences.
+* Once a custom plugin has been developed, mount its JAR into the `loader_path/certify/` directory of the container as
+  described in [Certify Service with Plugins](./certify-service-with-plugins/README.md). Docker Compose steps are in
+  [this guide](./docker-compose/docker-compose-injistack/README.md).
+
+## Local Setup
+
+Local setup is intended for experimentation, debugging and proof-of-concepts (POCs). It is for developers, community
+members, and country representatives who want to explore the application or demonstrate its usage to external
+stakeholders.
+
+### Prerequisites
+
+* Java 21
+* Maven
+* PostgreSQL
+* Redis (optional; the `local` profile uses an in-memory cache, `spring.cache.type=simple`)
+
+### Build
+
+```sh
+mvn clean install -DskipTests -Dgpg.skip=true
+```
+
+### Run
+
+Local setup can be carried out in two ways:
+
+* **With Docker Compose**
+  * Recommended for users who want to experience the product from a technical/backend perspective.
+  * Refer to [this guide](./docker-compose/docker-compose-injistack/README.md).
+* **Without Docker Compose**
+  * Recommended for developers or community contributors who want to debug or gain a deeper understanding of the
+    Inji Certify codebase.
+  * Refer to [Local Development](./docs/technical_docs/Local_Development.md).
 
 ## Deployment
 
-Inji Certify supporting two mode of deployment to cater different users with different purpose:
+Inji Certify supports two deployment modes for different users:
 
-1.  **Local Development Setup**
+1. **Local setup** – see [Local Setup](#local-setup).
+2. **Deployment with Kubernetes cluster**
+   * Designed for production environments.
+   * Enables issuers to host and utilize the product at scale.
+   * Click [here](https://docs.inji.io/readme/setup/deploy#deploying-inji-certify) to learn more about this mode of
+     deployment.
 
-* Intended for experimentation and user experience. Local Setup can be carried out in two ways:
-* **Local Setup with Docker Compose**
-* Recommended for users who want to experience the product from a technical/backend perspective.
-* Refer to [this guide](./docker-compose/docker-compose-injistack/README.md) to try this mode of setup.
-* **Local Setup without Docker Compose**
-* Recommended for developers or community contributors who want to perform debugging or gain a deeper understanding of
-  the Inji Certify codebase.
-* Refer to [this guide](./docs/technical_docs/Local_Development.md) to try this mode of setup.
-* This is for developers, community members, and country representatives to explore the application, demonstrate its
-  usage to external stakeholders, or conduct proof-of-concepts (POCs).
+If you are creating your own custom plugin, see [Advanced: Creating Custom Plugins](#advanced-creating-custom-plugins)
+for how to wire it in and mount its JAR into the container.
 
-2.  **Deployment with Kubernetes cluster**
+## Configuration
 
-* Designed for production environments.
-* Enables issuers to host and utilize the product at scale.
-* Click [here](https://docs.inji.io/readme/setup/deploy#deploying-inji-certify) to learn more about this mode of
-  deployment.
-
-If you are creating your own custom plugin, you can refer to [this
-link](https://github.com/inji/inji-certify/blob/master/docs/Custom-Plugin-K8s.md) to know steps to deploy custom plugins
-using kubernetes.
-
-## Configurations
-
-In this section, you will refer to the key configurations which required to be enabled for specific feature or to run
-the whole applications.
+This section lists the key configuration needed to enable specific features or run the application.
 
 ### Auth Service Integration (e.g., Keycloak)
 
@@ -140,52 +202,56 @@ For authentication flows (e.g., with eSignet or other OIDC providers who are com
 configuration to be modified as part of integration:
 
 ```properties
-mosip.certify.authorization.url= https://keycloak-26.collab.mosip.net/auth/realms/inji
-mosip.certify.authn.issuer-uri=${mosip.certify.authorization.url} 
+mosip.certify.authorization.url=https://<your-auth-server>/auth/realms/<your-realm>
+mosip.certify.authn.issuer-uri=${mosip.certify.authorization.url}
 mosip.certify.authn.jwk-set-uri=${mosip.certify.authorization.url}/protocol/openid-connect/certs
+# Audiences accepted in the access token; tokens with any other audience are rejected.
+mosip.certify.authn.allowed-audiences={ '${mosip.certify.domain.url}${server.servlet.path}/issuance/credential', '<audience-in-your-access-token>' }
+mosip.certify.authn.filter-urls={ '${server.servlet.path}/issuance/credential' }
 mosip.certify.identifier=${mosip.certify.domain.url}
-mosip.certify.domain.url=https://injicertify-mock.collab.mosip.net
+mosip.certify.domain.url=https://<your-certify-host>
 ```
 
-**Note** : OIDC scopes relevant to VC issuance.
+The audience your authorization server puts in the token (`aud`) must match one of the `allowed-audiences` values.
 
 To know more about this configuration please refer to [this
 link](https://docs.inji.io/inji-certify/build-and-deploy/local-setup#configuring-certify-with-keycloak-authorization-server).
 
 
-### DPoP-constrained access tokens (RFC 9449)
+### Certify as its own Authorization Server
 
-Certify accepts an access token presented either as `Bearer` or as `DPoP`. A DPoP-bound token carries a `cnf.jkt` claim
-naming the key it is bound to, and each request must also send a proof of possession in the `DPoP` header, signed by
-that key.
+By default Certify is only a resource server: it validates tokens issued by an external authorization server
+(Keycloak, eSignet, ...) as configured above. For the Pre-Authorized Code and Interactive Authorization (IAR / PDI)
+flows, Certify acts as its own authorization server and exposes:
 
-A bound token presented as a plain `Bearer` token is **refused**. That is the point of the binding: honouring it would
-let a stolen token be replayed, which is what sender constraining exists to prevent.
+* `GET /.well-known/oauth-authorization-server`
+* `POST /oauth/token` (`authorization_code` and `urn:ietf:params:oauth:grant-type:pre-authorized_code` grants)
+* `POST /oauth/iae` (Interactive Authorization Endpoint)
 
-DPoP is enabled by default, so no configuration is needed to use it — Certify follows whatever the authorization server
-issued. A deployment whose authorization server does not issue DPoP-bound tokens can switch the DPoP path off. The
-properties are:
+To use it, point the `mosip.certify.authn.*` properties at Certify itself instead of an external server, and set the
+`mosip.certify.oauth.*` metadata properties (see the "OAuth AS Metadata Configuration" block in
+[application-local.properties](./certify-service/src/main/resources/application-local.properties)):
 
 ```properties
-# Whether Certify offers the DPoP authentication path; true when unset. With false, Certify
-# is Bearer-only: a DPoP-scheme request gets 401 invalid_token with a Bearer challenge, a
-# DPoP-bound token presented as Bearer is still refused, and the properties below are ignored.
-# Only true or false is accepted; any other value fails startup.
-mosip.certify.dpop.enabled=true
-# Signature algorithms accepted on a proof, and advertised in the WWW-Authenticate
-# challenge. Asymmetric only; MAC and none are refused whatever is listed here.
-mosip.certify.dpop.allowed-algorithms=ES256,ES384,ES512,RS256,PS256,EdDSA
-# How old a proof's iat may be, and the tolerance for clock drift on either side
-mosip.certify.dpop.proof-max-age=60
-mosip.certify.dpop.clock-skew=10
-# TTL of the replay cache. MUST be at least proof-max-age + 2 x clock-skew: a proof
-# stays acceptable that long, and Certify refuses to start with a shorter dpopJti TTL.
-mosip.certify.dpop.jti.cache-expire-seconds=120
+mosip.certify.authorization.url=https://<your-certify-host>
+mosip.certify.authn.issuer-uri=${mosip.certify.authorization.url}
+mosip.certify.authn.jwk-set-uri=${mosip.certify.authorization.url}${server.servlet.path}/.well-known/jwks.json
+mosip.certify.authn.allowed-audiences={ '${mosip.certify.authorization.url}${server.servlet.path}/issuance/credential', '<audience-in-your-access-token>' }
 ```
 
-**Note**: the authorization server issues the binding, not Certify. eSignet does so only for clients registered with
-`dpop_bound_access_tokens: true`, and only from eSignet **1.8** onward — against an older build no token carries
-`cnf.jkt` and every DPoP request is rejected as unbound.
+See [Pre-Authorized Code](./docs/technical_docs/Pre_Authorized_Code.md) and
+[Presentation During Issuance](./docs/technical_docs/Presentation_During_Issuance.md) for the flows.
+
+### DPoP-constrained access tokens (RFC 9449)
+
+Certify accepts an access token presented either as `Bearer` or as `DPoP`; a DPoP-bound token (`cnf.jkt`) must come with
+a proof of possession in the `DPoP` header, and is refused if presented as plain `Bearer`. DPoP is enabled by default
+(`mosip.certify.dpop.enabled=true`) and follows whatever the authorization server issued.
+
+**Note**: eSignet issues DPoP-bound tokens only from eSignet **1.8** onward, and only for clients registered with
+`dpop_bound_access_tokens: true`.
+
+See [DPoP Support](./docs/technical_docs/DPoP_Support.md) for the full rules and properties.
 
 ### Enable VC Issuance with mDoc/mDL format
 
@@ -195,11 +261,28 @@ onboarded. The [docker-compose setup](./docker-compose/docker-compose-injistack/
 DataProvider mode (`mock-mdl` profile), and [Credential Issuer Configuration](./docs/technical_docs/Credential_Issuer_Configuration.md)
 describes the `mso_mdoc` credential configuration.
 
+Only an EC P-256 holder key is accepted as the device key, sent as a `jwk` or `did:jwk`, and the
+configuration's `proofTypesSupported` must list only `ES256`. See
+[Releases.md](./docs/technical_docs/Releases.md#mso_mdoc-device-keys-follow-isoiec-18013-5).
+
 ## Databases
 
-Refer to [SQL scripts](./db_scripts/README.md) and go through its README.
+Refer to [SQL scripts](./db_scripts/README.md) and go through its README. Upgrade scripts are in
+[db_upgrade_script](./db_upgrade_script/README.md).
 
 ## Upgrades
+
+Breaking changes for every release are documented in [Releases.md](./docs/technical_docs/Releases.md), which is the
+single source for what to change when upgrading.
+
+### Upgrade from 0.14.0 to 1.0.0
+
+* Run the database script `db_upgrade_script/inji_certify/sql/0.14.0_to_1.0.0_upgrade.sql`; see the
+  [db_upgrade_script README](./db_upgrade_script/README.md).
+
+Details and required actions for each item are in Releases.md:
+[Changes in release 1.0.0-rc.1](./docs/technical_docs/Releases.md#changes-in-release-100-rc1) and
+[Changes in release 1.0.0-rc.2](./docs/technical_docs/Releases.md#changes-in-release-100-rc2).
 
 ### Upgrade from 0.11.0 to 0.12.0
 
@@ -217,11 +300,23 @@ Please refer to step-by-step [migration guide](./docs/technical_docs/Migration_G
   and Swagger documentation: [Inji Certify API Documentation](https://mosip.stoplight.io/docs/inji-certify).
 
 * **Product Documentation:**
+  * To know more about Inji Certify in the perspective of functional and use cases you can refer to our main document:
+    [Overview | Inji](https://docs.inji.io/inji-certify/overview)
+  * Inji Certify is part of Inji Stack, to know more about Inji Stack you can refer to our stack document: [Inji |
+    Inji](https://docs.inji.io/)
 
-* To know more about Inji Certify in the perspective of functional and use cases you can refer to our main document:
-  [Overview | Inji](https://docs.inji.io/inji-certify/overview)
-* Inji Certify is part of Inji Stack, to know more about Inji Stack you can refer to our stack document: [Inji |
-  Inji](https://docs.inji.io/)
+* **Postman Collections:** ready-to-import collections for the authorization code (Bearer and DPoP), mDoc,
+  pre-authorized code, presentation during issuance and status list flows. See
+  [Postman Collections](./docs/README.md#postman-collections).
+
+* **Further reading:** the full index of technical docs is in [docs/README.md](./docs/README.md), including:
+  * [DCQL Support](./docs/technical_docs/DCQL_Support.md)
+  * [Claim 169 QR Code Support](./docs/technical_docs/Claim_169_QR_Code_Support.md)
+  * [Credential Ledger and Ledger Search](./docs/technical_docs/Ledger_Issuance.md)
+  * [Rendering Templates](./docs/technical_docs/Rendering_Template.md)
+  * [PKI / X.509 with SD-JWT](./docs/technical_docs/PKI_Support_And_Integration_With_SD_JWT_VC.md)
+  * [JSON-LD Context Loader](./docs/technical_docs/JSON_LD_Context_Loader.md)
+  * [Inji Verify as a Library](./docs/technical_docs/Inji_Verify_As_A_Library.md)
 
 ## Contribution & Community
 
@@ -231,3 +326,7 @@ We welcome contributions from everyone\!
   application.
 * If you have any questions or run into issues while trying out the application, feel free to post them in the [MOSIP
   Community](https://community.mosip.io/) — we’ll be happy to help you out.
+
+## License
+
+This project is licensed under the [Apache License 2.0](./LICENSE).
