@@ -106,7 +106,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));\n\n// eSignet can neither re-key a client nor hand its key back, so an existing key pair is\n// never overwritten: it is reused. To register a different client, clear privateKey_jwk\n// and publicKey_jwk in the environment first.\nif (!pm.environment.get('privateKey_jwk') || !pm.environment.get('publicKey_jwk')) {\n    var kp = pmlib.rs.KEYUTIL.generateKeypair('RSA', 2048);\n    pm.environment.set('privateKey_jwk', JSON.stringify(pmlib.rs.KEYUTIL.getJWK(kp.prvKeyObj)));\n    pm.environment.set('publicKey_jwk', JSON.stringify(pmlib.rs.KEYUTIL.getJWK(kp.pubKeyObj)));\n}"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));\n\n// eSignet can neither re-key a client nor hand its key back, so an existing key pair is\n// never overwritten: it is reused. To register a different client, clear privateKey_jwk\n// and publicKey_jwk in the environment first. A pair generated before keys carried a kid\n// has none: clear it too, so the next run generates one with a kid.\nif (!pm.environment.get('privateKey_jwk') || !pm.environment.get('publicKey_jwk')) {\n    var kp = pmlib.rs.KEYUTIL.generateKeypair('RSA', 2048);\n    var priv = pmlib.rs.KEYUTIL.getJWK(kp.prvKeyObj);\n    var pub = pmlib.rs.KEYUTIL.getJWK(kp.pubKeyObj);\n    // A client that sends a kid in its client_assertion header (the OpenID conformance suite, for\n    // example) gets invalid_client from eSignet when the registered public key has none.\n    var kid;\n    try {\n        kid = pmlib.rs.KJUR.jws.JWS.getJWKthumbprint(pub);   // RFC 7638 thumbprint\n    } catch (e) {\n        kid = 'key-' + Date.now();\n    }\n    priv.kid = kid;\n    pub.kid = kid;\n    pm.environment.set('privateKey_jwk', JSON.stringify(priv));\n    pm.environment.set('publicKey_jwk', JSON.stringify(pub));\n}"
                 ]
               }
             },
@@ -156,7 +156,8 @@
                 "client-mgmt",
                 "oidc-client"
               ]
-            }
+            },
+            "description": "Registers {{clientId}} with the public half of privateKey_jwk / publicKey_jwk. An existing pair is reused, because eSignet can neither re-key a client nor hand its key back; the pre-request script only generates a new pair, with a kid on both halves, when the environment has none.\n\nA pair generated before keys carried a kid has none, and a client that sends a kid in its client_assertion header gets invalid_client from eSignet. To pick up a kid, clear privateKey_jwk and publicKey_jwk in the environment and register a new client (a new clientId: an existing one cannot be re-keyed)."
           },
           "response": []
         }
