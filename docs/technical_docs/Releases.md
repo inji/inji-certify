@@ -171,3 +171,18 @@ Certify issues an ISO/IEC TS 23220 Photo ID (docType `org.iso.23220.photoid.1`) 
 - Make sure every element has an `elementIdentifier` and an `elementValue`. A stored template is checked on its next Update.
 - If a template relies on a `null` element being issued, give it a value instead; it is now left out.
 - Give every mandatory element a value other than `null`. A stored template is checked on its next Update.
+
+## A plugin failure is answered with the plugin's reason in `error_description`
+
+In VCIssuance plugin mode, when the plugin refuses or fails a credential request, `error_description` now carries the plugin's reason ([#723](https://github.com/inji/inji-certify/issues/723)). It repeated the error code before. The `error` field, the HTTP status and the response shape are unchanged:
+
+```diff
+- { "error": "vci_exchange_failed", "error_description": "vci_exchange_failed" }
++ { "error": "vci_exchange_failed", "error_description": "The issuer could not issue the requested credential." }
+```
+
+This fallback is returned when the plugin throws `VCIExchangeException(errorCode)`. A plugin that throws `VCIExchangeException(errorCode, errorMessage)` has its `errorMessage` returned instead.
+
+**Action for clients:** match on `error`, not on `error_description`, which is human-readable text and may change.
+
+**Action for plugin authors:** the `errorMessage` passed to `VCIExchangeException(String errorCode, String errorMessage)` now reaches the wallet as is. Keep it a short sentence a user may see, with no stack traces, URLs, hostnames or other internal details.
