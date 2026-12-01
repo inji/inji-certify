@@ -197,7 +197,7 @@ public class MDocProcessor {
                 });
             }
             finalMDoc.put(Constants.NAMESPACES, nameSpaces);
-            requireValidElements(nameSpaces);
+            requireValidElements(docType, nameSpaces);
 
             // ISO/IEC 18013-5, 9.1.2.4: the timestamps "should" have a precision that limits
             // linkability, so they are the start of the UTC day of issuance rather than the exact
@@ -448,10 +448,10 @@ public class MDocProcessor {
 
     /**
      * Calculates the digest of each salted element with the given algorithm, which must be the one
-     * the MSO declares.
+     * the MSO declares. The docType decides which encodings apply (see encodeElement).
      */
     public static Map<String, Object> calculateDigests
-    (Map<String, Object> saltedNamespaces, Map<String, Map<Integer, byte[]>> namespaceDigests,
+    (String docType, Map<String, Object> saltedNamespaces, Map<String, Map<Integer, byte[]>> namespaceDigests,
      String digestAlgorithm) throws Exception {
         if (!MDocConfig.SUPPORTED_DIGEST_ALGORITHMS.contains(digestAlgorithm)) {
             throw new IllegalArgumentException("Unsupported MSO digest algorithm: " + digestAlgorithm);
@@ -469,7 +469,7 @@ public class MDocProcessor {
             for (Map<String, Object> element : elements) {
                 // 1) Encode element (IssuerSignedItem) to CBOR
                 ByteArrayOutputStream innerBaos = new ByteArrayOutputStream();
-                new CborEncoder(innerBaos).encode(convertToDataItem(preprocessForCBOR(encodeElement(namespaceName, element))));
+                new CborEncoder(innerBaos).encode(convertToDataItem(preprocessForCBOR(encodeElement(docType, namespaceName, element))));
                 byte[] elementCbor = innerBaos.toByteArray();
 
                 // 2) Build Tag(24) DataItem for final structure
@@ -498,16 +498,19 @@ public class MDocProcessor {
      * signing failure. calculateDigests then only tags and decodes them: a byte string can't cross the JSON
      * hand-off to addProof, so it is decoded there.
      */
-    private void requireValidElements(Map<String, Object> nameSpaces) {
+    private void requireValidElements(String docType, Map<String, Object> nameSpaces) {
         requireValidNamespaceElements(nameSpaces, MdlDataElements.NAMESPACE, MDocProcessor::requireValidMdlElement);
-        requireValidPhotoIdElements(nameSpaces);
+        if (PhotoIdDTO.DOC_TYPE.equals(docType)) {
+            requireValidPhotoIdElements(nameSpaces);
+        }
     }
 
     /**
-     * The org.iso.23220.1 elements are mapped by element identifier onto a PhotoIdDTO, whose validation
-     * (PhotoIdValidator) checks each value against the encoding ISO/IEC TS 23220-2 gives its element. The
-     * first invalid element in template order fails issuance. Mandatory elements are checked on Add and
-     * Update of the configuration, not here.
+     * The org.iso.23220.1 elements of a Photo ID (docType org.iso.23220.photoid.1) are mapped by element
+     * identifier onto a PhotoIdDTO, whose validation (PhotoIdValidator) checks each value against the encoding
+     * ISO/IEC TS 23220-4, Annex C gives its element. The first invalid element in template order fails
+     * issuance. Mandatory elements are checked on Add and Update of the configuration, not here. Other
+     * documents that use the generic org.iso.23220.1 namespace are not checked against the Photo ID profile.
      */
     private void requireValidPhotoIdElements(Map<String, Object> nameSpaces) {
         if (!(nameSpaces.get(PhotoIdDTO.NAMESPACE) instanceof List<?> elements)) {
@@ -601,14 +604,15 @@ public class MDocProcessor {
 
     /**
      * Applies the encodings of the namespaces Certify knows to an element whose value processTemplatedJson
-     * has checked. Elements of any other namespace are left as they are; a template tags them explicitly if
-     * it needs to.
+     * has checked: the mDL namespace, and the org.iso.23220.1 namespace of a Photo ID (docType
+     * org.iso.23220.photoid.1). Elements of any other namespace, or of org.iso.23220.1 in another document,
+     * are left as they are; a template tags them explicitly if it needs to.
      */
-    private static Map<String, Object> encodeElement(String namespace, Map<String, Object> element) {
+    private static Map<String, Object> encodeElement(String docType, String namespace, Map<String, Object> element) {
         if (MdlDataElements.NAMESPACE.equals(namespace)) {
             return encodeMdlElement(element);
         }
-        if (PhotoIdDTO.NAMESPACE.equals(namespace)) {
+        if (PhotoIdDTO.DOC_TYPE.equals(docType) && PhotoIdDTO.NAMESPACE.equals(namespace)) {
             return encodePhotoIdElement(element);
         }
         return element;

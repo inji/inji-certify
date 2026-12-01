@@ -714,7 +714,7 @@ public class MDocProcessorTest {
         saltedNamespaces.put("org.iso.18013.5.1", elements);
 
         Map<String, Map<Integer, byte[]>> namespaceDigests = new HashMap<>();
-        Map<String, Object> result = MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests, "SHA-256");
+        Map<String, Object> result = MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests, "SHA-256");
 
         assertNotNull("Result should not be null", result);
         assertTrue("Should contain namespace", result.containsKey("org.iso.18013.5.1"));
@@ -736,7 +736,7 @@ public class MDocProcessorTest {
         saltedNamespaces.put("org.iso.18013.5.1", elements);
 
         Map<String, Map<Integer, byte[]>> namespaceDigests = new HashMap<>();
-        MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests, "SHA-256");
+        MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests, "SHA-256");
 
         Map<Integer, byte[]> digests = namespaceDigests.get("org.iso.18013.5.1");
         assertEquals("Should have 5 digests", 5, digests.size());
@@ -755,7 +755,7 @@ public class MDocProcessorTest {
         saltedNamespaces.put("org.iso.18013.5.1", elements);
 
         Map<String, Map<Integer, byte[]>> namespaceDigests = new HashMap<>();
-        Map<String, Object> result = MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests, "SHA-256");
+        Map<String, Object> result = MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests, "SHA-256");
 
         List<Object> taggedElements = (List<Object>) result.get("org.iso.18013.5.1");
         assertNotNull("Tagged elements should not be null", taggedElements);
@@ -781,13 +781,13 @@ public class MDocProcessorTest {
         saltedNamespaces.put("test.namespace", Collections.singletonList(element));
 
         Map<String, Map<Integer, byte[]>> namespaceDigests = new HashMap<>();
-        MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests, "SHA-256");
+        MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests, "SHA-256");
 
         byte[] digest = namespaceDigests.get("test.namespace").get(0);
 
         // Verify digest is deterministic for same input
         Map<String, Map<Integer, byte[]>> namespaceDigests2 = new HashMap<>();
-        MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests2, "SHA-256");
+        MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests2, "SHA-256");
         byte[] digest2 = namespaceDigests2.get("test.namespace").get(0);
 
         assertArrayEquals("Digests should be deterministic", digest, digest2);
@@ -1365,6 +1365,28 @@ public class MDocProcessorTest {
     }
 
     @Test
+    public void should_notCheckPhotoIdRules_when_docTypeIsNotPhotoId() throws Exception {
+        // org.iso.23220.1 is the generic ISO/IEC TS 23220-2 namespace; the Annex C Photo ID rules apply only to a Photo ID
+        String template = "{\"docType\": \"org.example.other.1\","
+                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
+                + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "{\"elementIdentifier\": \"issue_date\", \"elementValue\": \"2026-01-15T10:00:00Z\"},"
+                + "{\"elementIdentifier\": \"sex\", \"elementValue\": 3},"
+                + "{\"elementIdentifier\": \"age_over_18\", \"elementValue\": \"yes\"}]}}";
+        assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals("issue_date must be a full-date (YYYY-MM-DD)",
+                rejectionMessage(PhotoIdDTO.DOC_TYPE, PhotoIdDTO.NAMESPACE, "issue_date", "2026-01-15T10:00:00Z"));
+    }
+
+    @Test
+    public void should_notEncodeAsPhotoId_when_docTypeIsNotPhotoId() throws Exception {
+        String otherDocType = "org.example.other.1";
+        assertEquals(new UnicodeString("2026-01-15"), encodedElementValue(otherDocType, PhotoIdDTO.NAMESPACE, "issue_date", "2026-01-15"));
+        assertEquals(new UnicodeString("AQID"), encodedElementValue(otherDocType, PhotoIdDTO.NAMESPACE, "portrait", "AQID"));
+        assertEquals(1004, encodedElementValue(PhotoIdDTO.DOC_TYPE, PhotoIdDTO.NAMESPACE, "issue_date", "2026-01-15").getTag().getValue());
+    }
+
+    @Test
     public void should_keepNegativeIntegers_when_elementIsOutsideThePhotoIdUnsignedElements() throws Exception {
         // only age_in_years and age_birth_year in org.iso.23220.1 must be unsigned; other elements and namespaces keep signed integers
         assertEquals(new NegativeInteger(-1), encodedElementValue("org.example.custom", "age_in_years", -1));
@@ -1542,7 +1564,7 @@ public class MDocProcessorTest {
         salted.put(MDL_NAMESPACE, List.of(createSaltedElement(7, "family_name", "Doe")));
         Map<String, Map<Integer, byte[]>> digests = new HashMap<>();
 
-        Map<String, Object> tagged = MDocProcessor.calculateDigests(salted, digests, "SHA-384");
+        Map<String, Object> tagged = MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, salted, digests, "SHA-384");
 
         ByteArrayOutputStream encodedItem = new ByteArrayOutputStream();
         new CborEncoder(encodedItem).encode((DataItem) ((List<?>) tagged.get(MDL_NAMESPACE)).get(0));
@@ -1556,7 +1578,7 @@ public class MDocProcessorTest {
         salted.put(MDL_NAMESPACE, List.of(createSaltedElement(0, "family_name", "Doe")));
 
         assertThrows(IllegalArgumentException.class,
-                () -> MDocProcessor.calculateDigests(salted, new HashMap<>(), "SHA-1"));
+                () -> MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, salted, new HashMap<>(), "SHA-1"));
     }
 
     @Test
@@ -1584,7 +1606,7 @@ public class MDocProcessorTest {
         salted.put(MDL_NAMESPACE, List.of(createSaltedElement(id, "family_name", "Doe")));
         Map<String, Map<Integer, byte[]>> digests = new HashMap<>();
 
-        Map<String, Object> tagged = MDocProcessor.calculateDigests(salted, digests, "SHA-256");
+        Map<String, Object> tagged = MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, salted, digests, "SHA-256");
         ByteString item = (ByteString) ((List<?>) tagged.get(MDL_NAMESPACE)).get(0);
         co.nstant.in.cbor.model.Map decodedItem = (co.nstant.in.cbor.model.Map)
                 new CborDecoder(new ByteArrayInputStream(item.getBytes())).decode().get(0);
@@ -2063,7 +2085,7 @@ public class MDocProcessorTest {
 
         Map<String, Object> saltedNamespaces = MDocProcessor.addRandomSalts(mDocJson);
         Map<String, Map<Integer, byte[]>> namespaceDigests = new HashMap<>();
-        MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests, "SHA-256");
+        MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests, "SHA-256");
 
         assertEquals("Should have 2 namespaces", 2, namespaceDigests.size());
         assertTrue("Should have ISO namespace", namespaceDigests.containsKey("org.iso.18013.5.1"));
@@ -2093,7 +2115,7 @@ public class MDocProcessorTest {
         saltedNamespaces.put("org.iso.18013.5.1", new ArrayList<>());
 
         Map<String, Map<Integer, byte[]>> namespaceDigests = new HashMap<>();
-        Map<String, Object> result = MDocProcessor.calculateDigests(saltedNamespaces, namespaceDigests, "SHA-256");
+        Map<String, Object> result = MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, saltedNamespaces, namespaceDigests, "SHA-256");
 
         assertNotNull("Result should not be null", result);
         assertTrue("Should have namespace", result.containsKey("org.iso.18013.5.1"));
@@ -2251,7 +2273,7 @@ public class MDocProcessorTest {
         // As addProof does: the algorithm is read once from the processor's config and given to both
         String digestAlgorithm = processor.getDigestAlgorithm();
         Map<String, Map<Integer, byte[]>> digests = new HashMap<>();
-        Map<String, Object> tagged = MDocProcessor.calculateDigests(salted, digests, digestAlgorithm);
+        Map<String, Object> tagged = MDocProcessor.calculateDigests(MdlDataElements.DOC_TYPE, salted, digests, digestAlgorithm);
         Map<String, Object> mso = processor.createMobileSecurityObject(mDocJson, digests, digestAlgorithm);
 
         assertEquals("SHA-384", mso.get("digestAlgorithm"));
@@ -2376,10 +2398,16 @@ public class MDocProcessorTest {
         return exception.getMessage().replaceFirst("^Error processing templated JSON: ", "");
     }
 
+    /** The encoded value of an element of this namespace, in an mDL, or in a Photo ID for org.iso.23220.1. */
     private DataItem encodedElementValue(String namespace, String identifier, Object value) throws Exception {
+        String docType = PhotoIdDTO.NAMESPACE.equals(namespace) ? PhotoIdDTO.DOC_TYPE : MdlDataElements.DOC_TYPE;
+        return encodedElementValue(docType, namespace, identifier, value);
+    }
+
+    private DataItem encodedElementValue(String docType, String namespace, String identifier, Object value) throws Exception {
         Map<String, Object> salted = new HashMap<>();
         salted.put(namespace, List.of(createSaltedElement(0, identifier, value)));
-        Map<String, Object> tagged = MDocProcessor.calculateDigests(salted, new HashMap<>(), "SHA-256");
+        Map<String, Object> tagged = MDocProcessor.calculateDigests(docType, salted, new HashMap<>(), "SHA-256");
         ByteString item = (ByteString) ((List<?>) tagged.get(namespace)).get(0);
         co.nstant.in.cbor.model.Map element = (co.nstant.in.cbor.model.Map)
                 new CborDecoder(new ByteArrayInputStream(item.getBytes())).decode().get(0);

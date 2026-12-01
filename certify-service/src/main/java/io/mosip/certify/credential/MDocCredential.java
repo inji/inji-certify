@@ -74,7 +74,7 @@ public class MDocCredential extends Credential {
             // Read once, so that the MSO declares the algorithm its value digests are calculated with
             String digestAlgorithm = mDocProcessor.getDigestAlgorithm();
             Map<String, Object> taggedNamespaces = MDocProcessor.calculateDigests(
-                    saltedNamespaces, namespaceDigests, digestAlgorithm);
+                    (String) mDocJson.get("_docType"), saltedNamespaces, namespaceDigests, digestAlgorithm);
 
             // Create Mobile Security Object (MSO)
             Map<String, Object> mso = mDocProcessor.createMobileSecurityObject(mDocJson, namespaceDigests, digestAlgorithm);

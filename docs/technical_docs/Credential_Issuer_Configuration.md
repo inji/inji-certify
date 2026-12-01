@@ -160,7 +160,7 @@ In the `org.iso.18013.5.1` namespace, `birth_date`, `issue_date`, `expiry_date` 
 
 ### Dates in the Photo ID namespace
 
-In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries, `issue_date` and `expiry_date` are encoded as full-dates (CBOR tag 1004) and `portrait_capture_date` as a tdate (CBOR tag 0) in UTC without fractions of seconds (ISO/IEC TS 23220-4, Annex C). No other element of this namespace is tagged as a date, whatever its value looks like.
+In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries, `issue_date` and `expiry_date` are encoded as full-dates (CBOR tag 1004) and `portrait_capture_date` as a tdate (CBOR tag 0) in UTC without fractions of seconds (ISO/IEC TS 23220-4, Annex C). No other element of this namespace is tagged as a date, whatever its value looks like. The rules in this section apply only when the docType is `org.iso.23220.photoid.1`: another document that uses the `org.iso.23220.1` namespace is neither checked nor encoded by them.
 - `birth_date` is either a date, encoded as a full-date, or a map such as `{"birth_date": "1985-04-29", "approximate_mask": "00001111"}`, whose `birth_date` is encoded as a full-date (ISO/IEC TS 23220-2, 6.3.1.1.3). `approximate_mask` is optional: eight digits, each `0` or `1`, marking which of the YYYYMMDD digits are unknown. The map may have no other keys.
 - Unlike the mDL, `issue_date` and `expiry_date` must be a date (YYYY-MM-DD); a date-time is rejected.
 - `portrait_capture_date` must be an RFC 3339 date-time, for example `2026-01-10T09:30:00Z`.
