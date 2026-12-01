@@ -93,6 +93,8 @@ mosip.certify.credential-config.issuer.display={\
 
 \* A mandatory Photo ID element. Elements without a namespace in brackets are in `org.iso.23220.1`. The other two mandatory elements, `issuing_authority` and `issuing_country`, are set in the template, not the CSV (see [Notes](#notes)).
 
+`ageInYears`, `ageBirthYear` and `ageOver18` are stored values: Certify issues them as given and does not work them out from `birthDate`, so update them together with `birthDate`, and `ageInYears` and `ageOver18` again as the holder gets older.
+
 These are the columns `csv.data-columns` names in step 1; if you add or rename a column, change that list and the template to match. Wrap a value that contains a comma in double quotes.
 
 **3. Mount both files** in the `certify` service's `volumes` in `docker-compose.yaml`:
@@ -159,7 +161,7 @@ Run the requests in this order. Steps 1 and 2 are in the **Inji Certify Credenti
 
 The tests on **8. Get Photo ID Credential** decode the credential and check the docType (`org.iso.23220.photoid.1`), the `validityInfo` dates, both namespaces, and that all 9 mandatory elements are present.
 
-To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
+To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt Copy**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
 
 ### If something goes wrong
 

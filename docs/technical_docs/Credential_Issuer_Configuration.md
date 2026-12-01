@@ -158,22 +158,22 @@ In the `org.iso.18013.5.1` namespace, `birth_date`, `issue_date`, `expiry_date` 
 - `driving_privileges` must be an array of DrivingPrivilege entries (7.2.4): each a map with a text `vehicle_category_code`, an optional `issue_date` and `expiry_date`, and optional `codes`, a non-empty array of maps with a text `code` and an optional text `sign` and `value`. No other keys are allowed.
 - A value of one of these elements that is not a date (or, for the top-level `issue_date` and `expiry_date`, a date-time), whether as text, another type or a different tag, fails issuance with `mdoc_template_processing_failed` before signing, and so does a `driving_privileges` value that breaks the structure above.
 
-### Dates in the Photo ID namespace
+### Photo ID elements
 
 In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries, `issue_date` and `expiry_date` are encoded as full-dates (CBOR tag 1004) and `portrait_capture_date` as a tdate (CBOR tag 0) in UTC without fractions of seconds (ISO/IEC TS 23220-4, Annex C). No other element of this namespace is tagged as a date, whatever its value looks like. The rules in this section apply only when the docType is `org.iso.23220.photoid.1`: another document that uses the `org.iso.23220.1` namespace is neither checked nor encoded by them.
 - `birth_date` is either a date, encoded as a full-date, or a map such as `{"birth_date": "1985-04-29", "approximate_mask": "00001111"}`, whose `birth_date` is encoded as a full-date (ISO/IEC TS 23220-2, 6.3.1.1.3). `approximate_mask` is optional: eight digits, each `0` or `1`, marking which of the YYYYMMDD digits are unknown. The map may have no other keys.
 - Unlike the mDL, `issue_date` and `expiry_date` must be a date (YYYY-MM-DD); a date-time is rejected.
 - `portrait_capture_date` must be an RFC 3339 date-time, for example `2026-01-10T09:30:00Z`.
+- Each of these dates may also be given already tagged (`1004` for a date, `0` for a date-time). Any other value, type or tag fails issuance with `mdoc_template_processing_failed` before signing.
 - `age_in_years` and `age_birth_year` must be unsigned (non-negative) integers, written unquoted (`"elementValue": ${ageInYears}`); text such as `"41"` or a negative number fails issuance with `mdoc_template_processing_failed` before signing.
 - `sex` must be an ISO/IEC 5218 code, `0` (not known), `1` (male), `2` (female) or `9` (not applicable), written unquoted (`"elementValue": ${sex}`); any other number, or text such as `"1"`, fails issuance with `mdoc_template_processing_failed` before signing.
 - `family_name`, `given_name`, `issuing_authority` and `issuing_country` must be text (tstr, ISO/IEC TS 23220-2, Table 2). A number or any other non-text value, for example from an unquoted reference, is not converted: it fails issuance with `mdoc_template_processing_failed` before signing.
 - Every age attestation, `age_over_NN` such as `age_over_18`, must be a JSON boolean (ISO/IEC TS 23220-2, 6.3.2.2). Write the reference unquoted, `"elementValue": ${ageOver18}`: a quoted `"${ageOver18}"` renders as the text `"true"`, which fails issuance with `mdoc_template_processing_failed` before signing.
-- Each may also be given already tagged (`1004` for a date, `0` for a date-time). Any other value, type or tag fails issuance with `mdoc_template_processing_failed` before signing.
 
 ### Byte strings
 
-`portrait`, `signature_usual_mark` and every `biometric_template_xx` (for example `biometric_template_face`) in the `org.iso.18013.5.1` namespace carry base64 or base64url text (a data URI such as `data:image/jpeg;base64,...` is accepted too), which Certify encodes as a byte string (ISO/IEC 18013-5, 7.2.2 and 7.2.7). So is `portrait` in the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries (ISO/IEC TS 23220-4, Annex C). `portrait` must be a JPEG or JPEG2000 image. A value that is not base64 text, or a `portrait` that is not a JPEG or JPEG2000 image (for example a PNG or an empty value), fails issuance with `mdoc_template_processing_failed` before signing.
-- Byte strings are produced only in the `org.iso.18013.5.1` and `org.iso.23220.1` namespaces. `__cbor_tag` can tag a date but cannot produce a byte string, so in any other namespace an image or other binary value is always encoded as text.
+`portrait`, `signature_usual_mark` and every `biometric_template_xx` (for example `biometric_template_face`) in the `org.iso.18013.5.1` namespace carry base64 or base64url text (a data URI such as `data:image/jpeg;base64,...` is accepted too), which Certify encodes as a byte string (ISO/IEC 18013-5, 7.2.2 and 7.2.7). So is `portrait` in the `org.iso.23220.1` namespace of a Photo ID (docType `org.iso.23220.photoid.1` only; ISO/IEC TS 23220-4, Annex C). `portrait` must be a JPEG or JPEG2000 image. A value that is not base64 text, or a `portrait` that is not a JPEG or JPEG2000 image (for example a PNG or an empty value), fails issuance with `mdoc_template_processing_failed` before signing.
+- Byte strings are produced only in the `org.iso.18013.5.1` namespace and in the `org.iso.23220.1` namespace of a Photo ID. `__cbor_tag` can tag a date but cannot produce a byte string, so in any other namespace an image or other binary value is always encoded as text.
 
 ### Null values and numbers
 
@@ -182,6 +182,6 @@ In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo
 
 ### Explicit CBOR tags
 
-An `mso_mdoc` template may tag a value itself, for example `{"__cbor_tag": 1004, "__cbor_value": "2024-06-15"}`, which is how a full-date or tdate is written for an element Certify does not tag itself (see the two sections above). Add and Update reject a `__cbor_tag` that is not the integer `1004` (full-date) or `0` (tdate), with `mdoc_template_processing_failed`, naming where it is. At issuance, a value tagged `1004` must be a date (YYYY-MM-DD) and one tagged `0` an RFC 3339 date-time, or issuance fails with the same error.
+An `mso_mdoc` template may tag a value itself, for example `{"__cbor_tag": 1004, "__cbor_value": "2024-06-15"}`, which is how a full-date or tdate is written for an element Certify does not tag itself (see [Dates in the mDL namespace](#dates-in-the-mdl-namespace) and [Photo ID elements](#photo-id-elements)). Add and Update reject a `__cbor_tag` that is not the integer `1004` (full-date) or `0` (tdate), with `mdoc_template_processing_failed`, naming where it is. At issuance, a value tagged `1004` must be a date (YYYY-MM-DD) and one tagged `0` an RFC 3339 date-time, or issuance fails with the same error.
 
 ---
