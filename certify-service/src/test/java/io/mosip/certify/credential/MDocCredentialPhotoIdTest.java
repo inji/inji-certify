@@ -116,6 +116,7 @@ public class MDocCredentialPhotoIdTest {
     public void should_issueAPhotoIdThatDecodesAsTheSpecificationRequires_when_photoIdTemplateIsRendered() throws Exception {
         Map<String, Object> templateParams = holderParams();
         when(vcFormatter.format(templateParams)).thenReturn(renderedPhotoIdTemplate("Doe", true));
+        when(vcFormatter.getDocType(TEMPLATE_NAME)).thenReturn(PhotoIdDTO.DOC_TYPE);
 
         String vcToSign = mDocCredential.createCredential(templateParams, TEMPLATE_NAME);
         VCResult<?> result = mDocCredential.addProof(vcToSign, null, "ES256", APP_ID, REF_ID, "did:example:issuer", null);
@@ -177,6 +178,23 @@ public class MDocCredentialPhotoIdTest {
 
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
         assertTrue(exception.getMessage(), exception.getMessage().endsWith("age_over_18 must be a boolean (true or false), not text or a number"));
+        verify(coseSignatureService, never()).coseSign1(any());
+    }
+
+    @Test
+    public void should_rejectBeforeSigning_when_renderedDocTypeIsNotTheConfiguredOne() throws Exception {
+        // "docType": "${docType}", or a data provider value that replaces ${_doctype}, renders another docType;
+        // the Photo ID checks select on it, so without this check the invalid ageOver18 below would be signed
+        Map<String, Object> templateParams = holderParams();
+        when(vcFormatter.format(templateParams)).thenReturn(
+                renderedPhotoIdTemplate("Doe", "true").replace(PhotoIdDTO.DOC_TYPE, "org.example.custom.document"));
+        when(vcFormatter.getDocType(TEMPLATE_NAME)).thenReturn(PhotoIdDTO.DOC_TYPE);
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocCredential.createCredential(templateParams, TEMPLATE_NAME));
+
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        assertEquals("The rendered docType must be the configured doctype, " + PhotoIdDTO.DOC_TYPE + ".", exception.getMessage());
         verify(coseSignatureService, never()).coseSign1(any());
     }
 
