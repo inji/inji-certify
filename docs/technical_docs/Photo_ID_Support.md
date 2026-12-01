@@ -120,13 +120,15 @@ Certify reads one CSV file at a time, so while this profile is active it issues 
 
 ### Import
 
-Import these two files into Postman:
-- Collection: [inji-certify-with-mdoc-photoid-vci.postman_collection.json](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mdoc-photoid-vci.postman_collection.json)
+Import these four files into Postman:
+- Collection: [inji-certify-credential-configuration.postman_collection.json](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json), which adds the configuration
+- Environment: [inji-certify-credential-configuration.postman_environment.json](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_environment.json) (it appears as **ENV Credential Configuration**)
+- Collection: [inji-certify-with-mdoc-photoid-vci.postman_collection.json](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mdoc-photoid-vci.postman_collection.json), which issues the Photo ID
 - Environment: [inji-certify-with-mock-identity.postman_environment.json](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity.postman_environment.json) (it appears as **ENV Mock Identity Bearer**)
 
-Select **ENV Mock Identity Bearer** as the active environment.
+### Set the environments
 
-### Set the environment
+In **ENV Credential Configuration**, set `certifyUrl` to `http://localhost:8090/v1/certify`, the docker-compose Certify.
 
 Change these values in **ENV Mock Identity Bearer**. Leave everything else as it is: the environment already holds the client key and the Postman utility library.
 
@@ -144,20 +146,20 @@ The OTP for every mock holder is `111111`; the collection sends it for you.
 
 ### Run
 
-Run the requests in this order:
+Run the requests in this order. Steps 1 and 2 are in the **Inji Certify Credential Configuration** collection with **ENV Credential Configuration**; the rest are in the **Inji Certify With mDoc Photo ID VCI** collection with **ENV Mock Identity Bearer**.
 
 | # | Request | What it does | Expected result |
 |---|---|---|---|
-| 1 | **3. Credential Configuration → Add New Config** | Adds the `PhotoIDCredential` configuration: the template with all 33 elements, the claims shown to the wallet, and the display. Run it once per database | `201`, `"id": "PhotoIDCredential"` |
-| 2 | **3. Credential Configuration → Get Configuration By Id** (optional) | Reads the configuration back | `200` |
-| 3 | **4. VCI → 1. Get CSRF token** to **5. Authorization Code** | Logs the holder in to eSignet with the OTP and gets an authorization code | `200` for each |
-| 4 | **4. VCI → 6. Get Tokens V2** | Exchanges the code for an access token with scope `sample_vc_mdoc` | `200` with an `access_token` |
-| 5 | **4. VCI → 7. Nonce Endpoint** | Gets a fresh `c_nonce` from Certify | `200` |
-| 6 | **4. VCI → 8. Get Photo ID Credential** | Creates a holder key, signs the proof and requests the Photo ID | `200`, and the request's tests pass |
+| 1 | **mso_mdoc → Photo ID → Add Config** | Adds the `PhotoIDCredential` configuration: the template with all 33 elements, the claims shown to the wallet, and the display. Run it once per database | `201`, `"id": "PhotoIDCredential"` |
+| 2 | **mso_mdoc → Photo ID → Get Config By Id** (optional) | Reads the configuration back | `200` |
+| 3 | **3. VCI → 1. Get CSRF token** to **5. Authorization Code** | Logs the holder in to eSignet with the OTP and gets an authorization code | `200` for each |
+| 4 | **3. VCI → 6. Get Tokens V2** | Exchanges the code for an access token with scope `sample_vc_mdoc` | `200` with an `access_token` |
+| 5 | **3. VCI → 7. Nonce Endpoint** | Gets a fresh `c_nonce` from Certify | `200` |
+| 6 | **3. VCI → 8. Get Photo ID Credential** | Creates a holder key, signs the proof and requests the Photo ID | `200`, and the request's tests pass |
 
 The tests on **8. Get Photo ID Credential** decode the credential and check the docType (`org.iso.23220.photoid.1`), the `validityInfo` dates, both namespaces, and that all 9 mandatory elements are present.
 
-To run folder **4. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
+To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
 
 ### If something goes wrong
 
@@ -165,8 +167,8 @@ To run folder **4. VCI** in one go, right-click it and choose **Run folder**, ke
 |---|---|---|
 | `invalid_individual_id` at **3. Send OTP** | The `individual_id` is not a holder in this eSignet | Use `2154189532` or `8267411571` on collab |
 | `invalid_client` at **6. Get Tokens V2** | `clientId` and `privateKey_jwk` don't match a client registered on this eSignet, or `aud` is wrong | Keep the environment's `wallet-demo` key and set `aud` as above |
-| `mso_mdoc_config_exists` at **Add New Config** | A configuration already uses this docType | Get `PhotoIDCredential` and confirm its settings. Skip Add only if it is the expected configuration. Otherwise, resolve the conflicting configuration before continuing. |
-| `unknown_credential_configuration` at **8** | **Add New Config** was not run | Run it, then repeat step 8 |
+| `mso_mdoc_config_exists` at **Add Config** | A configuration already uses this docType | Get `PhotoIDCredential` and confirm its settings. Skip Add only if it is the expected configuration. Otherwise, resolve the conflicting configuration before continuing. |
+| `unknown_credential_configuration` at **8** | **Add Config** was not run | Run it, then repeat step 8 |
 | `mdoc_template_processing_failed` at **8** | A CSV value does not have the form the Photo ID needs; the message names the element, for example `portrait must be a JPEG or JPEG2000 image` | Fix that value in `photo_id_data.csv` and recreate Certify |
 | `mdoc_template_processing_failed` at **8** although the CSV looks right | Certify is not running the `mdoc-photoid` profile, so it read another credential's CSV, which has no Photo ID columns | Check `active_profile_env` (step 4) and recreate Certify |
 | `pmlib is not defined` | The Postman utility library is not available | See the stack's [troubleshooting](../../docker-compose/docker-compose-injistack/README.md) |
@@ -180,5 +182,5 @@ A verifier that checks who issued a Photo ID can fetch:
 ## Notes
 
 - **`did-url`:** Certify requires it in `DataProvider` mode, but a Photo ID is verified with the certificate inside it. Reusing the mDL's DID, as above, is fine.
-- **Fixed values:** the template sets `issuing_authority`, `issuing_country` and `issuing_subdivision` itself rather than reading them from the CSV. To change them, edit the template in **Add New Config** before running it.
+- **Fixed values:** the template sets `issuing_authority`, `issuing_country` and `issuing_subdivision` itself rather than reading them from the CSV. To change them, edit the template in **Add Config** before running it.
 - **Deployments:** the dev-int profile for a deployed Certify is `certify-mdoc-photoid.properties` in [inji-config](https://github.com/inji/inji-config/tree/dev-int); it reads the same CSV from inji-config.
