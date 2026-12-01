@@ -13,6 +13,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import foundation.identity.jsonld.JsonLDObject;
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.api.dto.VCResult;
 import io.mosip.certify.api.exception.DataProviderExchangeException;
 import io.mosip.certify.api.spi.AuditPlugin;
@@ -34,6 +35,7 @@ import io.mosip.certify.credential.CredentialFactory;
 import io.mosip.certify.credential.MDocCredential;
 import io.mosip.certify.credential.SDJWT;
 import io.mosip.certify.credential.W3CJsonLD;
+import io.mosip.certify.proof.HolderKey;
 import io.mosip.certify.proof.ProofValidator;
 import io.mosip.certify.proof.ProofValidatorFactory;
 import io.mosip.certify.utils.LedgerUtils;
@@ -108,6 +110,11 @@ public class CertifyIssuanceServiceImplTest {
     private static final String DEFAULT_FORMAT_LDP = VCFormats.LDP_VC;
     private static final String DEFAULT_FORMAT_SDJWT = VCFormats.DC_SD_JWT; // dc+sd-jwt
     private static final String DEFAULT_FORMAT_MDOC = VCFormats.MSO_MDOC; // mso_mdoc
+    // The same holder key in its two forms: a DID for _holderId, and a JWK for the SD-JWT cnf.
+    // A real P-256 public key, so it can also be an mDL device key (32-byte x and y)
+    private static final String HOLDER_DID = "did:jwk:eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ik1LQkNUTkljS1VTRGlpMTF5U3MzNTI2aURaOEFpVG83VHU2S1BBcXY3RDQiLCJ5IjoiNEV0bDZTUlcyWWlMVXJONXZmdlZIdWhwN3g4UHhsdG1XV2xiYk00SUZ5TSJ9";
+    private static final Map<String, Object> HOLDER_PUBLIC_JWK = Map.of("kty", "EC", "crv", "P-256",
+            "x", "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4", "y", "4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM");
 
     CredentialRequest request;
     Map<String, Object> claimsFromAccessToken; // Renamed for clarity
@@ -117,6 +124,8 @@ public class CertifyIssuanceServiceImplTest {
 
     @Before
     public void setUp() throws JsonProcessingException {
+        // Every proof that reaches issuance binds to a real holder key, so no credential is built with an empty cnf.jwk.
+        when(proofValidator.getHolderKey(anyString())).thenReturn(new HolderKey(HOLDER_DID, HOLDER_PUBLIC_JWK));
         testIssuerMetadataMap = new LinkedHashMap<>();
         LinkedHashMap<String, Object> latestMetadataConfig = new LinkedHashMap<>();
         LinkedHashMap<String, Object> credentialConfigurationsSupportedMapForTestMeta = new LinkedHashMap<>();
@@ -136,12 +145,7 @@ public class CertifyIssuanceServiceImplTest {
         ReflectionTestUtils.setField(issuanceService, "didUrl", "https://test.issuer.com");
         ReflectionTestUtils.setField(issuanceService, "domainUrl", "did:example:ldp");
         ReflectionTestUtils.setField(issuanceService, "servletPath", "/v1/certify");
-        ReflectionTestUtils.setField(issuanceService, "ledgerUtils", ledgerUtils);
-        ReflectionTestUtils.setField(issuanceService, "statusListCredentialService", statusListCredentialService);
-        ReflectionTestUtils.setField(issuanceService, "credentialLedgerService", credentialLedgerService);
         ReflectionTestUtils.setField(issuanceService, "defaultExpiryDuration", "P730D");
-        ReflectionTestUtils.setField(issuanceService, "pixelPass", pixelPass);
-        ReflectionTestUtils.setField(issuanceService, "velocityEnvConfig", velocityEnvConfig);
 
         when(parsedAccessToken.getAccessTokenHash()).thenReturn(TEST_ACCESS_TOKEN_HASH);
 
@@ -291,8 +295,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Stub getKeyMaterial, its result is used in templateParams for createCredential
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
@@ -344,8 +346,6 @@ public class CertifyIssuanceServiceImplTest {
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(credentialConfigurationService.fetchCredentialIssuerMetadata()).thenReturn(mockGlobalCredentialIssuerMetadataDTO);
 
-        // Stub getKeyMaterial, its result is used in templateParams for createCredential
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
@@ -400,8 +400,6 @@ public class CertifyIssuanceServiceImplTest {
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(credentialConfigurationService.fetchCredentialIssuerMetadata()).thenReturn(mockGlobalCredentialIssuerMetadataDTO);
 
-        // Stub getKeyMaterial, its result is used in templateParams for createCredential
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
@@ -453,7 +451,6 @@ public class CertifyIssuanceServiceImplTest {
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(anyString(), anyString(), anyString(),any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(anyMap())).thenReturn(new JSONObject());
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("did:example:holder123");
         when(credentialConfigurationService.fetchCredentialIssuerMetadata()).thenReturn(mockGlobalCredentialIssuerMetadataDTO);
         when(credentialFactory.getCredential(DEFAULT_FORMAT_LDP)).thenReturn(Optional.empty());
 
@@ -468,7 +465,6 @@ public class CertifyIssuanceServiceImplTest {
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("did:example:holder123");
         when(proofValidator.validate(anyString(), anyString(), anyString(),any())).thenReturn(true);
         DataProviderExchangeException e = new DataProviderExchangeException("DP_FETCH_FAILED", "Failed to fetch data");
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenThrow(e);
@@ -525,6 +521,107 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
+    public void should_rejectWithUnknownCredentialConfiguration_when_configIdIsNotOffered() {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        request.setCredentialConfigId("not-a-real-config");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.UNKNOWN_CREDENTIAL_CONFIGURATION, ex.getErrorCode());
+        assertEquals("The requested credential configuration is unknown: this credential issuer does not offer the given credential_configuration_id.",
+                ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithUnknownCredentialIdentifier_when_onlyCredentialIdentifierIsSent() {
+        // This issuer never returns credential_identifiers, so a non-blank credential_identifier sent alone is unknown (OpenID4VCI 1.0, 8.3.1.2).
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        request.setCredentialConfigId(null);
+        request.setCredentialIdentifier("unknown:1177");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.UNKNOWN_CREDENTIAL_IDENTIFIER, ex.getErrorCode());
+        assertEquals("The requested credential identifier is unknown: this credential issuer does not return credential_identifiers in its token response, so credential_configuration_id must be used.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_bothIdsAreSent() {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        request.setCredentialConfigId("not-a-real-config");
+        request.setCredentialIdentifier("unknown:1177");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_identifier and credential_configuration_id must not both be present.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_noIdIsSent() {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        request.setCredentialConfigId(null);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_configuration_id is required.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_credentialIdentifierIsBlank() {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        request.setCredentialConfigId(null);
+        request.setCredentialIdentifier(" ");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_identifier must not be blank.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_credentialConfigIdIsBlank() {
+        // The blank case used to be caught by @NotBlank on the DTO; it is now judged here, with its own message.
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        for (String blank : new String[] {"", "  "}) {
+            request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+            request.setCredentialConfigId(blank);
+
+            CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+            assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+            assertEquals("credential_configuration_id must not be blank.", ex.getMessage());
+        }
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_blankCredentialIdentifierIsSentWithConfigId() {
+        // A blank credential_identifier next to a valid credential_configuration_id is the both-present case, not the blank one.
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        request.setCredentialIdentifier("");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_identifier and credential_configuration_id must not both be present.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
     public void getCredential_InvalidProof_Fail() {
         request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
         when(parsedAccessToken.isActive()).thenReturn(true);
@@ -553,8 +650,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Crucial: Stub getKeyMaterial to return "" to match the addProof mock
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(anyString(), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
@@ -577,7 +672,7 @@ public class CertifyIssuanceServiceImplTest {
 
         when(mockSdJwt.addProof(
                 eq("{\"unsigned\":\"sdjwt_payload\"}"), // unsignedCredential
-                eq(""),                                 // holderId (now matches due to getKeyMaterial stub)
+                eq(""),                                 // headers: the service always passes ""
                 anyString(),                            // proofAlgorithm
                 anyString(),                            // keyManagerAppId
                 anyString(),                            // keyManagerRefId
@@ -596,6 +691,96 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
+    public void should_bindSdJwtCnfToHolderPublicJwk_when_proofIsValid() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        stubValidProof();
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult signedSdJwt = new VCResult<String>();
+        signedSdJwt.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), anyString(), any(), any(), any(), any(), any())).thenReturn(signedSdJwt);
+
+        issuanceService.getCredential(request);
+
+        // cnf carries the key itself (RFC 7800 §3.2), not a kid naming it.
+        ArgumentCaptor<Map<String, Object>> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertEquals(Map.of("jwk", HOLDER_PUBLIC_JWK), cnfOf(templateParamsCaptor.getValue()));
+    }
+
+    @Test
+    public void should_bindEachSdJwtCnfToItsOwnProofKey_when_requestHasTwoProofs() throws Exception {
+        // One credential is issued per proof, in the request's order, each bound to the key of its own proof.
+        String proofA = createValidJWT(TEST_CNONCE);
+        String proofB = createValidJWTWithEC(TEST_CNONCE);
+        Map<String, Object> jwkA = Map.of("kty", "EC", "crv", "P-256", "x", "xA", "y", "yA");
+        Map<String, Object> jwkB = Map.of("kty", "EC", "crv", "P-256", "x", "xB", "y", "yB");
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        request.setProofs(Map.of(ProofType.JWT, List.of(proofA, proofB)));
+        stubValidProof();
+        when(proofValidator.getHolderKey(proofA)).thenReturn(new HolderKey("did:jwk:A", jwkA));
+        when(proofValidator.getHolderKey(proofB)).thenReturn(new HolderKey("did:jwk:B", jwkB));
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult signedSdJwt = new VCResult<String>();
+        signedSdJwt.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), anyString(), any(), any(), any(), any(), any())).thenReturn(signedSdJwt);
+
+        CredentialResponse<?> response = issuanceService.getCredential(request);
+
+        ArgumentCaptor<Map<String, Object>> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt, times(2)).createCredential(templateParamsCaptor.capture(), anyString());
+        assertEquals(Map.of("jwk", jwkA), cnfOf(templateParamsCaptor.getAllValues().get(0)));
+        assertEquals(Map.of("jwk", jwkB), cnfOf(templateParamsCaptor.getAllValues().get(1)));
+        assertEquals(2, response.getCredentials().size());
+    }
+
+    /**
+     * @return the cnf claim the service passed to createCredential, as a plain map
+     */
+    private Map<String, Object> cnfOf(Map<String, Object> templateParams) {
+        return ((JSONObject) templateParams.get(Constants.CONFIRMATION)).toMap();
+    }
+
+    @Test
+    public void should_keepHolderDidAsHolderId_when_formatIsLdpVc() throws Exception {
+        // Only the SD-JWT cnf changes to a JWK; ldp_vc still names the holder by its DID.
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        stubValidProof();
+
+        W3CJsonLD mockW3CJsonLD = mock(W3CJsonLD.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_LDP)).thenReturn(Optional.of(mockW3CJsonLD));
+        when(mockW3CJsonLD.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"credential\"}");
+        VCResult signedLdp = new VCResult<JsonLDObject>();
+        signedLdp.setCredential(JsonLDObject.fromJson("{\"signed\":\"credential\", \"proof\":{}}"));
+        when(mockW3CJsonLD.addProof(anyString(), anyString(), any(), any(), any(), any(), any())).thenReturn(signedLdp);
+
+        issuanceService.getCredential(request);
+
+        ArgumentCaptor<Map<String, Object>> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockW3CJsonLD).createCredential(templateParamsCaptor.capture(), anyString());
+        assertEquals(HOLDER_DID, templateParamsCaptor.getValue().get(Constants._HOLDER_ID));
+        assertFalse(templateParamsCaptor.getValue().containsKey(Constants.CONFIRMATION));
+    }
+
+    /**
+     * Stubs a credential request whose single proof is valid and was signed by the holder key
+     * HOLDER_DID names.
+     */
+    private void stubValidProof() throws DataProviderExchangeException {
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
+        when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
+        when(proofValidator.validate(anyString(), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
+    }
+
+    @Test
     public void getCredential_SDJWT_With_TWO_PROOFS_Success() throws Exception {
         request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
         request.setProofs(Map.of(ProofType.JWT,List.of(createValidJWT(TEST_CNONCE), createValidJWTWithEC(TEST_CNONCE))));
@@ -606,8 +791,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Crucial: Stub getKeyMaterial to return "" to match the addProof mock
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(anyString(), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
@@ -630,7 +813,7 @@ public class CertifyIssuanceServiceImplTest {
 
         when(mockSdJwt.addProof(
                 eq("{\"unsigned\":\"sdjwt_payload\"}"), // unsignedCredential
-                eq(""),                                 // holderId (now matches due to getKeyMaterial stub)
+                eq(""),                                 // headers: the service always passes ""
                 anyString(),                            // proofAlgorithm
                 anyString(),                            // keyManagerAppId
                 anyString(),                            // keyManagerRefId
@@ -664,8 +847,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Crucial: Stub getKeyMaterial to return "" to match the addProof mock
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(anyString(), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
@@ -688,7 +869,7 @@ public class CertifyIssuanceServiceImplTest {
 
         when(mockSdJwt.addProof(
                 eq("{\"unsigned\":\"sdjwt_payload\"}"), // unsignedCredential
-                eq(""),                                 // holderId (now matches due to getKeyMaterial stub)
+                eq(""),                                 // headers: the service always passes ""
                 anyString(),                            // proofAlgorithm
                 anyString(),                            // keyManagerAppId
                 anyString(),                            // keyManagerRefId
@@ -720,8 +901,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Stub getKeyMaterial, its result is used in templateParams for createCredential
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
@@ -778,8 +957,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Stub getKeyMaterial, its result is used in templateParams for createCredential
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
@@ -831,6 +1008,64 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
+    public void should_notStoreALedgerEntry_when_signingTheCredentialFails() throws Exception {
+        ReflectionTestUtils.setField(issuanceService, "isLedgerEnabled", true);
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
+        when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
+        when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
+
+        W3CJsonLD mockW3CJsonLD = mock(W3CJsonLD.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_LDP)).thenReturn(Optional.of(mockW3CJsonLD));
+        when(mockW3CJsonLD.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"credential\"}");
+        // Signing fails, as it does when keymanager can't sign
+        when(mockW3CJsonLD.addProof(eq("{\"unsigned\":\"credential\"}"), eq(""), any(), any(), any(), any(), any()))
+                .thenThrow(new CertifyException(ErrorConstants.VC_SIGNING_ERROR));
+
+        CertifyException exception = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(ErrorConstants.VC_SIGNING_ERROR, exception.getErrorCode());
+        verify(credentialLedgerService, never()).storeLedgerEntry(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void should_rejectBeforeIssuingAny_when_oneOfTwoMdocHolderKeysCantBeADeviceKey() throws Exception {
+        ReflectionTestUtils.setField(issuanceService, "isLedgerEnabled", true);
+        // Both proofs pass proof validation; the second names its P-256 key as a did:key, which can't be a device key
+        String proofA = createValidJWT(TEST_CNONCE);
+        String proofB = createValidJWTWithEC(TEST_CNONCE);
+        request = createValidCredentialRequest(DEFAULT_FORMAT_MDOC);
+        request.setProofs(Map.of(ProofType.JWT, List.of(proofA, proofB)));
+        stubValidProof();
+        when(proofValidator.getHolderKey(proofA)).thenReturn(new HolderKey(HOLDER_DID, HOLDER_PUBLIC_JWK));
+        when(proofValidator.getHolderKey(proofB)).thenReturn(new HolderKey(
+                "did:key:zDnaerDaTF5BXEavCrfRZEk316dpbLsfPDZ3WJ5hRTPFU2169#zDnaerDaTF5BXEavCrfRZEk316dpbLsfPDZ3WJ5hRTPFU2169",
+                HOLDER_PUBLIC_JWK));
+        // As signing behaves: the first key is signed, the second is refused while its device key is built.
+        // Lenient, because with the up-front check these are never reached.
+        MDocCredential mockMdoc = mock(MDocCredential.class);
+        lenient().when(credentialFactory.getCredential(DEFAULT_FORMAT_MDOC)).thenReturn(Optional.of(mockMdoc));
+        lenient().when(mockMdoc.createCredential(anyMap(), anyString())).thenReturn("unsigned_mdoc_data");
+        VCResult signed = new VCResult<String>();
+        signed.setCredential("signed.mdoc.credential.data");
+        lenient().when(mockMdoc.addProof(anyString(), anyString(), any(), any(), any(), any(), any()))
+                .thenReturn(signed)
+                .thenThrow(new CertifyException(VCIErrorConstants.INVALID_PROOF, "The holder key can't be an mDL device key"));
+
+        CertifyException exception = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_PROOF, exception.getErrorCode());
+        // refused before any holder data was fetched or any credential signed, so no ledger entry is left
+        verify(dataProviderPlugin, never()).fetchData(any());
+        verify(mockMdoc, never()).addProof(anyString(), anyString(), any(), any(), any(), any(), any());
+        verify(credentialLedgerService, never()).storeLedgerEntry(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     public void getCredential_MDOC_Success() throws Exception {
         // Create MDOC request with matching doctype
         request = createValidCredentialRequest(DEFAULT_FORMAT_MDOC);
@@ -840,8 +1075,6 @@ public class CertifyIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
 
-        // Stub getKeyMaterial to return ""
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
 
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
@@ -900,7 +1133,6 @@ public class CertifyIssuanceServiceImplTest {
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
         when(proofValidator.validate(anyString(), anyString(), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
 
@@ -967,7 +1199,6 @@ public class CertifyIssuanceServiceImplTest {
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
         when(proofValidator.validate(anyString(), anyString(), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
 
@@ -1010,7 +1241,6 @@ public class CertifyIssuanceServiceImplTest {
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn("");
         when(proofValidator.validate(anyString(), anyString(), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
 

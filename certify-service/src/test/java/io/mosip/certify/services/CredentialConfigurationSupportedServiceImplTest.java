@@ -1,6 +1,7 @@
 package io.mosip.certify.services;
 
 import io.mosip.certify.core.dto.*;
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.exception.CertifyException;
@@ -9,6 +10,7 @@ import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.entity.attributes.Claims;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.CredentialConfigMapper;
+import io.mosip.certify.utils.CredentialConfigMapperImpl;
 import io.mosip.certify.validators.credentialconfigvalidators.LdpVcCredentialConfigValidator;
 import io.mosip.certify.validators.credentialconfigvalidators.MsoMdocCredentialConfigValidator;
 import io.mosip.certify.validators.credentialconfigvalidators.SdJwtCredentialConfigValidator;
@@ -18,7 +20,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -56,12 +57,6 @@ public class CredentialConfigurationSupportedServiceImplTest {
 
     @Before
     public void setup() {
-        Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
-        keyAliasMapper.put("EdDSA", List.of(
-                List.of("TEST2019", "TEST2019-REF")));
-//        keyAliasMapper.put("RS256", List.of());
-
-        MockitoAnnotations.openMocks(this);
         logo = new MetaDataDisplayDTO.Logo();
         logo.setUri("https://logo2.mosip.io");
         metaDataDisplayDTO = new MetaDataDisplayDTO();
@@ -97,23 +92,54 @@ public class CredentialConfigurationSupportedServiceImplTest {
         credentialConfigurationDTO.setKeyManagerRefId("TEST2019-REF");
         credentialConfigurationDTO.setClaims(Map.of("name", new ClaimsDTO(List.of(new ClaimsDTO.Display("Full Name", "en")))));
 
-        ReflectionTestUtils.setField(credentialConfigurationService, "credentialIssuer", "http://example.com/");
-        ReflectionTestUtils.setField(credentialConfigurationService, "authUrl", "http://auth.com");
-        ReflectionTestUtils.setField(credentialConfigurationService, "servletPath", "v1/test");
-        ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
-        ReflectionTestUtils.setField(credentialConfigurationService, "issuerDisplay", List.of(Map.of()));
+        configure(credentialConfigurationService);
+    }
+
+    /** The @Value settings every service under test needs, as Spring would bind them. */
+    private void configure(CredentialConfigurationServiceImpl service) {
+        Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
+        keyAliasMapper.put("EdDSA", List.of(
+                List.of("TEST2019", "TEST2019-REF")));
+//        keyAliasMapper.put("RS256", List.of());
+
+        ReflectionTestUtils.setField(service, "credentialIssuer", "http://example.com/");
+        ReflectionTestUtils.setField(service, "authUrl", "http://auth.com");
+        ReflectionTestUtils.setField(service, "servletPath", "v1/test");
+        ReflectionTestUtils.setField(service, "pluginMode", "DataProvider");
+        ReflectionTestUtils.setField(service, "issuerDisplay", List.of(Map.of()));
         Map<String, List<String>> credentialSigningMap = new LinkedHashMap<>();
         credentialSigningMap.put("Ed25519Signature2020", List.of("EdDSA"));
         credentialSigningMap.put("RsaSignature2018", List.of("RS256"));
         credentialSigningMap.put("EcdsaSecp256r1Signature2019", List.of("ES256"));
-        ReflectionTestUtils.setField(credentialConfigurationService, "cryptographicBindingMethodsSupportedMap", new LinkedHashMap<>());
-        ReflectionTestUtils.setField(credentialConfigurationService, "credentialSigningAlgValuesSupportedMap", credentialSigningMap);
-        ReflectionTestUtils.setField(credentialConfigurationService, "proofTypesSupported", new LinkedHashMap<>());
-        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", keyAliasMapper);
+        ReflectionTestUtils.setField(service, "cryptographicBindingMethodsSupportedMap", new LinkedHashMap<>());
+        ReflectionTestUtils.setField(service, "credentialSigningAlgValuesSupportedMap", credentialSigningMap);
+        ReflectionTestUtils.setField(service, "proofTypesSupported", new LinkedHashMap<>());
+        ReflectionTestUtils.setField(service, "keyAliasMapper", keyAliasMapper);
         Map<String, String> authServerMapping = new HashMap<>();
         authServerMapping.put("default", "http://auth.com");
-        ReflectionTestUtils.setField(credentialConfigurationService, "authorizationServerMapping", authServerMapping);
+        ReflectionTestUtils.setField(service, "authorizationServerMapping", authServerMapping);
+    }
 
+    /** A service with the real mapper, for tests that need the request merged into the stored entity. */
+    private CredentialConfigurationServiceImpl serviceWithRealMapper() {
+        CredentialConfigurationServiceImpl service =
+                new CredentialConfigurationServiceImpl(credentialConfigRepository, new CredentialConfigMapperImpl());
+        configure(service);
+        return service;
+    }
+
+    /**
+     * Add and Update require the binding methods and proof types, so this declares an allow-list for them
+     * and has the request select from it. The signing algorithm is the request's own signatureAlgo.
+     */
+    private void selectMetadataAttributes(CredentialConfigurationDTO dto, String credentialFormat,
+                                          String bindingMethod, String signingAlg) {
+        ReflectionTestUtils.setField(credentialConfigurationService, "cryptographicBindingMethodsSupportedMap",
+                new LinkedHashMap<>(Map.of(credentialFormat, List.of(bindingMethod))));
+        ReflectionTestUtils.setField(credentialConfigurationService, "proofTypesSupported",
+                new LinkedHashMap<String, Object>(Map.of("jwt", Map.of(Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED, List.of(signingAlg)))));
+        dto.setCryptographicBindingMethodsSupported(List.of(bindingMethod));
+        dto.setProofTypesSupported(Map.of("jwt", Map.of(Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED, List.of(signingAlg))));
     }
 
     @Test
@@ -122,6 +148,8 @@ public class CredentialConfigurationSupportedServiceImplTest {
         credentialConfigurationDTO.setCredentialTypes(List.of("VerifiableCredential", "TestVerifiableCredential"));
         credentialConfigurationDTO.setSignatureCryptoSuite("Ed25519Signature2020");
         credentialConfigurationDTO.setSignatureAlgo("EdDSA");
+        credentialConfig.setSignatureAlgo("EdDSA");
+        selectMetadataAttributes(credentialConfigurationDTO, "ldp_vc", "did:jwk", "EdDSA");
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(credentialConfig);
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(credentialConfig);
 
@@ -207,6 +235,8 @@ public class CredentialConfigurationSupportedServiceImplTest {
 
 
         CredentialConfigurationDTO mockDto = new CredentialConfigurationDTO();
+        selectMetadataAttributes(mockDto, "dc+sd-jwt", "did:jwk", "ES256");
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"))));
 
         // Create a valid DTO for validation that will be returned by toDto
         CredentialConfigurationDTO validationDto = new CredentialConfigurationDTO();
@@ -378,6 +408,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         config.setCredentialFormat("mso_mdoc");
         config.setDocType("org.iso.18013.5.1.mDL");
         config.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
+        config.setSignatureAlgo("ES256");
 
         when(credentialConfigRepository.findAll()).thenReturn(List.of(config));
         CredentialConfigurationDTO dto = new CredentialConfigurationDTO();
@@ -401,14 +432,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         config.setStatus("active");
         config.setCredentialFormat("mso_mdoc");
         config.setDocType("org.iso.18013.5.1.mDL");
-        config.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
-
-        LinkedHashMap<String, List<String>> unsupportedAlgorithms = new LinkedHashMap<>();
-        unsupportedAlgorithms.put("EcdsaSecp256r1Signature2019", List.of("UNSUPPORTED_ALG"));
-        ReflectionTestUtils.setField(
-                credentialConfigurationService,
-                "credentialSigningAlgValuesSupportedMap",
-                unsupportedAlgorithms);
+        config.setSignatureAlgo("UNSUPPORTED_ALG");
 
         when(credentialConfigRepository.findAll()).thenReturn(List.of(config));
         CredentialConfigurationDTO dto = new CredentialConfigurationDTO();
@@ -431,14 +455,21 @@ public class CredentialConfigurationSupportedServiceImplTest {
         mdocConfig.setVcTemplate("mdoc_template");
         mdocConfig.setCredentialFormat("mso_mdoc");
         mdocConfig.setDocType("docType1");
-        mdocConfig.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
+        mdocConfig.setSignatureAlgo("ES256");
 
         CredentialConfigurationDTO mdocDTO = new CredentialConfigurationDTO();
         mdocDTO.setCredentialFormat("mso_mdoc");
         mdocDTO.setCredentialConfigKeyId("mdoc-credential");
         mdocDTO.setDocType("docType1");
         mdocDTO.setVcTemplate("mdoc_template");
-        mdocDTO.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019"); // required
+        mdocDTO.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019"); // optional, not stored
+        mdocDTO.setSignatureAlgo("ES256"); // required
+        mdocDTO.setKeyManagerAppId("TEST_EC"); // required: the key-alias-mapper pair for ES256
+        mdocDTO.setKeyManagerRefId("TEST_EC-REF");
+        // An mdoc is signed with signatureAlgo, so the deployment must hold a key for it.
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper",
+                Map.of("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"))));
+        selectMetadataAttributes(mdocDTO, "mso_mdoc", "cose_key", "ES256");
 
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(mdocConfig);
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(mdocConfig);
@@ -467,6 +498,8 @@ public class CredentialConfigurationSupportedServiceImplTest {
         sdJwtDTO.setVcTemplate("sd_jwt_template");
         sdJwtDTO.setSdJwtVct("test-vct"); // required
         sdJwtDTO.setSignatureAlgo("ES256"); // required
+        selectMetadataAttributes(sdJwtDTO, "dc+sd-jwt", "did:jwk", "ES256");
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"))));
 
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(sdJwtConfig);
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(sdJwtConfig);
@@ -485,11 +518,11 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setCredentialFormat("ldp_vc");
         dto.setVcTemplate("test_template");
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(false);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(false);
             CertifyException ex = assertThrows(CertifyException.class, () ->
                     ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
             );
-            assertEquals("Fields context, credentialType, and signatureCryptoSuite are mandatory for the ldp_vc format.", ex.getMessage());
+            assertEquals("Fields context, credentialType, signatureCryptoSuite and signatureAlgo (DataProvider plugin mode only) are mandatory for the ldp_vc format.", ex.getMessage());
         }
     }
 
@@ -498,8 +531,9 @@ public class CredentialConfigurationSupportedServiceImplTest {
         CredentialConfigurationDTO dto = new CredentialConfigurationDTO();
         dto.setCredentialFormat("ldp_vc");
         dto.setVcTemplate("test_template");
+        dto.setSignatureAlgo("EdDSA");
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             mocked.when(() -> LdpVcCredentialConfigValidator.isConfigAlreadyPresent(eq(dto), any())).thenReturn(true);
             CertifyException ex = assertThrows(CertifyException.class, () ->
                     ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
@@ -514,11 +548,11 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setCredentialFormat("mso_mdoc");
         dto.setVcTemplate("test_template");
         try (var mocked = org.mockito.Mockito.mockStatic(MsoMdocCredentialConfigValidator.class)) {
-            mocked.when(() -> MsoMdocCredentialConfigValidator.isValidCheck(dto)).thenReturn(false);
+            mocked.when(() -> MsoMdocCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(false);
             CertifyException ex = assertThrows(CertifyException.class, () ->
                     ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
             );
-            assertEquals("Fields doctype and signatureCryptoSuite are mandatory for the mso_mdoc format.", ex.getMessage());
+            assertEquals("Fields doctype and signatureAlgo (DataProvider plugin mode only) are mandatory for the mso_mdoc format.", ex.getMessage());
         }
     }
 
@@ -527,8 +561,9 @@ public class CredentialConfigurationSupportedServiceImplTest {
         CredentialConfigurationDTO dto = new CredentialConfigurationDTO();
         dto.setCredentialFormat("mso_mdoc");
         dto.setVcTemplate("test_template");
+        dto.setSignatureAlgo("ES256");
         try (var mocked = org.mockito.Mockito.mockStatic(MsoMdocCredentialConfigValidator.class)) {
-            mocked.when(() -> MsoMdocCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> MsoMdocCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             mocked.when(() -> MsoMdocCredentialConfigValidator.isConfigAlreadyPresent(eq(dto), any())).thenReturn(true);
             CertifyException ex = assertThrows(CertifyException.class, () ->
                     ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
@@ -543,11 +578,11 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setCredentialFormat("dc+sd-jwt");
         dto.setVcTemplate("test_template");
         try (var mocked = org.mockito.Mockito.mockStatic(SdJwtCredentialConfigValidator.class)) {
-            mocked.when(() -> SdJwtCredentialConfigValidator.isValidCheck(dto)).thenReturn(false);
+            mocked.when(() -> SdJwtCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(false);
             CertifyException ex = assertThrows(CertifyException.class, () ->
                     ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
             );
-            assertEquals("Fields vct and signatureAlgo are mandatory for the dc+sd-jwt format.", ex.getMessage());
+            assertEquals("Fields vct and signatureAlgo (DataProvider plugin mode only) are mandatory for the dc+sd-jwt format.", ex.getMessage());
         }
     }
 
@@ -557,7 +592,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setCredentialFormat("dc+sd-jwt");
         dto.setVcTemplate("test_template");
         try (var mocked = org.mockito.Mockito.mockStatic(SdJwtCredentialConfigValidator.class)) {
-            mocked.when(() -> SdJwtCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> SdJwtCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             mocked.when(() -> SdJwtCredentialConfigValidator.isConfigAlreadyPresent(eq(dto), any())).thenReturn(true);
             CertifyException ex = assertThrows(CertifyException.class, () ->
                     ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
@@ -567,20 +602,20 @@ public class CredentialConfigurationSupportedServiceImplTest {
     }
 
     @Test
-    public void validateCredentialConfiguration_LdpVc_MissingSignatureAlgo_ThrowsException() {
+    public void should_rejectWithLdpVcMandatoryFieldsMissing_when_signatureAlgoIsMissing() {
         CredentialConfigurationDTO dto = new CredentialConfigurationDTO();
         dto.setCredentialFormat("ldp_vc");
         dto.setVcTemplate("test_template");
-        dto.setSignatureCryptoSuite("test-rdfc-2019");
+        dto.setContextURLs(List.of("https://www.w3.org/2018/credentials/v1"));
+        dto.setCredentialTypes(List.of("VerifiableCredential"));
+        dto.setSignatureCryptoSuite("Ed25519Signature2020");
         dto.setSignatureAlgo("");
-        try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
-            mocked.when(() -> LdpVcCredentialConfigValidator.isConfigAlreadyPresent(eq(dto), any())).thenReturn(false);
-            CertifyException ex = assertThrows(CertifyException.class, () ->
-                    ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
-            );
-            assertEquals("Unsupported signature crypto suite: test-rdfc-2019", ex.getMessage());
-        }
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
+        );
+        // Rejected rather than filled in with the first algorithm declared for the crypto suite.
+        assertEquals(ErrorConstants.LDP_VC_MANDATORY_FIELDS_MISSING, ex.getErrorCode());
     }
 
     @Test
@@ -623,7 +658,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setKeyManagerRefId("TEST2019-REF");
         ReflectionTestUtils.setField(credentialConfigurationService, "allowedCredentialStatusPurposes", List.of("purpose1", "purpose2"));
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true);
         }
     }
@@ -642,7 +677,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setKeyManagerRefId("TEST2019-REF");
         ReflectionTestUtils.setField(credentialConfigurationService, "allowedCredentialStatusPurposes", List.of("purpose1", "purpose2"));
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true);
         }
     }
@@ -661,7 +696,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setKeyManagerRefId("TEST2019-REF");
         ReflectionTestUtils.setField(credentialConfigurationService, "allowedCredentialStatusPurposes", List.of("purpose1", "purpose2"));
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true);
         }
     }
@@ -758,7 +793,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of("EdDSA", List.of(List.of("TEST2019", "TEST2019-REF"))));
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true);
         }
     }
@@ -777,7 +812,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of("EdDSA", List.of(List.of("TEST2019", "TEST2019-REF"))));
         try (var mocked = org.mockito.Mockito.mockStatic(LdpVcCredentialConfigValidator.class)) {
-            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto)).thenReturn(true);
+            mocked.when(() -> LdpVcCredentialConfigValidator.isValidCheck(dto, "DataProvider")).thenReturn(true);
             ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true);
         }
     }
@@ -970,6 +1005,55 @@ public class CredentialConfigurationSupportedServiceImplTest {
         Assert.assertEquals(1, result.getCredentialMetadataDTO().getClaims().size());
         Assert.assertEquals(List.of("family_name"), result.getCredentialMetadataDTO().getClaims().getFirst().getPath());
         Assert.assertEquals("Last Name", result.getCredentialMetadataDTO().getClaims().getFirst().getDisplay().getFirst().getName());
+    }
+
+    @Test
+    public void should_throwCertifyException_when_qrSignatureAlgoUnsupported_onUpdate() {
+        // the real mapper merges the request into the stored entity, so validation sees what would be saved
+        CredentialConfigurationServiceImpl service = serviceWithRealMapper();
+        // the real mapper clears the entity's collections before refilling them, so they must be mutable
+        credentialConfig.setClaims(new HashMap<>(credentialConfig.getClaims()));
+        credentialConfigurationDTO.setSignatureAlgo("EdDSA");
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+        credentialConfigurationDTO.setQrSignatureAlgo("UNSUPPORTED_ALGO");
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-credential")).thenReturn(Optional.of(credentialConfig));
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                service.updateCredentialConfiguration("test-credential", credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_throwCertifyException_when_qrSignatureAlgoSetWithoutSignatureAlgo_onAdd() {
+        credentialConfigurationDTO.setSignatureAlgo(null);
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+        credentialConfigurationDTO.setQrSignatureAlgo("EdDSA");
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                credentialConfigurationService.addCredentialConfiguration(credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.QR_SIGNATURE_ALGO_NOT_ALLOWED, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_throwCertifyException_when_qrSignatureAlgoSetWithoutSignatureAlgo_onUpdate() {
+        CredentialConfigurationServiceImpl service = serviceWithRealMapper();
+        credentialConfig.setClaims(new HashMap<>(credentialConfig.getClaims()));
+        // the stored config has a signatureAlgo; the request omits it, which the mapper applies as null
+        credentialConfig.setSignatureAlgo("EdDSA");
+        credentialConfigurationDTO.setSignatureAlgo(null);
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+        credentialConfigurationDTO.setQrSignatureAlgo("EdDSA");
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-credential")).thenReturn(Optional.of(credentialConfig));
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                service.updateCredentialConfiguration("test-credential", credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.QR_SIGNATURE_ALGO_NOT_ALLOWED, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 }
 

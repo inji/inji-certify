@@ -7,8 +7,10 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.crypto.Ed25519Verifier;
 import com.nimbusds.jose.crypto.bc.BouncyCastleProviderSingleton;
+import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.BadJOSEException;
 import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
@@ -22,6 +24,7 @@ import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
+import io.mosip.certify.core.constants.VCIErrorConstants;
 import io.mosip.certify.core.exception.InvalidRequestException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -42,7 +45,7 @@ public class JwtProofValidator implements ProofValidator {
     private static final String DID_JWK_PREFIX = "did:jwk:";
 
     @Value("${mosip.certify.identifier}")
-    private String credentialIdentifier;
+    private String credentialIssuerIdentifier;
 
     @Override
     public String getProofType() {
@@ -89,7 +92,7 @@ public class JwtProofValidator implements ProofValidator {
             }
 
             JWTClaimsSet.Builder proofJwtClaimsBuilder = new JWTClaimsSet.Builder()
-                    .audience(credentialIdentifier);
+                    .audience(credentialIssuerIdentifier);
             if (!StringUtils.isEmpty(cNonce)) {
                 proofJwtClaimsBuilder = proofJwtClaimsBuilder
                         .claim("nonce", cNonce);
@@ -110,15 +113,22 @@ public class JwtProofValidator implements ProofValidator {
             claimsSetVerifier.setMaxClockSkew(0);
             JWSKeySelector keySelector;
             if(JWSAlgorithm.ES256K.equals(jwt.getHeader().getAlgorithm())) {
-                ECDSAVerifier verifier = new ECDSAVerifier((com.nimbusds.jose.jwk.ECKey) jwk);
+                if (!(jwk instanceof ECKey holderKey)) {
+                    log.error("ES256K proof requires an EC holder key, got {}", jwk.getKeyType());
+                    return false;
+                }
+                ECDSAVerifier verifier = new ECDSAVerifier(holderKey);
                 verifier.getJCAContext().setProvider(BouncyCastleProviderSingleton.getInstance());
                 boolean verified = jwt.verify(verifier);
                 claimsSetVerifier.verify(jwt.getJWTClaimsSet(), null);
                 return verified;
             } else if (JWSAlgorithm.EdDSA.equals(jwt.getHeader().getAlgorithm()))
             {
-                Ed25519Verifier verifier = new Ed25519Verifier(jwk.toOctetKeyPair());
-                boolean verified = jwt.verify(verifier);
+                if (!(jwk instanceof OctetKeyPair holderKey)) {
+                    log.error("EdDSA proof requires an OKP holder key, got {}", jwk.getKeyType());
+                    return false;
+                }
+                boolean verified = jwt.verify(new Ed25519Verifier(holderKey));
                 claimsSetVerifier.verify(jwt.getJWTClaimsSet(), null);
                 return verified;
             } else {
@@ -144,20 +154,33 @@ public class JwtProofValidator implements ProofValidator {
 
     /**
      * @param proofJwt from the credential request.
-     * @return the key material from the proof in a did:jwk or did:key format
+     * @return the holder's key from the proof, as the DID the proof gave and as a JWK holding only its key members
      */
     @Override
-    public String getKeyMaterial(String proofJwt) {
+    public HolderKey getHolderKey(String proofJwt) {
+        JWSHeader header = parseProofHeader(proofJwt);
+        JwtProofKeyManager keyManager = getInstance(header.getKeyID());
+        // The DID is read from the header, not built from the JWK, so a did:key holder stays did:key.
+        String did = keyManager.getDID(header)
+                .orElseThrow(() -> new InvalidRequestException(ErrorConstants.PROOF_HEADER_INVALID_KEY));
+        JWK jwk = keyManager.getKeyFromHeader(header)
+                .orElseThrow(() -> new InvalidRequestException(ErrorConstants.PROOF_HEADER_INVALID_KEY));
+        // The required members are the key itself: kty with n,e (RSA), crv,x,y (EC) or crv,x (OKP), as
+        // hashed for a thumbprint (RFC 7638 §3.2). kid, use, alg, x5c and any private member are left out.
+        return new HolderKey(did, new LinkedHashMap<>(jwk.getRequiredParams()));
+    }
+
+    /**
+     * The proof header carries the holder's key, either as a jwk or as a did:jwk or did:key kid.
+     * @throws InvalidRequestException INVALID_PROOF when the proof is not a parsable JWT
+     */
+    private JWSHeader parseProofHeader(String proofJwt) {
         try {
-            SignedJWT jwt = (SignedJWT) JWTParser.parse(proofJwt);
-            JwtProofKeyManager jpkm = getInstance(jwt.getHeader().getKeyID());
-            return jpkm.getDID(jwt.getHeader()).get();
+            return ((SignedJWT) JWTParser.parse(proofJwt)).getHeader();
         } catch (ParseException e) {
             log.error("Failed to parse jwt in the credential proof", e);
-        } catch (InvalidRequestException e) {
-            log.error("Invalid proof : {}", e.getErrorCode());
+            throw new InvalidRequestException(VCIErrorConstants.INVALID_PROOF);
         }
-        throw new InvalidRequestException(ErrorConstants.PROOF_HEADER_INVALID_KEY);
     }
 
     private void validateHeaderClaims(JWSHeader jwsHeader, List<String> algorithms) {

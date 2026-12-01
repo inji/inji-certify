@@ -19,11 +19,13 @@ import io.mosip.certify.core.spi.CredentialLedgerService;
 import io.mosip.certify.core.spi.VCIssuanceService;
 import io.mosip.certify.credential.Credential;
 import io.mosip.certify.credential.CredentialFactory;
+import io.mosip.certify.proof.HolderKey;
 import io.mosip.certify.proof.ProofValidator;
 import io.mosip.certify.proof.ProofValidatorFactory;
 import io.mosip.certify.utils.CredentialUtils;
 import io.mosip.certify.utils.DIDDocumentUtil;
 import io.mosip.certify.utils.LedgerUtils;
+import io.mosip.certify.utils.MDocProcessor;
 import io.mosip.certify.utils.VCIssuanceUtil;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.pixelpass.PixelPass;
@@ -33,10 +35,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -54,19 +56,19 @@ import static io.mosip.certify.utils.VCIssuanceUtil.getScopeCredentialMapping;
 @Slf4j
 @Service
 @ConditionalOnProperty(value = "mosip.certify.plugin-mode", havingValue = "DataProvider")
+// Both VCIssuanceService implementations are always on the classpath, but only one bean is
+// created per deployment, chosen by mosip.certify.plugin-mode. @Primary has no runtime effect;
+// it only tells static analysis like Sonar (which can't evaluate the condition) which bean to expect.
+@Primary
 public class CertifyIssuanceServiceImpl implements VCIssuanceService {
 
-    @Autowired
-    private ParsedAccessToken parsedAccessToken;
+    private final ParsedAccessToken parsedAccessToken;
 
-    @Autowired
-    private VCFormatter vcFormatter;
+    private final VCFormatter vcFormatter;
 
-    @Autowired
-    private CredentialFactory credentialFactory;
+    private final CredentialFactory credentialFactory;
 
-    @Autowired
-    private DataProviderPlugin dataProviderPlugin;
+    private final DataProviderPlugin dataProviderPlugin;
 
     @Value("${mosip.certify.data-provider-plugin.did-url}")
     private String didUrl;
@@ -77,41 +79,31 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     @Value("${mosip.certify.data-provider-plugin.rendering-template-id:}")
     private String renderTemplateId;
 
-    @Autowired
-    private ProofValidatorFactory proofValidatorFactory;
+    private final ProofValidatorFactory proofValidatorFactory;
 
-    @Autowired
-    private VCICacheService vcICacheService;
+    private final VCICacheService vcICacheService;
 
-    @Autowired
-    private AuditPlugin auditWrapper;
+    private final AuditPlugin auditWrapper;
 
-    @Autowired
-    @Qualifier("certifyPixelPass")
-    private PixelPass pixelPass;
+    private final PixelPass pixelPass;
 
     private Map<String, Object> didDocument;
 
-    @Autowired
-    private CredentialConfigurationService credentialConfigurationService;
+    private final CredentialConfigurationService credentialConfigurationService;
 
     @Value("${mosip.certify.identifier}")
     private String certifyIssuer;
 
-    @Autowired
-    private StatusListCredentialService statusListCredentialService;
+    private final StatusListCredentialService statusListCredentialService;
 
     @Value("${mosip.certify.domain.url}")
     private String domainUrl;
 
-    @Autowired
-    private DIDDocumentUtil didDocumentUtil;
+    private final DIDDocumentUtil didDocumentUtil;
 
-    @Autowired
-    private LedgerUtils ledgerUtils;
+    private final LedgerUtils ledgerUtils;
 
-    @Autowired
-    private CredentialLedgerService credentialLedgerService;
+    private final CredentialLedgerService credentialLedgerService;
 
     @Value("#{${mosip.certify.issuer.ledger-enabled:true}}")
     private boolean isLedgerEnabled;
@@ -125,8 +117,37 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     @Value("#{${mosip.certify.signature-algo.key-alias-mapper}}")
     private Map<String, List<List<String>>> keyAliasMapper;
 
-    @Autowired
-    private VelocityEnvConfig velocityEnvConfig;
+    private final VelocityEnvConfig velocityEnvConfig;
+
+    public CertifyIssuanceServiceImpl(ParsedAccessToken parsedAccessToken,
+                                      VCFormatter vcFormatter,
+                                      CredentialFactory credentialFactory,
+                                      DataProviderPlugin dataProviderPlugin,
+                                      ProofValidatorFactory proofValidatorFactory,
+                                      VCICacheService vcICacheService,
+                                      AuditPlugin auditWrapper,
+                                      @Qualifier("certifyPixelPass") PixelPass pixelPass,
+                                      CredentialConfigurationService credentialConfigurationService,
+                                      StatusListCredentialService statusListCredentialService,
+                                      DIDDocumentUtil didDocumentUtil,
+                                      LedgerUtils ledgerUtils,
+                                      CredentialLedgerService credentialLedgerService,
+                                      VelocityEnvConfig velocityEnvConfig) {
+        this.parsedAccessToken = parsedAccessToken;
+        this.vcFormatter = vcFormatter;
+        this.credentialFactory = credentialFactory;
+        this.dataProviderPlugin = dataProviderPlugin;
+        this.proofValidatorFactory = proofValidatorFactory;
+        this.vcICacheService = vcICacheService;
+        this.auditWrapper = auditWrapper;
+        this.pixelPass = pixelPass;
+        this.credentialConfigurationService = credentialConfigurationService;
+        this.statusListCredentialService = statusListCredentialService;
+        this.didDocumentUtil = didDocumentUtil;
+        this.ledgerUtils = ledgerUtils;
+        this.credentialLedgerService = credentialLedgerService;
+        this.velocityEnvConfig = velocityEnvConfig;
+    }
 
     @Override
     public CredentialResponse getCredential(CredentialRequest credentialRequest) {
@@ -134,6 +155,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         List<VCResult<?>> vcResults = new ArrayList<>();
         if(!parsedAccessToken.isActive())
             throw new NotAuthenticatedException();
+        VCIssuanceUtil.validateCredentialRequestIds(credentialRequest);
         // 2. Scope Validation
         String scopeClaim = (String) parsedAccessToken.getClaims().getOrDefault("scope", "");
         CredentialConfigurationSupported credentialConfigurationSupported = null;
@@ -167,7 +189,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                         (a, b) -> a,
                         LinkedHashMap::new
                 ));
-        List<String> holderIds = new ArrayList<>();
+        List<HolderKey> holderKeys = new ArrayList<>();
         String nonceEndpoint = credentialIssuerMetadataDTO.getNonceEndpoint();
         for (Map.Entry<ProofType,Set<String>> entry : proofs.entrySet()) {
             String proofType = entry.getKey().toString().toLowerCase();
@@ -184,10 +206,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                         auditWrapper.logAudit(Action.NONCE_VALIDATION, ActionStatus.SUCCESS,
                                 AuditHelper.buildAuditDto(validCNonce, "cNonce"), null);
                     }
-                    String keyMaterial = proofValidator.getKeyMaterial(proofValue);
-                    if (keyMaterial != null) {
-                        holderIds.add(keyMaterial);
-                    }
+                    holderKeys.add(proofValidator.getHolderKey(proofValue));
                 } catch (CertifyException e) {
                     auditWrapper.logAudit(Action.PROOF_VALIDATION, ActionStatus.ERROR,
                             AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), e);
@@ -196,15 +215,29 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             }
         }
 
-        if(holderIds.isEmpty()) {
+        if(holderKeys.isEmpty()) {
             throw new CertifyException(VCIErrorConstants.INVALID_PROOF, "None of the submitted proofs passed validation.");
+        }
+
+        // Every holder key must be usable as an mDL device key before any credential is signed, so a
+        // request refused for one key leaves no ledger entry for the credentials of the others.
+        if (VCFormats.MSO_MDOC.equals(credentialConfigurationSupported.getFormat())) {
+            for (HolderKey holderKey : holderKeys) {
+                try {
+                    MDocProcessor.requireValidDeviceKey(holderKey.did());
+                } catch (CertifyException e) {
+                    auditWrapper.logAudit(Action.PROOF_VALIDATION, ActionStatus.ERROR,
+                            AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), e);
+                    throw e;
+                }
+            }
         }
 
         auditWrapper.logAudit(Action.PROOF_VALIDATION, ActionStatus.SUCCESS,
                 AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), null);
 
-        for (String holderId : holderIds) {
-            vcResults.add(getVerifiableCredential(credentialConfigurationSupported, holderId));
+        for (HolderKey holderKey : holderKeys) {
+            vcResults.add(getVerifiableCredential(credentialConfigurationSupported, holderKey));
         }
 
         auditWrapper.logAudit(Action.VC_ISSUANCE, ActionStatus.SUCCESS,
@@ -218,7 +251,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         return didDocument;
     }
 
-    private VCResult<?> getVerifiableCredential(CredentialConfigurationSupported credentialConfigurationSupported, String holderId) {
+    private VCResult<?> getVerifiableCredential(CredentialConfigurationSupported credentialConfigurationSupported, HolderKey holderKey) {
         parsedAccessToken.getClaims().put("accessTokenHash", parsedAccessToken.getAccessTokenHash());
         VCRequestDto vcRequestDto = new VCRequestDto();
         vcRequestDto.setFormat(credentialConfigurationSupported.getFormat());
@@ -255,7 +288,8 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                     vcRequestDto.setVct(credentialConfigurationSupported.getVct());
                     templateName = CredentialUtils.getTemplateName(vcRequestDto);
                     templateParams.put(Constants.VCTYPE, vcRequestDto.getVct());
-                    templateParams.put(Constants.CONFIRMATION, Map.of("kid", holderId));
+                    // cnf carries the holder's key itself, as SD-JWT VC recommends (RFC 7800 §3.2).
+                    templateParams.put(Constants.CONFIRMATION, Map.of("jwk", holderKey.publicJwk()));
                     templateParams.put(Constants.ISSUER, certifyIssuer);
                     jsonObject.put(Constants.TYPE, vcRequestDto.getVct());
                     break;
@@ -277,7 +311,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             if (!StringUtils.isEmpty(renderTemplateId)) {
                 templateParams.put(Constants.RENDERING_TEMPLATE_ID, renderTemplateId);
             }
-            jsonObject.put("_holderId", holderId);
+            jsonObject.put("_holderId", holderKey.did());
             templateParams.putAll(jsonObject.toMap());
             if(!StringUtils.isEmpty(idPrefix)) {
                 templateParams.put(VCDMConstants.CREDENTIAL_ID, idPrefix + UUID.randomUUID());
@@ -327,6 +361,8 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             }
 
             String unsignedCredential = cred.createCredential(updatedTemplateParams, templateName);
+            // Signed first, so that a credential that fails to sign leaves no ledger entry
+            VCResult<?> result = cred.addProof(unsignedCredential, "", vcFormatter.getProofAlgorithm(templateName), vcFormatter.getAppID(templateName), vcFormatter.getRefID(templateName), vcFormatter.getDidUrl(templateName), vcFormatter.getSignatureCryptoSuite(templateName));
             if(isLedgerEnabled) {
                 Map<String, Object> indexedAttributes = ledgerUtils.extractIndexedAttributes(jsonObject);
                 String credentialType = LedgerUtils.extractCredentialType(jsonObject);
@@ -339,8 +375,6 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                 credentialLedgerService.storeLedgerEntry(credentialId, didUrl, credentialType, credentialStatusDetail, indexedAttributes, issuanceDate);
                 log.info("Successfully stored the credential issuance data in ledger with credentialType: {}", credentialType);
             }
-            VCResult<?> result = cred.addProof(unsignedCredential, "", vcFormatter.getProofAlgorithm(templateName), vcFormatter.getAppID(templateName), vcFormatter.getRefID(templateName), vcFormatter.getDidUrl(templateName), vcFormatter.getSignatureCryptoSuite(templateName));
-
             jsonObject.remove(VCDM2Constants.CREDENTIAL_STATUS);
             return result;
 

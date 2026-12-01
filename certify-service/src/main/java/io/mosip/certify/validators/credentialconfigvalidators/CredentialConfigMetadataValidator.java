@@ -1,11 +1,13 @@
 package io.mosip.certify.validators.credentialconfigvalidators;
 
+import com.nimbusds.jose.JWSAlgorithm;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.dto.Error;
 import io.mosip.certify.utils.CredentialConfigMetadataResolver;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +15,11 @@ import java.util.Set;
 /**
  * Validates the three per-configuration metadata attributes — cryptographic_binding_methods_supported,
  * credential_signing_alg_values_supported and proof_types_supported — against what the deployment
- * declares for them.
+ * declares for them. credential_signing_alg_values_supported is not taken from the request: it is the
+ * configuration's signatureAlgo, so that is what is validated for it.
+ * <p>
+ * All three are mandatory: a request that leaves one out, sends it as null or sends it empty is
+ * rejected, and nothing is filled in from the deployment configuration, which is the allow-list only.
  * <p>
  * Every method appends to the caller's error list rather than throwing, so a single request reports
  * all of its problems at once instead of one per round trip. The declared values are passed in rather
@@ -21,15 +27,25 @@ import java.util.Set;
  */
 public class CredentialConfigMetadataValidator {
 
+    private static final String BINDING_METHODS_ATTRIBUTE = "cryptographicBindingMethodsSupported";
+    private static final String SIGNING_ALG_ATTRIBUTE = "signatureAlgo";
+    private static final String PROOF_TYPES_ATTRIBUTE = "proofTypesSupported";
+
+    /**
+     * The proof signing algorithms an mso_mdoc configuration may list. The proof key becomes the mDL
+     * device key, which shall use a Table 22 curve (ISO/IEC 18013-5, 9.1.3.4), and Certify supports
+     * only P-256 device keys, so ES256 is the only one.
+     */
+    public static final List<String> MDOC_PROOF_SIGNING_ALGS = List.of(JWSAlgorithm.ES256.getName());
+
     private CredentialConfigMetadataValidator() {
     }
 
     public static void validateBindingMethods(List<String> requested, String credentialFormat,
                                               Map<String, List<String>> declaredBindingMethodsByFormat,
                                               List<Error> errors) {
-        if (requested.isEmpty()) {
-            errors.add(buildError(ErrorConstants.INVALID_REQUEST,
-                    "cryptographicBindingMethodsSupported was provided but is empty."));
+        if (rejectMissing(requested, BINDING_METHODS_ATTRIBUTE, errors)
+                || rejectEmptyBindingOrProofTypes(requested, BINDING_METHODS_ATTRIBUTE, errors)) {
             return;
         }
 
@@ -49,71 +65,92 @@ public class CredentialConfigMetadataValidator {
         }
     }
 
-    public static void validateSigningAlgs(List<String> requested, String signatureCryptoSuite,
-                                           Map<String, List<String>> declaredSigningAlgsByCryptoSuite,
-                                           Map<String, List<List<String>>> keyAliasMapper,
-                                           List<Error> errors) {
-        if (requested.isEmpty()) {
-            errors.add(buildError(ErrorConstants.INVALID_REQUEST,
-                    "credentialSigningAlgValuesSupported was provided but is empty."));
+    /**
+     * The configuration's signatureAlgo is the one algorithm it signs with, and so what it advertises in
+     * credential_signing_alg_values_supported (an ldp_vc configuration advertises its crypto suite
+     * instead). It is mandatory in DataProvider mode, where Certify signs the credential, and optional in
+     * VCIssuance mode, where the plugin signs it. Nothing is filled in from the deployment configuration
+     * when it is left out, and a value that is sent is validated in both modes.
+     * <p>
+     * An ldp_vc configuration is checked against the algorithms declared for its crypto suite in
+     * mosip.certify.credential-config.credential-signing-alg-values-supported. mso_mdoc and dc+sd-jwt
+     * carry no crypto suite, so they are checked against mosip.certify.signature-algo.key-alias-mapper
+     * only: an algorithm the deployment holds no signing key for cannot be used.
+     */
+    public static void validateSigningAlg(String signatureAlgo, String credentialFormat, String signatureCryptoSuite,
+                                          Map<String, List<String>> declaredSigningAlgsByCryptoSuite,
+                                          Map<String, List<List<String>>> keyAliasMapper,
+                                          String pluginMode, List<Error> errors) {
+        boolean missing = signatureAlgo == null || signatureAlgo.isEmpty();
+        if (missing && "DataProvider".equals(pluginMode)) {
+            errors.add(buildError(mandatoryFieldsMissingCode(credentialFormat),
+                    SIGNING_ALG_ATTRIBUTE + " is mandatory for the " + credentialFormat + " format."));
             return;
         }
 
-        if (signatureCryptoSuite == null) {
-            // Formats such as dc+sd-jwt carry a signature algorithm rather than a crypto suite, so the
-            // allow-list is the set of algorithms the deployment actually holds a signing key for.
-            for (String signingAlg : requested) {
-                if (!keyAliasMapper.containsKey(signingAlg)) {
-                    errors.add(buildError(ErrorConstants.UNSUPPORTED_CREDENTIAL_SIGNING_ALG,
-                            "No signing key is available for the credential signing algorithm " + signingAlg
-                                    + ". The supported values are: " + keyAliasMapper.keySet()));
-                }
+        if (!VCFormats.LDP_VC.equals(credentialFormat)) {
+            if (missing) {
+                return;
+            }
+            List<List<String>> keyAliases = keyAliasMapper.get(signatureAlgo);
+            if (keyAliases == null || keyAliases.isEmpty()) {
+                errors.add(buildError(ErrorConstants.KEY_CHOOSER_CONFIG_NOT_FOUND,
+                        "No key chooser configuration found for the signature algorithm " + signatureAlgo
+                                + ". The supported values are: " + keyAliasMapper.keySet()));
             }
             return;
         }
 
-        List<String> declared = declaredSigningAlgsByCryptoSuite.get(signatureCryptoSuite);
+        List<String> declared = signatureCryptoSuite == null ? null : declaredSigningAlgsByCryptoSuite.get(signatureCryptoSuite);
         if (declared == null) {
             errors.add(buildError(ErrorConstants.UNSUPPORTED_CRYPTO_SUITE,
                     "Unsupported signature crypto suite: " + signatureCryptoSuite));
             return;
         }
 
-        for (String signingAlg : requested) {
-            if (!declared.contains(signingAlg)) {
-                errors.add(buildError(ErrorConstants.UNSUPPORTED_CREDENTIAL_SIGNING_ALG,
-                        "The credential signing algorithm " + signingAlg + " is not supported for the crypto suite "
-                                + signatureCryptoSuite + ". The supported values are: " + declared));
-            }
+        if (!missing && !declared.contains(signatureAlgo)) {
+            errors.add(buildError(ErrorConstants.UNSUPPORTED_SIGNATURE_ALGO,
+                    "Signature algorithm " + signatureAlgo + " is not supported for the crypto suite: "
+                            + signatureCryptoSuite + ". The supported values are: " + declared));
         }
+    }
+
+    /**
+     * A missing signatureAlgo is reported with the format's own mandatory-fields code, as the format's
+     * mandatory-field check does.
+     */
+    private static String mandatoryFieldsMissingCode(String credentialFormat) {
+        return switch (credentialFormat) {
+            case VCFormats.LDP_VC -> ErrorConstants.LDP_VC_MANDATORY_FIELDS_MISSING;
+            case VCFormats.MSO_MDOC -> ErrorConstants.MSO_MDOC_MANDATORY_FIELDS_MISSING;
+            case VCFormats.DC_SD_JWT -> ErrorConstants.DC_SD_JWT_MANDATORY_FIELDS_MISSING;
+            default -> ErrorConstants.INVALID_REQUEST;
+        };
     }
 
     /**
      * An mso_mdoc credential is advertised with COSE algorithm identifiers, so an algorithm with no COSE
      * equivalent cannot be used for that format. This is the format's own constraint rather than the
-     * deployment's, so it applies to the algorithms a request selects and equally to the ones derived
-     * from configuration when the request selects none - both end up in the issuer metadata.
+     * deployment's, so it applies even to an algorithm the deployment declares for the crypto suite.
      */
-    public static void validateCoseSigningAlgs(List<String> effective, String credentialFormat,
-                                               Set<String> coseSigningAlgs, List<Error> errors) {
-        if (!VCFormats.MSO_MDOC.equals(credentialFormat)) {
+    public static void validateCoseSigningAlg(String signatureAlgo, String credentialFormat,
+                                              Set<String> coseSigningAlgs, List<Error> errors) {
+        if (!VCFormats.MSO_MDOC.equals(credentialFormat) || signatureAlgo == null || signatureAlgo.isEmpty()) {
             return;
         }
 
-        for (String signingAlg : effective) {
-            if (!coseSigningAlgs.contains(signingAlg)) {
-                errors.add(buildError(ErrorConstants.UNSUPPORTED_CREDENTIAL_SIGNING_ALG,
-                        "The credential signing algorithm " + signingAlg + " is not supported for the credential format "
-                                + VCFormats.MSO_MDOC + ". The supported values are: " + coseSigningAlgs));
-            }
+        if (!coseSigningAlgs.contains(signatureAlgo)) {
+            errors.add(buildError(ErrorConstants.UNSUPPORTED_CREDENTIAL_SIGNING_ALG,
+                    "The credential signing algorithm " + signatureAlgo + " is not supported for the credential format "
+                            + VCFormats.MSO_MDOC + ". The supported values are: " + coseSigningAlgs));
         }
     }
 
     public static void validateProofTypes(Map<String, Object> requested,
                                           Map<String, Object> declaredProofTypes,
                                           List<Error> errors) {
-        if (requested.isEmpty()) {
-            errors.add(buildError(ErrorConstants.INVALID_REQUEST, "proofTypesSupported was provided but is empty."));
+        if (rejectMissing(requested, PROOF_TYPES_ATTRIBUTE, errors)
+                || rejectEmptyBindingOrProofTypes(requested, PROOF_TYPES_ATTRIBUTE, errors)) {
             return;
         }
 
@@ -129,12 +166,36 @@ public class CredentialConfigMetadataValidator {
         }
     }
 
+    /**
+     * For mso_mdoc, a proof signing algorithm must also be one a device key can use. An algorithm the
+     * deployment doesn't declare is left to validateProofTypes, which already reports it.
+     */
+    public static void validateMdocProofSigningAlgs(String credentialFormat, Map<String, Object> requested,
+                                                    Map<String, Object> declaredProofTypes, List<Error> errors) {
+        if (!VCFormats.MSO_MDOC.equals(credentialFormat) || requested == null) {
+            return;
+        }
+        for (Map.Entry<String, Object> entry : requested.entrySet()) {
+            if (!(entry.getValue() instanceof Map<?, ?> detail)
+                    || !(detail.get(Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED) instanceof List<?> algs)) {
+                continue;
+            }
+            List<String> declared = CredentialConfigMetadataResolver.declaredProofSigningAlgs(declaredProofTypes, entry.getKey());
+            for (Object proofSigningAlg : algs) {
+                if (declared.contains(proofSigningAlg) && !MDOC_PROOF_SIGNING_ALGS.contains(proofSigningAlg)) {
+                    errors.add(buildError(ErrorConstants.UNSUPPORTED_PROOF_SIGNING_ALG,
+                            "The proof signing algorithm " + proofSigningAlg + " can't be used for the credential format "
+                                    + VCFormats.MSO_MDOC + ": the proof key becomes the mDL device key, which must be an EC "
+                                    + "key on P-256 (ISO/IEC 18013-5, 9.1.3.4). The supported values are: "
+                                    + MDOC_PROOF_SIGNING_ALGS));
+                }
+            }
+        }
+    }
+
     private static void validateProofTypeDetail(String proofType, Object detail,
                                                 Map<String, Object> declaredProofTypes,
                                                 List<Error> errors) {
-        if (detail == null) {
-            return;
-        }
         if (!(detail instanceof Map)) {
             errors.add(buildError(ErrorConstants.INVALID_REQUEST,
                     "The proof type " + proofType + " must carry an object holding "
@@ -151,21 +212,16 @@ public class CredentialConfigMetadataValidator {
             }
         }
 
+        // A proof type is advertised with the algorithms it accepts, and none are filled in from the
+        // deployment configuration, so the request has to name them.
         Object requestedAlgs = requestedDetail.get(Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED);
-        if (requestedAlgs == null) {
+        String algsAttribute = Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED + " for the proof type " + proofType;
+        if (requestedAlgs == null || requestedAlgs instanceof List<?> algs && algs.isEmpty()) {
+            errors.add(missingOrEmptyError(algsAttribute));
             return;
         }
-        if (!(requestedAlgs instanceof List)) {
-            errors.add(buildError(ErrorConstants.INVALID_REQUEST,
-                    Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED + " for the proof type " + proofType + " must be a list."));
-            return;
-        }
-
-        List<?> requestedAlgList = (List<?>) requestedAlgs;
-        if (requestedAlgList.isEmpty()) {
-            errors.add(buildError(ErrorConstants.INVALID_REQUEST,
-                    Constants.PROOF_SIGNING_ALG_VALUES_SUPPORTED + " for the proof type " + proofType
-                            + " was provided but is empty."));
+        if (!(requestedAlgs instanceof List<?> requestedAlgList)) {
+            errors.add(buildError(ErrorConstants.INVALID_REQUEST, algsAttribute + " must be a list."));
             return;
         }
 
@@ -177,6 +233,37 @@ public class CredentialConfigMetadataValidator {
                                 + proofType + ". The supported values are: " + declared));
             }
         }
+    }
+
+    /**
+     * A missing attribute and one sent as null are the same to Jackson, and both are rejected.
+     */
+    private static boolean rejectMissing(Object requested, String attribute, List<Error> errors) {
+        if (requested != null) {
+            return false;
+        }
+        errors.add(missingOrEmptyError(attribute));
+        return true;
+    }
+
+    /**
+     * An empty {@code cryptographicBindingMethodsSupported} or {@code proofTypesSupported} is currently
+     * rejected. This check is temporary and is removed once an empty value is given a meaning.
+     */
+    private static boolean rejectEmptyBindingOrProofTypes(Object requested, String attribute, List<Error> errors) {
+        boolean empty = requested instanceof Collection<?> values ? values.isEmpty() : ((Map<?, ?>) requested).isEmpty();
+        if (!empty) {
+            return false;
+        }
+        errors.add(missingOrEmptyError(attribute));
+        return true;
+    }
+
+    /**
+     * A missing value and an empty one are rejected the same way, with the same message.
+     */
+    private static Error missingOrEmptyError(String attribute) {
+        return buildError(ErrorConstants.INVALID_REQUEST, attribute + " is mandatory and must not be empty.");
     }
 
     private static Error buildError(String errorCode, String errorMessage) {
