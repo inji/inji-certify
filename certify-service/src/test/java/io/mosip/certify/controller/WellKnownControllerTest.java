@@ -2,9 +2,10 @@ package io.mosip.certify.controller;
 
 import io.mosip.certify.core.dto.CredentialIssuerMetadataDTO;
 import io.mosip.certify.core.dto.ParsedAccessToken;
+import io.mosip.certify.core.dto.PublicCertificateDTO;
 import io.mosip.certify.core.exception.InvalidRequestException;
 import io.mosip.certify.core.spi.CredentialConfigurationService;
-import io.mosip.certify.core.spi.JwksService;
+import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.core.spi.VCIssuanceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,7 +45,7 @@ class WellKnownControllerTest {
     private io.mosip.certify.dpop.DpopProofValidator dpopProofValidator;
 
     @MockBean
-    private JwksService jwksService;
+    private PublicKeyService publicKeyService;
 
     @InjectMocks
     private WellKnownController wellKnownController;
@@ -100,7 +102,7 @@ class WellKnownControllerTest {
                         )
                 )
         );
-        when(jwksService.getJwks()).thenReturn(mockJwks);
+        when(publicKeyService.getJwks()).thenReturn(mockJwks);
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isOk())
@@ -108,69 +110,69 @@ class WellKnownControllerTest {
                 .andExpect(jsonPath("$.keys[0].kty").value("RSA"))
                 .andExpect(jsonPath("$.keys[0].kid").value("test-key-id"));
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
     }
 
     @Test
     void getJwks_emptyKeysList_returnsOkWithEmptyKeys() throws Exception {
         Map<String, Object> emptyJwks = Map.of("keys", Collections.emptyList());
-        when(jwksService.getJwks()).thenReturn(emptyJwks);
+        when(publicKeyService.getJwks()).thenReturn(emptyJwks);
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.keys").isArray())
                 .andExpect(jsonPath("$.keys").isEmpty());
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
     }
 
     @Test
     void getJwks_nullResponse_returnsServiceUnavailable() throws Exception {
-        when(jwksService.getJwks()).thenReturn(null);
+        when(publicKeyService.getJwks()).thenReturn(null);
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.keys").isArray())
                 .andExpect(jsonPath("$.keys").isEmpty());
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
     }
 
     @Test
     void getJwks_missingKeysField_returnsServiceUnavailable() throws Exception {
         Map<String, Object> invalidResponse = Collections.singletonMap("invalid", "response");
-        when(jwksService.getJwks()).thenReturn(invalidResponse);
+        when(publicKeyService.getJwks()).thenReturn(invalidResponse);
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.keys").isArray())
                 .andExpect(jsonPath("$.keys").isEmpty());
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
     }
 
     @Test
     void getJwks_serviceThrowsException_returnsServiceUnavailable() throws Exception {
-        when(jwksService.getJwks()).thenThrow(new RuntimeException("Keymanager service unavailable"));
+        when(publicKeyService.getJwks()).thenThrow(new RuntimeException("Keymanager service unavailable"));
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.keys").isArray())
                 .andExpect(jsonPath("$.keys").isEmpty());
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
     }
 
     @Test
     void getJwks_nullKeysList_returnsOkWithEmptyKeys() throws Exception {
         Map<String, Object> nullKeysResponse = Collections.singletonMap("keys", null);
-        when(jwksService.getJwks()).thenReturn(nullKeysResponse);
+        when(publicKeyService.getJwks()).thenReturn(nullKeysResponse);
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.keys").doesNotExist());
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
     }
 
     @Test
@@ -181,7 +183,7 @@ class WellKnownControllerTest {
                         Map.of("kty", "EC", "kid", "key2", "use", "sig")
                 )
         );
-        when(jwksService.getJwks()).thenReturn(mockJwks);
+        when(publicKeyService.getJwks()).thenReturn(mockJwks);
 
         mockMvc.perform(get("/.well-known/jwks.json"))
                 .andExpect(status().isOk())
@@ -190,6 +192,42 @@ class WellKnownControllerTest {
                 .andExpect(jsonPath("$.keys[0].kid").value("key1"))
                 .andExpect(jsonPath("$.keys[1].kid").value("key2"));
 
-        verify(jwksService, times(1)).getJwks();
+        verify(publicKeyService, times(1)).getJwks();
+    }
+
+    @Test
+    void getQrSigningCert_returnsServiceMediaTypeAndBody() throws Exception {
+        byte[] body = {1, 2, 3};
+        when(publicKeyService.getCertificate("APP", "REF", "application/cose-x509"))
+                .thenReturn(Optional.of(new PublicCertificateDTO("application/cose-x509", body)));
+
+        mockMvc.perform(get("/.well-known/qr-signing-cert")
+                        .param("applicationId", "APP")
+                        .param("referenceId", "REF")
+                        .header("Accept", "application/cose-x509"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/cose-x509"))
+                .andExpect(content().bytes(body));
+    }
+
+    @Test
+    void getQrSigningCert_withoutReferenceId_passesNull() throws Exception {
+        when(publicKeyService.getCertificate("APP", null, null))
+                .thenReturn(Optional.of(new PublicCertificateDTO("application/pkix-cert", new byte[]{9})));
+
+        mockMvc.perform(get("/.well-known/qr-signing-cert").param("applicationId", "APP"))
+                .andExpect(status().isOk());
+
+        verify(publicKeyService).getCertificate("APP", null, null);
+    }
+
+    @Test
+    void getQrSigningCert_noAcceptableMediaType_returns406() throws Exception {
+        when(publicKeyService.getCertificate(any(), any(), any())).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/.well-known/qr-signing-cert")
+                        .param("applicationId", "APP")
+                        .header("Accept", "application/x-pem-file"))
+                .andExpect(status().isNotAcceptable());
     }
 }

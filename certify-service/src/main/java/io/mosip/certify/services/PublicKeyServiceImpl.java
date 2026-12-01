@@ -6,11 +6,14 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.util.Base64URL;
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.core.constants.ErrorConstants;
+import io.mosip.certify.core.dto.PublicCertificateDTO;
 import io.mosip.certify.core.exception.CertifyException;
-import io.mosip.certify.core.spi.JwksService;
+import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
+import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +26,8 @@ import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.RSAPublicKey;
@@ -36,7 +41,13 @@ import static io.mosip.certify.core.constants.Constants.ED25519_REF_ID;
 
 @Service
 @Slf4j
-public class JwksServiceImpl implements JwksService {
+public class PublicKeyServiceImpl implements PublicKeyService {
+
+    // The four media types RFC 9360 allows an x5u URI to return.
+    static final String PKIX_CERT = "application/pkix-cert";
+    static final String PKCS7_CERTS_ONLY = "application/pkcs7-mime; smime-type=certs-only";
+    static final String COSE_X509 = "application/cose-x509";
+    static final String COSE_X509_CHAIN = "application/cose-x509; usage=chain";
 
     @Autowired
     private KeymanagerService keymanagerService;
@@ -54,6 +65,7 @@ public class JwksServiceImpl implements JwksService {
      * Internal method to fetch JWK set - cached for performance
      * Only successful responses are cached (method returns non-null Map)
      */
+    @Override
     @Cacheable(value = "jwks", key = "'oauth-jwks'")
     public Map<String, Object> getJwks() {
         List<Map<String, Object>> jwkList = new ArrayList<>();
@@ -213,5 +225,74 @@ public class JwksServiceImpl implements JwksService {
             map.put("exp", expiryAt.toEpochSecond(ZoneOffset.UTC));
         }
         return map;
+    }
+
+    @Override
+    public Optional<PublicCertificateDTO> getCertificate(String applicationId, String referenceId, String accept) {
+        Optional<String> mediaType = pickMediaType(accept);
+        if (mediaType.isEmpty()) {
+            return Optional.empty();
+        }
+        KeyPairGenerateResponseDto keyPair = keymanagerService.getCertificate(applicationId, Optional.ofNullable(referenceId));
+        byte[] der = pemToDer(keyPair.getCertificate());
+        byte[] body = switch (mediaType.get()) {
+            case PKCS7_CERTS_ONLY -> toPkcs7CertsOnly(der);
+            case COSE_X509, COSE_X509_CHAIN -> toCborByteString(der);
+            default -> der;
+        };
+        return Optional.of(new PublicCertificateDTO(mediaType.get(), body));
+    }
+
+    // Defaults to pkix-cert (DER) so plain fetches work; other formats are opt-in via Accept.
+    private static Optional<String> pickMediaType(String accept) {
+        if (accept == null || accept.isBlank()) {
+            return Optional.of(PKIX_CERT);
+        }
+        String a = accept.toLowerCase().replaceAll("[\\s\"]", "");
+        if (a.contains("*/*") || a.contains("application/*") || a.contains(PKIX_CERT)) {
+            return Optional.of(PKIX_CERT);
+        }
+        if (a.contains("application/pkcs7-mime")) {
+            return Optional.of(PKCS7_CERTS_ONLY);
+        }
+        if (a.contains(COSE_X509)) {
+            return Optional.of(a.contains("usage=chain") ? COSE_X509_CHAIN : COSE_X509);
+        }
+        return Optional.empty();
+    }
+
+    private static byte[] pemToDer(String pem) {
+        String base64 = pem.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "").replaceAll("\\s", "");
+        return Base64.getDecoder().decode(base64);
+    }
+
+    // The JDK encodes a CertPath as a degenerate PKCS#7 SignedData, i.e. certs-only.
+    private static byte[] toPkcs7CertsOnly(byte[] der) {
+        try {
+            CertificateFactory factory = CertificateFactory.getInstance("X.509");
+            Certificate cert = factory.generateCertificate(new ByteArrayInputStream(der));
+            return factory.generateCertPath(List.of(cert)).getEncoded("PKCS7");
+        } catch (CertificateException e) {
+            throw new CertifyException(ErrorConstants.INVALID_CERTIFICATE, "Unable to encode certificate as PKCS#7", e);
+        }
+    }
+
+    // cose-x509 is a CBOR sequence of byte strings (RFC 8949 major type 2), one per cert.
+    private static byte[] toCborByteString(byte[] der) {
+        int len = der.length;
+        byte[] head;
+        if (len < 24) {
+            head = new byte[]{(byte) (0x40 | len)};
+        } else if (len < 0x100) {
+            head = new byte[]{0x58, (byte) len};
+        } else if (len < 0x10000) {
+            head = new byte[]{0x59, (byte) (len >> 8), (byte) len};
+        } else {
+            head = new byte[]{0x5A, (byte) (len >> 24), (byte) (len >> 16), (byte) (len >> 8), (byte) len};
+        }
+        byte[] out = new byte[head.length + len];
+        System.arraycopy(head, 0, out, 0, head.length);
+        System.arraycopy(der, 0, out, head.length, len);
+        return out;
     }
 }
