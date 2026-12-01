@@ -122,7 +122,7 @@ In DataProvider plugin mode Certify builds and signs an `mso_mdoc` credential fr
 
 ### `docType`
 
-Write the template's `docType` as `"${_doctype}"`, which Certify sets to the configuration's `doctype` at issuance, or as that same `doctype`. Add and Update reject any other written-out `docType` with `mdoc_template_processing_failed`: the mdoc would be signed with a docType the issuer metadata does not advertise, and the mDL and Photo ID checks, which issuance selects by the template's `docType`, would not apply. A `docType` written as another reference is not checked.
+Write the template's `docType` as `"${_doctype}"`, which Certify sets to the configuration's `doctype` at issuance, or as that same `doctype`. Add and Update reject any other written-out `docType` with `mdoc_template_processing_failed`: the mdoc would be signed with a docType the issuer metadata does not advertise, and the mDL and Photo ID checks, which issuance selects by the template's `docType`, would not apply. A `docType` written as another reference, or in a template that can only be read once Velocity renders it, is not checked, and issuance does not check it either.
 
 ### `validityInfo`
 
@@ -186,6 +186,6 @@ In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo
 
 ### Explicit CBOR tags
 
-An `mso_mdoc` template may tag a value itself, for example `{"__cbor_tag": 1004, "__cbor_value": "2024-06-15"}`, which is how a full-date or tdate is written for an element Certify does not tag itself (see [Dates in the mDL namespace](#dates-in-the-mdl-namespace) and [Photo ID elements](#photo-id-elements)). Add and Update reject a `__cbor_tag` that is not the integer `1004` (full-date) or `0` (tdate), with `mdoc_template_processing_failed`, naming where it is. At issuance, a value tagged `1004` must be a date (YYYY-MM-DD) and one tagged `0` an RFC 3339 date-time, or issuance fails with the same error.
+An `mso_mdoc` template may tag a value itself, for example `{"__cbor_tag": 1004, "__cbor_value": "2024-06-15"}`, which is how a full-date or tdate is written for an element Certify does not tag itself (see [Dates in the mDL namespace](#dates-in-the-mdl-namespace) and [Photo ID elements](#photo-id-elements)). Add and Update reject a `__cbor_tag` that is not the integer `1004` (full-date) or `0` (tdate), with `mdoc_template_processing_failed`, naming where it is. At issuance, in an element's value, any other tag is rejected, a value tagged `1004` must be a date (YYYY-MM-DD) and one tagged `0` an RFC 3339 date-time, or issuance fails with the same error; this also covers a template that Add and Update could not read before Velocity renders it.
 
 ---
