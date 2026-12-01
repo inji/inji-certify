@@ -158,6 +158,27 @@ mosip.certify.integration.data-provider-plugin=PreAuthDataProviderPlugin
 Certify must also be configured as its own authorization server; see "Certify as its own Authorization Server" in the
 [main README](../../README.md#certify-as-its-own-authorization-server).
 
+### Code and offer lifetime
+`POST /pre-authorized-data` takes an optional `expires_in` (seconds) that sets how long the pre-authorized code can be
+exchanged at the token endpoint. A value outside the configured range is rejected with `invalid_expiry_range`.
+
+| Property | Value in the sample configs | Purpose |
+|----------|-----------------------------|---------|
+| `mosip.certify.pre-auth.default-expiry-seconds` | not set (code default `600`) | Code lifetime when the request carries no `expires_in`. |
+| `mosip.certify.pre-auth.min-expiry-seconds` | not set (code default `60`) | Smallest `expires_in` accepted. |
+| `mosip.certify.pre-auth.max-expiry-seconds` | `3600` (code default `86400`) | Largest `expires_in` accepted. |
+| `mosip.certify.pre-auth.cache-expire-seconds` | `3600` | TTL of `preAuthCodeCache`, which holds the code and its claims until the code is exchanged. |
+| `mosip.certify.credential-offer.cache-expire-seconds` | `3600` | TTL of `credentialOfferCache`, which serves the `credential_offer_uri`. |
+
+Independently of these properties, request validation only accepts an `expires_in` between `60` and `86400`.
+
+> **Note:** Both cache TTLs **must be at least** `mosip.certify.pre-auth.max-expiry-seconds`. Certify does not verify
+> this at startup. With a shorter `preAuthCodeCache` TTL a code that has not expired yet is evicted, and its exchange
+> fails with `invalid_grant` ("Pre-authorized code has already been used or invalid"). With a shorter
+> `credentialOfferCache` TTL the `credential_offer_uri` stops resolving (`credential_offer_not_found`) while the code
+> is still valid. The two TTLs take effect through the `preAuthCodeCache` and `credentialOfferCache` entries of
+> `mosip.certify.cache.expire-in-seconds`.
+
 ## Limitations
 1. Client Authentication is not supported. It means certify doesn't verify the client who is requesting the credential.
 2. If an issuer is configured to issue Verifiable Credentials using the pre-authorised flow, other modes—such as wallet-initiated issuance—will not be supported.
