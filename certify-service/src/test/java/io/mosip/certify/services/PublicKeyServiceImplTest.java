@@ -34,10 +34,10 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.class)
-public class JwksServiceImplTest {
+public class PublicKeyServiceImplTest {
 
     @InjectMocks
-    private JwksServiceImpl jwksService;
+    private PublicKeyServiceImpl jwksService;
 
     @Mock
     private KeymanagerService keymanagerService;
@@ -157,7 +157,7 @@ public class JwksServiceImplTest {
 
     @Test
     public void testGetJwks_InvalidPemResultsInEmptyKeys() {
-        // JwksServiceImpl logs and skips invalid certs; it does not throw
+        // PublicKeyServiceImpl logs and skips invalid certs; it does not throw
         String invalidPem = "INVALID_PEM";
         LocalDateTime future = LocalDateTime.now().plusDays(1);
 
