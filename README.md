@@ -1,4 +1,4 @@
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?branch=develop&project=inji_inji-certify&metric=alert_status)](https://sonarcloud.io/dashboard?branch=develop&id=inji_inji-certify)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?branch=develop&project=inji_inji-certify&metric=alert_status)](https://sonarcloud.io/summary/overall?id=inji_inji-certify&branch=develop)
 
 > ❗ **Important\!** Before you proceed, you should be aware of OpenID4VCI & W3C VC. Please read the following standards before proceeding:
 >
@@ -168,8 +168,8 @@ members, and country representatives who want to explore the application or demo
 stakeholders.
 
 > ⚠️ **The `local` profile disables token validation.** It replaces the access token filter with
-> `LocalAccessTokenValidationFilter`, which accepts unsigned `TestBearer <jwt>` tokens, injects a fixed fake token when
-> none is sent, and does not check signature, issuer, audience or DPoP. `bootstrap.properties` sets
+> `LocalAccessTokenValidationFilter`, which gives every request the same fixed fake claims (claims sent in a
+> `TestBearer <jwt>` token are ignored) and does not check signature, issuer, audience or DPoP. `bootstrap.properties` sets
 > `spring.profiles.active=local`, so this is the default when running from source. Never use it outside a developer
 > machine. To test token validation and DPoP, use the default profile, as the Docker Compose setup does.
 
@@ -177,8 +177,9 @@ stakeholders.
 
 * Java 21
 * Maven
-* PostgreSQL, initialised with the scripts in `db_scripts/inji_certify` (`./deploy.sh deploy.properties`), and the
-  `POSTGRES_PASSWORD` environment variable set to the database user's password
+* PostgreSQL. For a fresh database, run `./deploy.sh deploy.properties` in `db_scripts/inji_certify`. The script drops
+  and recreates the configured database and role, so back up existing data first. Set the `POSTGRES_PASSWORD`
+  environment variable to the database user's password.
 * An authorization server: eSignet (1.8 or later for DPoP) or Keycloak, with an authenticator plugin matching your
   Certify plugin, or Certify itself for the pre-authorized code and presentation during issuance flows (see
   [Certify as its own Authorization Server](#certify-as-its-own-authorization-server))
@@ -346,8 +347,7 @@ and the docker-compose `certify-default.properties`) list the following paths in
 | `/actuator/**` | Actuator endpoints |
 
 In any deployment reachable from outside, keep these endpoints off the public internet with gateway or ingress rules or
-a network policy. Alternatively, remove them from `ignore-auth-urls`, so that a valid access token from the configured
-authorization server is required.
+a network policy.
 
 ## Databases
 
