@@ -178,8 +178,11 @@ stakeholders.
 * Java 21
 * Maven
 * PostgreSQL. For a fresh database, run `./deploy.sh deploy.properties` in `db_scripts/inji_certify`. The script drops
-  and recreates the configured database and role, so back up existing data first. Set the `POSTGRES_PASSWORD`
-  environment variable to the database user's password.
+  and recreates the configured database and role, so back up existing data first. Before running the script, set
+  `DB_SERVERIP` in `deploy.properties` and export `SU_USER_PWD` (password of the
+  PostgreSQL admin user `SU_USER`, `postgres` by default) and `DBUSER_PWD` (password for the new `certifyuser` role).
+* Set the `POSTGRES_PASSWORD` environment variable to the `postgres` admin password before starting Certify: the
+  `local` profile connects as `postgres`.
 * An authorization server: eSignet (1.8 or later for DPoP) or Keycloak, with an authenticator plugin matching your
   Certify plugin, or Certify itself for the pre-authorized code and presentation during issuance flows (see
   [Certify as its own Authorization Server](#certify-as-its-own-authorization-server))
