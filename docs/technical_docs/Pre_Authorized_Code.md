@@ -146,6 +146,18 @@ sequenceDiagram
     C-->>W: Verifiable Credential
 ```
 
+## Configuration
+Issuance in this flow uses the claims cached by `POST /pre-authorized-data`. They are only used when Certify runs in
+DataProvider mode with the `PreAuthDataProviderPlugin`; with any other value the cached claims are ignored at issuance.
+
+```properties
+mosip.certify.plugin-mode=DataProvider
+mosip.certify.integration.data-provider-plugin=PreAuthDataProviderPlugin
+```
+
+Certify must also be configured as its own authorization server; see "Certify as its own Authorization Server" in the
+[main README](../../README.md#certify-as-its-own-authorization-server).
+
 ## Limitations
 1. Client Authentication is not supported. It means certify doesn't verify the client who is requesting the credential.
 2. If an issuer is configured to issue Verifiable Credentials using the pre-authorised flow, other modes—such as wallet-initiated issuance—will not be supported.
