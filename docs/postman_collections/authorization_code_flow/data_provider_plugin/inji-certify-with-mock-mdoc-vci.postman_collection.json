@@ -2,6 +2,7 @@
   "info": {
     "_postman_id": "a5eeb326-3ce8-451c-86db-fcd205dd4a16",
     "name": "Inji Certify With Mock Mdoc VCI",
+    "description": "Before running 3. VCI, add DrivingLicenseCredential from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): mso_mdoc > Mobile Driving Licence.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "12594460",
     "_collection_link": "https://go.postman.co/collection/12594460-a5eeb326-3ce8-451c-86db-fcd205dd4a16?source=collection_link"
@@ -189,19 +190,52 @@
                 "exec": [
                   "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))",
                   "",
-                  "// Kept so a failed registration can put it back. The new key is written below",
-                  "// before the request is sent, so without this a rejected registration leaves the",
-                  "// environment holding a key eSignet never saw - and the only symptom is",
-                  "// invalid_client at the token step, six requests later.",
-                  "pm.collectionVariables.set('privateKey_jwk_prev', pm.environment.get('privateKey_jwk') || '');",
-                  "pm.collectionVariables.set('publicKey_jwk_prev', pm.environment.get('publicKey_jwk') || '');",
+                  "// The new key pair is a CANDIDATE until eSignet confirms it. privateKey_jwk and publicKey_jwk keep the",
+                  "// key of the client registered now; the test script promotes the candidate only on a confirmed",
+                  "// ACTIVE registration. Writing the new key straight into them would strand it whenever no response",
+                  "// arrives, because the test script does not run then, and the only symptom would be invalid_client",
+                  "// at the token step.",
+                  "if (pm.environment.get('privateKey_jwk_candidate')) {",
+                  "    // An earlier run got no answer, so eSignet may have registered that key, and it may be the only key",
+                  "    // that client will ever accept. Such a key is never overwritten: the newest one is kept in",
+                  "    // privateKey_jwk_unconfirmed, publicKey_jwk_unconfirmed and clientId_unconfirmed, and each one it replaces is",
+                  "    // appended to privateKey_jwk_unconfirmed_archive, a JSON array, oldest first. To use a key, copy its",
+                  "    // private and public halves into privateKey_jwk and publicKey_jwk, and set clientId to its clientId.",
+                  "    if (pm.environment.get('privateKey_jwk_unconfirmed')) {",
+                  "        var archive = JSON.parse(pm.environment.get('privateKey_jwk_unconfirmed_archive') || '[]');",
+                  "        archive.push({",
+                  "            clientId: pm.environment.get('clientId_unconfirmed'),",
+                  "            privateKey: pm.environment.get('privateKey_jwk_unconfirmed'),",
+                  "            publicKey: pm.environment.get('publicKey_jwk_unconfirmed'),",
+                  "            archivedAt: new Date().toISOString()",
+                  "        });",
+                  "        pm.environment.set('privateKey_jwk_unconfirmed_archive', JSON.stringify(archive));",
+                  "    }",
+                  "    pm.environment.set('privateKey_jwk_unconfirmed', pm.environment.get('privateKey_jwk_candidate'));",
+                  "    pm.environment.set('publicKey_jwk_unconfirmed', pm.environment.get('publicKey_jwk_candidate'));",
+                  "    pm.environment.set('clientId_unconfirmed', pm.environment.get('clientId_candidate'));",
+                  "    console.warn('An earlier Create OIDC client got no response; its key for ' + pm.environment.get('clientId_candidate') +",
+                  "        ' is kept in privateKey_jwk_unconfirmed (earlier ones in privateKey_jwk_unconfirmed_archive).');",
+                  "}",
                   "",
-                  "kp = pmlib.rs.KEYUTIL.generateKeypair(\"RSA\", 2048);",
-                  "privateKey_jwk = pmlib.rs.KEYUTIL.getJWK(kp.prvKeyObj);",
-                  "publicKey_jwk = pmlib.rs.KEYUTIL.getJWK(kp.pubKeyObj);",
+                  "var kp = pmlib.rs.KEYUTIL.generateKeypair('RSA', 2048);",
+                  "var priv = pmlib.rs.KEYUTIL.getJWK(kp.prvKeyObj);",
+                  "var pub = pmlib.rs.KEYUTIL.getJWK(kp.pubKeyObj);",
                   "",
-                  "pm.environment.set(\"privateKey_jwk\", JSON.stringify(privateKey_jwk));",
-                  "pm.environment.set(\"publicKey_jwk\", JSON.stringify(publicKey_jwk));"
+                  "// A client that sends a kid in its client_assertion header (the OpenID conformance suite, for",
+                  "// example) gets invalid_client from eSignet when the registered public key has none.",
+                  "var kid;",
+                  "try {",
+                  "    kid = pmlib.rs.KJUR.jws.JWS.getJWKthumbprint(pub);   // RFC 7638 thumbprint",
+                  "} catch (e) {",
+                  "    kid = 'key-' + Date.now();",
+                  "}",
+                  "priv.kid = kid;",
+                  "pub.kid = kid;",
+                  "",
+                  "pm.environment.set('privateKey_jwk_candidate', JSON.stringify(priv));",
+                  "pm.environment.set('publicKey_jwk_candidate', JSON.stringify(pub));",
+                  "pm.environment.set('clientId_candidate', pm.environment.get('clientId'));"
                 ],
                 "type": "text/javascript"
               }
@@ -215,21 +249,24 @@
                   "",
                   "var errors = (body && body.errors) || [];",
                   "var registered = pm.response.code === 200 && errors.length === 0 &&",
-                  "                 body && body.response && body.response.status === 'ACTIVE';",
+                  "                 body && body.response && body.response.status === 'ACTIVE' &&",
+                  "                 body.response.clientId === pm.environment.get('clientId_candidate');",
+                  "// A definite no: eSignet refused (4xx, including a 401 with an empty body) or answered 200 with",
+                  "// errors. The client registered before is still the one whose key is in the environment.",
+                  "var rejected = !registered && ((pm.response.code >= 400 && pm.response.code < 500) ||",
+                  "                               (pm.response.code === 200 && errors.length > 0));",
                   "",
-                  "// The new key went into the environment before the request was sent. If eSignet",
-                  "// did not take it, the registered client is still the old one - put its private",
-                  "// half back rather than leaving the environment holding a key that exists nowhere.",
-                  "if (!registered) {",
-                  "    var prevPriv = pm.collectionVariables.get('privateKey_jwk_prev');",
-                  "    var prevPub = pm.collectionVariables.get('publicKey_jwk_prev');",
-                  "    // unset, not skip, when there was no previous key: on a first registration",
-                  "    // prevPriv is '' and leaving the freshly generated pair in place would keep a",
-                  "    // key eSignet never registered - exactly what this restore exists to prevent.",
-                  "    if (prevPriv) pm.environment.set('privateKey_jwk', prevPriv);",
-                  "    else pm.environment.unset('privateKey_jwk');",
-                  "    if (prevPub) pm.environment.set('publicKey_jwk', prevPub);",
-                  "    else pm.environment.unset('publicKey_jwk');",
+                  "// Settle the candidate: promote it on a confirmed registration, drop it on a definite rejection.",
+                  "// Anything else (a 5xx, a body that is not JSON) leaves the outcome unknown, so the candidate is",
+                  "// kept, and the next run sets it aside in the *_unconfirmed variables.",
+                  "if (registered) {",
+                  "    pm.environment.set('privateKey_jwk', pm.environment.get('privateKey_jwk_candidate'));",
+                  "    pm.environment.set('publicKey_jwk', pm.environment.get('publicKey_jwk_candidate'));",
+                  "}",
+                  "if (registered || rejected) {",
+                  "    pm.environment.unset('privateKey_jwk_candidate');",
+                  "    pm.environment.unset('publicKey_jwk_candidate');",
+                  "    pm.environment.unset('clientId_candidate');",
                   "}",
                   "",
                   "// A 401 here has an EMPTY body - the reason is in WWW-Authenticate, which",
@@ -281,7 +318,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{    \n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"clientId\": \"{{clientId}}\",\n        \"clientName\": \"{{clientName}}\",\n        \"publicKey\": {{publicKey_jwk}},\n        \"relyingPartyId\": \"{{relayingPartyId}}\",\n        \"userClaims\": [\n            \"name\",\n            \"email\",\n            \"gender\",\n            \"phone_number\",\n            \"picture\",\n            \"birthdate\"\n        ],\n        \"authContextRefs\": [\n            \"mosip:idp:acr:generated-code\",\n            \"mosip:idp:acr:biometrics\",\n            \"mosip:idp:acr:linked-wallet\"\n        ],\n        \"logoUri\": \"https://avatars.githubusercontent.com/u/60199888\",\n        \"redirectUris\": [\n             \"{{redirectionUrl}}\",\n             \"io.mosip.residentapp.inji://oauthredirect\"\n        ],\n        \"grantTypes\": [\n            \"authorization_code\"\n        ],\n        \"clientAuthMethods\": [\n            \"private_key_jwt\"\n        ]\n    }\n}",
+              "raw": "{    \n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"clientId\": \"{{clientId}}\",\n        \"clientName\": \"{{clientName}}\",\n        \"publicKey\": {{publicKey_jwk_candidate}},\n        \"relyingPartyId\": \"{{relayingPartyId}}\",\n        \"userClaims\": [\n            \"name\",\n            \"email\",\n            \"gender\",\n            \"phone_number\",\n            \"picture\",\n            \"birthdate\"\n        ],\n        \"authContextRefs\": [\n            \"mosip:idp:acr:generated-code\",\n            \"mosip:idp:acr:biometrics\",\n            \"mosip:idp:acr:linked-wallet\"\n        ],\n        \"logoUri\": \"https://avatars.githubusercontent.com/u/60199888\",\n        \"redirectUris\": [\n             \"{{redirectionUrl}}\",\n             \"io.mosip.residentapp.inji://oauthredirect\"\n        ],\n        \"grantTypes\": [\n            \"authorization_code\"\n        ],\n        \"clientAuthMethods\": [\n            \"private_key_jwt\"\n        ]\n    }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -305,59 +342,7 @@
       ]
     },
     {
-      "name": "3. Credential Configuration",
-      "item": [
-        {
-          "name": "Add New Config",
-          "request": {
-            "auth": {
-              "type": "noauth"
-            },
-            "method": "POST",
-            "header": [],
-            "body": {
-              "mode": "raw",
-              "raw": "{\r\n  \"vcTemplate\": \"ewogICJuYW1lU3BhY2VzIjogewogICAgIm9yZy5pc28uMTgwMTMuNS4xIjogWwogICAgICB7ICJkaWdlc3RJRCI6IDAsICAiZWxlbWVudElkZW50aWZpZXIiOiAiZmFtaWx5X25hbWUiLCAgICAgICAgICAgICJlbGVtZW50VmFsdWUiOiAiJHtmYW1pbHlOYW1lfSIgfSwKICAgICAgeyAiZGlnZXN0SUQiOiAxLCAgImVsZW1lbnRJZGVudGlmaWVyIjogImdpdmVuX25hbWUiLCAgICAgICAgICAgICAiZWxlbWVudFZhbHVlIjogIiR7Z2l2ZW5OYW1lfSIgfSwKICAgICAgeyAiZGlnZXN0SUQiOiAyLCAgImVsZW1lbnRJZGVudGlmaWVyIjogImJpcnRoX2RhdGUiLCAgICAgICAgICAgICAiZWxlbWVudFZhbHVlIjogIiR7YmlydGhEYXRlfSIgfSwKICAgICAgeyAiZGlnZXN0SUQiOiAzLCAgImVsZW1lbnRJZGVudGlmaWVyIjogImlzc3VlX2RhdGUiLCAgICAgICAgICAgICAiZWxlbWVudFZhbHVlIjogIiR7aXNzdWVEYXRlfSIgfSwKICAgICAgeyAiZGlnZXN0SUQiOiA0LCAgImVsZW1lbnRJZGVudGlmaWVyIjogImV4cGlyeV9kYXRlIiwgICAgICAgICAgICAiZWxlbWVudFZhbHVlIjogIiR7ZXhwaXJ5RGF0ZX0iIH0sCiAgICAgIHsgImRpZ2VzdElEIjogNSwgICJlbGVtZW50SWRlbnRpZmllciI6ICJkb2N1bWVudF9udW1iZXIiLCAgICAgICAgImVsZW1lbnRWYWx1ZSI6ICIke2RvY3VtZW50TnVtYmVyfSIgfSwKICAgICAgeyAiZGlnZXN0SUQiOiA2LCAgImVsZW1lbnRJZGVudGlmaWVyIjogImlzc3VpbmdfY291bnRyeSIsICAgICAgICAiZWxlbWVudFZhbHVlIjogIklOIiB9LAogICAgICB7ICJkaWdlc3RJRCI6IDcsICAiZWxlbWVudElkZW50aWZpZXIiOiAiaXNzdWluZ19hdXRob3JpdHkiLCAgICAgICJlbGVtZW50VmFsdWUiOiAiUmVnaW9uYWwgVHJhbnNwb3J0IE9mZmljZSwgQmVuZ2FsdXJ1IiB9LAogICAgICB7ICJkaWdlc3RJRCI6IDgsICAiZWxlbWVudElkZW50aWZpZXIiOiAidW5fZGlzdGluZ3Vpc2hpbmdfc2lnbiIsICJlbGVtZW50VmFsdWUiOiAiSU5EIiB9LAogICAgICB7ICJkaWdlc3RJRCI6IDksICAiZWxlbWVudElkZW50aWZpZXIiOiAicG9ydHJhaXQiLCAgICAgICAgICAgICAgICJlbGVtZW50VmFsdWUiOiAiJHtwb3J0cmFpdH0iIH0sCiAgICAgIHsgImRpZ2VzdElEIjogMTAsICJlbGVtZW50SWRlbnRpZmllciI6ICJkcml2aW5nX3ByaXZpbGVnZXMiLCAgICAgImVsZW1lbnRWYWx1ZSI6ICR7ZHJpdmluZ1ByaXZpbGVnZXN9IH0KICAgIF0KICB9LAogICJkb2NUeXBlIjogIiR7X2RvY3R5cGV9IiwKICAidmFsaWRpdHlJbmZvIjogewogICAgInZhbGlkRnJvbSI6ICIke192YWxpZEZyb219IiwKICAgICJ2YWxpZFVudGlsIjogIiR7X3ZhbGlkVW50aWx9IiwKICAgICJzaWduZWQiOiAiJHtfc2lnbmVkfSIKICB9Cn0K\",\r\n  \"credentialConfigKeyId\": \"DrivingLicenseCredential\",\r\n  \"contextURLs\": [],\r\n  \"credentialTypes\": [],\r\n  \"credentialFormat\": \"mso_mdoc\",\r\n  \"didUrl\": \"did:web:inji.github.io:inji-config:dev-int-inji:mock-mdl\",\r\n  \"keyManagerAppId\": \"CERTIFY_VC_SIGN_EC_R1\",\r\n  \"keyManagerRefId\": \"EC_SECP256R1_SIGN\",\r\n  \"signatureAlgo\": \"ES256\",\r\n  \"cryptographicBindingMethodsSupported\": [\r\n    \"cose_key\"\r\n  ],\r\n  \"proofTypesSupported\": {\r\n    \"jwt\": {\r\n      \"proof_signing_alg_values_supported\": [\r\n        \"ES256\"\r\n      ]\r\n    }\r\n  },\r\n  \"metaDataDisplay\": [\r\n    {\r\n      \"logo\": {\r\n        \"uri\": \"https://example.com/logo.png\",\r\n        \"alt_text\": \"Driving License Logo\"\r\n      },\r\n      \"name\": \"DrivingLicenseCredential\",\r\n      \"locale\": \"en\",\r\n      \"text_color\": \"#FFFFFF\",\r\n      \"background_color\": \"#12107c\",\r\n      \"background_image\": {\r\n        \"uri\": \"https://inji.github.io/inji-config/logos/agro-vertias-logo.png\"\r\n      }\r\n    }\r\n  ],\r\n  \"displayOrder\": [\r\n    \"org.iso.18013.5.1~family_name\",\r\n    \"org.iso.18013.5.1~given_name\",\r\n    \"org.iso.18013.5.1~birth_date\",\r\n    \"org.iso.18013.5.1~issue_date\",\r\n    \"org.iso.18013.5.1~expiry_date\",\r\n    \"org.iso.18013.5.1~document_number\",\r\n    \"org.iso.18013.5.1~issuing_country\",\r\n    \"org.iso.18013.5.1~issuing_authority\",\r\n    \"org.iso.18013.5.1~un_distinguishing_sign\",\r\n    \"org.iso.18013.5.1~portrait\",\r\n    \"org.iso.18013.5.1~driving_privileges\"\r\n  ],\r\n  \"scope\": \"sample_vc_mdoc\",\r\n  \"msoMdocClaims\": {\r\n    \"org.iso.18013.5.1\": {\r\n      \"family_name\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Family Name\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"given_name\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Given Name\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"birth_date\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Date of Birth\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"issue_date\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Date of Issue\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"expiry_date\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Date of Expiry\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"document_number\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Document Number\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"issuing_country\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Issuing Country\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"issuing_authority\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Issuing Authority\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"un_distinguishing_sign\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Distinguishing Sign\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"portrait\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Portrait\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      },\r\n      \"driving_privileges\": {\r\n        \"display\": [\r\n          {\r\n            \"name\": \"Driving Privileges\",\r\n            \"locale\": \"en\"\r\n          }\r\n        ]\r\n      }\r\n    }\r\n  },\r\n  \"doctype\": \"org.iso.18013.5.1.mDL\"\r\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{certifyUrl}}/credential-configurations",
-              "host": [
-                "{{certifyUrl}}"
-              ],
-              "path": [
-                "credential-configurations"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get Configuration By Id",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{certifyUrl}}/credential-configurations/{{configId}}",
-              "host": [
-                "{{certifyUrl}}"
-              ],
-              "path": [
-                "credential-configurations",
-                "{{configId}}"
-              ]
-            }
-          },
-          "response": []
-        }
-      ]
-    },
-    {
-      "name": "4. VCI",
+      "name": "3. VCI",
       "item": [
         {
           "name": "1. Get CSRF token",
@@ -417,7 +402,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.globals.get('pmlib_code'))\n\nconst pkce = pmlib.pkceChallenge();\npm.collectionVariables.set(\"codeChallenge\",pkce.code_challenge);\npm.collectionVariables.set(\"codeChallengeMethod\",pkce.code_challenge_method);\npm.collectionVariables.set(\"codeVerifier\",pkce.code_verifier);"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))\n\nconst pkce = pmlib.pkceChallenge();\npm.collectionVariables.set(\"codeChallenge\",pkce.code_challenge);\npm.collectionVariables.set(\"codeChallengeMethod\",pkce.code_challenge_method);\npm.collectionVariables.set(\"codeVerifier\",pkce.code_verifier);"
                 ]
               }
             }
@@ -607,7 +592,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.globals.get('pmlib_code'))\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"RS256\"\n};\n\n\n//sign token\n//Note: Key pair is generated in \"Create OIDC client\" pre-requests script\n//generated private and public keys are stored in the postman environment \nconst signed_jwt = pmlib.clientAssertPrivateKey(JSON.parse(pm.environment.get(\"privateKey_jwk\")), pm.environment.get('clientId'), pm.environment.get('aud'), exp = 60,  \"RS256\");\n\npm.collectionVariables.set(\"client_assertion\",signed_jwt);\n"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"RS256\"\n};\n\n\n//sign token\n//Note: Key pair is generated in \"Create OIDC client\" pre-requests script\n//generated private and public keys are stored in the postman environment \nconst signed_jwt = pmlib.clientAssertPrivateKey(JSON.parse(pm.environment.get(\"privateKey_jwk\")), pm.environment.get('clientId'), pm.environment.get('aud'), exp = 60,  \"RS256\");\n\npm.collectionVariables.set(\"client_assertion\",signed_jwt);\n"
                 ]
               }
             },
@@ -707,7 +692,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "eval(pm.globals.get('pmlib_code'))\nkeyPair = pmlib.rs.KEYUTIL.generateKeypair(\"EC\", \"secp256r1\");\njwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);\njwkPublicKey  = pmlib.rs.KEYUTIL.getJWK(keyPair.pubKeyObj);\njwkPublicKey[\"alg\"] = \"ES256\";\njwkPublicKey[\"use\"] = \"sig\";\n\npm.environment.set(\"holder_public_key\", JSON.stringify(jwkPublicKey))\npm.environment.set(\"holder_private_key\", JSON.stringify(jwkPrivateKey));\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"ES256\",\n    \"typ\" : \"openid4vci-proof+jwt\",\n    \"jwk\" : JSON.parse(pm.environment.get(\"holder_public_key\"))\n};\n\n\nconsole.log(\"Getting c_nonce >> \" +  pm.environment.get('c_nonce'));\n\nconst signed_jwt = pmlib.jwtSign(JSON.parse(pm.environment.get(\"holder_private_key\")), {\n    // \"aud\" : 'http://localhost:8090',\n    \"aud\": pm.environment.get(\"audUrl\"),\n\t\"nonce\": pm.environment.get('c_nonce'),\n    \"iss\" : pm.environment.get('clientId'),\n}, header, exp=600, alg = \"ES256\")\n\nconsole.log(\"modified aud\")\n\nconsole.log(\"proof - \",signed_jwt)\n\npm.collectionVariables.set(\"proof_jwt\",signed_jwt);\n"
+                  "eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))\nkeyPair = pmlib.rs.KEYUTIL.generateKeypair(\"EC\", \"secp256r1\");\njwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);\njwkPublicKey  = pmlib.rs.KEYUTIL.getJWK(keyPair.pubKeyObj);\njwkPublicKey[\"alg\"] = \"ES256\";\njwkPublicKey[\"use\"] = \"sig\";\n\npm.environment.set(\"holder_public_key\", JSON.stringify(jwkPublicKey))\npm.environment.set(\"holder_private_key\", JSON.stringify(jwkPrivateKey));\n\n// Set headers for JWT\nvar header = {\t\n\t\"alg\": \"ES256\",\n    \"typ\" : \"openid4vci-proof+jwt\",\n    \"jwk\" : JSON.parse(pm.environment.get(\"holder_public_key\"))\n};\n\n\nconsole.log(\"Getting c_nonce >> \" +  pm.environment.get('c_nonce'));\n\nconst signed_jwt = pmlib.jwtSign(JSON.parse(pm.environment.get(\"holder_private_key\")), {\n    // \"aud\" : 'http://localhost:8090',\n    \"aud\": pm.environment.get(\"audUrl\"),\n\t\"nonce\": pm.environment.get('c_nonce'),\n    \"iss\" : pm.environment.get('clientId'),\n}, header, exp=600, alg = \"ES256\")\n\nconsole.log(\"modified aud\")\n\nconsole.log(\"proof - \",signed_jwt)\n\npm.collectionVariables.set(\"proof_jwt\",signed_jwt);\n"
                 ]
               }
             },
@@ -956,14 +941,6 @@
     },
     {
       "key": "proof_cwt",
-      "value": ""
-    },
-    {
-      "key": "privateKey_jwk_prev",
-      "value": ""
-    },
-    {
-      "key": "publicKey_jwk_prev",
       "value": ""
     }
   ]

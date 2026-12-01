@@ -2,6 +2,7 @@
 	"info": {
 		"_postman_id": "acff4e4d-2fad-4f4e-98fe-86f452e747db",
 		"name": "Inji Certify Presentation During Issuance VCI",
+		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues the mDL, DrivingLicenseCredential.\n\nBefore running it, add the configuration it issues from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): mso_mdoc > Mobile Driving Licence. The environment's credentialConfigurationId and authorization_details both name DrivingLicenseCredential.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "41350892"
 	},
@@ -377,7 +378,7 @@
 							"listen": "prerequest",
 							"script": {
 								"exec": [
-									"eval(pm.globals.get('pmlib_code'))",
+									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))",
 									"keyPair = pmlib.rs.KEYUTIL.generateKeypair(\"EC\", \"secp256r1\");",
 									"jwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);",
 									"jwkPublicKey  = pmlib.rs.KEYUTIL.getJWK(keyPair.pubKeyObj);",
@@ -438,7 +439,7 @@
 						"header": [],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"credential_configuration_id\": \"FarmerCredential\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}",
+							"raw": "{\n    \"credential_configuration_id\": \"{{credentialConfigurationId}}\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}",
 							"options": {
 								"raw": {
 									"language": "json"
