@@ -162,6 +162,21 @@ class PhotoIdValidatorTest {
     }
 
     @Test
+    void should_accept_when_sexIsAnIso5218Code() {
+        for (Object value : List.of(0, 1, 2, 9, 9L, new BigInteger("9"))) {
+            assertEquals(Map.of(), violations(Map.of("sex", value)), String.valueOf(value));
+        }
+    }
+
+    @Test
+    void should_reject_when_sexIsNotAnIso5218Code() {
+        // ISO/IEC 5218 defines only 0, 1, 2 and 9; a quoted "${sex}" renders as text
+        for (Object value : List.of(3, 8, 10, -1, -1L, new BigInteger("18446744073709551617"), "1", 1.0, true)) {
+            assertEquals("sex must be 0, 1, 2 or 9 (ISO/IEC 5218)", rejectionMessage("sex", value), String.valueOf(value));
+        }
+    }
+
+    @Test
     void should_accept_when_everyAgeOverIsABoolean() {
         assertEquals(Map.of(), violations(Map.of("age_over_18", true, "age_over_21", false, "age_over_65", false)));
     }
@@ -276,6 +291,7 @@ class PhotoIdValidatorTest {
         photoId.put("age_over_18", true);
         photoId.put("age_in_years", 41);
         photoId.put("age_birth_year", 1985);
+        photoId.put("sex", 1);
         photoId.put("portrait_capture_date", "2026-01-10T09:30:00Z");
         photoId.put("nationality", "IN");
         photoId.put("age_over_65", false);

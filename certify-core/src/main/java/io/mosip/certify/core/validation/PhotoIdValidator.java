@@ -38,6 +38,9 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
     /** Age attestations, age_over_00 to age_over_99 (ISO/IEC TS 23220-2, 6.3.2.2). */
     private static final Pattern AGE_OVER_NN = Pattern.compile("age_over_\\d{2}");
 
+    /** The ISO/IEC 5218 codes: 0 not known, 1 male, 2 female, 9 not applicable. */
+    private static final Set<String> ISO_5218_CODES = Set.of("0", "1", "2", "9");
+
     @Override
     public boolean isValid(PhotoIdDTO photoId, ConstraintValidatorContext context) {
         if (photoId == null) {
@@ -58,6 +61,7 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
         valid &= requireUnsignedInteger(context, AGE_IN_YEARS, photoId.getAgeInYears());
         valid &= requireUnsignedInteger(context, AGE_BIRTH_YEAR, photoId.getAgeBirthYear());
         valid &= requireBoolean(context, AGE_OVER_18, photoId.getAgeOver18());
+        valid &= requireIso5218Code(context, SEX, photoId.getSex());
         for (Map.Entry<String, Object> element : photoId.otherElements().entrySet()) {
             if (AGE_OVER_NN.matcher(element.getKey()).matches()) {
                 valid &= requireBoolean(context, element.getKey(), element.getValue());
@@ -91,6 +95,13 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
                 || (value instanceof Long l && l >= 0)
                 || (value instanceof BigInteger b && b.signum() >= 0);
         return check(context, identifier, value, unsignedInteger ? null : identifier + " must be an unsigned integer");
+    }
+
+    /** A quoted "1" is text, and any other number, a negative one included, is not an ISO/IEC 5218 code. */
+    private static boolean requireIso5218Code(ConstraintValidatorContext context, String identifier, Object value) {
+        boolean code = (value instanceof Integer || value instanceof Long || value instanceof BigInteger)
+                && ISO_5218_CODES.contains(value.toString());
+        return check(context, identifier, value, code ? null : identifier + " must be 0, 1, 2 or 9 (ISO/IEC 5218)");
     }
 
     /** A quoted "true" is text, which a verifier reading the attestation would not accept as one. */

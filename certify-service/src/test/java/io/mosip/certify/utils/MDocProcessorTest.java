@@ -1346,6 +1346,25 @@ public class MDocProcessorTest {
     }
 
     @Test
+    public void should_accept_when_photoIdSexIsAnIso5218Code() throws Exception {
+        for (int value : List.of(0, 1, 2, 9)) {
+            String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+                    + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
+                    + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                    + "{\"elementIdentifier\": \"sex\", \"elementValue\": " + value + "}]}}";
+            assertNotNull(String.valueOf(value), mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        }
+    }
+
+    @Test
+    public void should_reject_when_photoIdSexIsNotAnIso5218Code() {
+        // ISO/IEC 5218 defines only 0, 1, 2 and 9; a quoted "${sex}" renders as text
+        for (Object value : List.of(3, -1, "1")) {
+            assertEquals("sex=" + value, "sex must be 0, 1, 2 or 9 (ISO/IEC 5218)", photoIdRejectionMessage("sex", value));
+        }
+    }
+
+    @Test
     public void should_keepNegativeIntegers_when_elementIsOutsideThePhotoIdUnsignedElements() throws Exception {
         // only age_in_years and age_birth_year in org.iso.23220.1 must be unsigned; other elements and namespaces keep signed integers
         assertEquals(new NegativeInteger(-1), encodedElementValue("org.example.custom", "age_in_years", -1));

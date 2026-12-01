@@ -58,6 +58,8 @@ public class PhotoIdDTO {
 
     public static final String AGE_BIRTH_YEAR = "age_birth_year";
 
+    public static final String SEX = "sex";
+
     public static final String PORTRAIT_CAPTURE_DATE = "portrait_capture_date";
 
     /**
@@ -113,6 +115,10 @@ public class PhotoIdDTO {
     /** An unsigned integer. */
     @JsonProperty(AGE_BIRTH_YEAR)
     private Object ageBirthYear;
+
+    /** An ISO/IEC 5218 code: 0 (not known), 1 (male), 2 (female) or 9 (not applicable). */
+    @JsonProperty(SEX)
+    private Object sex;
 
     /** A date-time, a tdate (CBOR tag 0). */
     @JsonProperty(PORTRAIT_CAPTURE_DATE)

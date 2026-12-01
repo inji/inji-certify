@@ -69,7 +69,7 @@ mosip.certify.credential-config.issuer.display={\
 | `issueDate` | `issue_date` \* | date, `YYYY-MM-DD` | `2026-01-15` |
 | `expiryDate` | `expiry_date` \* | date, `YYYY-MM-DD` | `2036-01-14` |
 | `ageOver18` | `age_over_18` \* | `true` or `false` | `true` |
-| `sex` | `sex` | number, ISO/IEC 5218 (`1` male, `2` female) | `1` |
+| `sex` | `sex` | number, ISO/IEC 5218: `0` not known, `1` male, `2` female, `9` not applicable | `1` |
 | `nationality` | `nationality` | two-letter country code | `IN` |
 | `documentNumber` | `document_number` | text | `PID2154189532` |
 | `ageInYears` | `age_in_years` | whole number, 0 or more | `41` |
