@@ -2206,8 +2206,13 @@ public static void configureOtp() {
 		body.remove("idpAccessToken");
 		body.remove("client_id");
 		Map<String, String> headers = new HashMap<>();
-		headers.put("Authorization", "DPoP " + accessToken);
-		headers.put("DPoP", dpopProof(url, accessToken, null));
+		if (isDpopBearerCase(testCaseName)) {
+			// A DPoP-bound token presented as Bearer must not carry a DPoP proof.
+			headers.put("Authorization", "Bearer " + accessToken);
+		} else {
+			headers.put("Authorization", "DPoP " + accessToken);
+			headers.put("DPoP", dpopProof(url, accessToken, null));
+		}
 		String payload = body.toString();
 		GlobalMethods.reportRequest(headers.toString(), payload, url);
 		Response response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
@@ -2219,6 +2224,10 @@ public static void configureOtp() {
 
 	private static boolean isDpopCase(String testCaseName) {
 		return testCaseName != null && testCaseName.contains(DPOP_CASE_MARKER);
+	}
+
+	private static boolean isDpopBearerCase(String testCaseName) {
+		return isDpopCase(testCaseName) && testCaseName.contains("_Bearer_");
 	}
 
 	private static boolean isUseDpop() {
