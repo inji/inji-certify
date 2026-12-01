@@ -2198,7 +2198,8 @@ public static void configureOtp() {
 	@Override
 	protected Response postRequestWithCookieAuthHeaderAndXsrfToken(String url, String jsonInput, String cookieName,
 			String testCaseName) throws SecurityXSSException {
-		if (!isDpopCase(testCaseName) || !testCaseName.contains("_GetCredential")) {
+		if (!isDpopCase(testCaseName)
+				|| (!testCaseName.contains("_GetCredential") && !isDpopBearerCase(testCaseName))) {
 			return super.postRequestWithCookieAuthHeaderAndXsrfToken(url, jsonInput, cookieName, testCaseName);
 		}
 		JSONObject body = new JSONObject(jsonInput);
