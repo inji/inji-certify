@@ -826,7 +826,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"credential_configuration_id\": \"PhotoIDCredential\",\n    \"proofs\": {\n        \"jwt\": [\n            \"{{proof_jwt}}\"\n        ]\n    }\n}",
+              "raw": "{\n    \"credential_configuration_id\": \"{{photoIdMdocConfigId}}\",\n    \"proofs\": {\n        \"jwt\": [\n            \"{{proof_jwt}}\"\n        ]\n    }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -905,6 +905,10 @@
     {
       "key": "scope",
       "value": "openid profile"
+    },
+    {
+      "key": "photoIdMdocConfigId",
+      "value": "PhotoIDCredential"
     },
     {
       "key": "claims_request_param",
