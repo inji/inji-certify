@@ -1456,6 +1456,37 @@ public class MDocProcessorTest {
     }
 
     @Test
+    public void should_reject_when_aMandatoryElementIsNull() {
+        // ISO/IEC 18013-5 Table 5 and ISO/IEC TS 23220-4 Table C.1: a mandatory element is not left out when unset
+        for (String identifier : MdlDataElements.MANDATORY) {
+            assertEquals(identifier, identifier + " is a mandatory element and must not be null",
+                    rejectionMessage(MdlDataElements.DOC_TYPE, MdlDataElements.NAMESPACE, identifier, null));
+        }
+        for (String identifier : PhotoIdDTO.mandatoryElements()) {
+            assertEquals(identifier, identifier + " is a mandatory element and must not be null",
+                    photoIdRejectionMessage(identifier, null));
+        }
+    }
+
+    @Test
+    public void should_leaveOutElement_when_aMandatoryIdentifierIsNullInAnotherDocument() throws Exception {
+        // the mandatory lists belong to the mDL and Photo ID docTypes, not to their namespaces
+        for (String namespace : List.of(MdlDataElements.NAMESPACE, PhotoIdDTO.NAMESPACE)) {
+            String template = "{\"docType\": \"org.example.other.1\","
+                    + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
+                    + "\"nameSpaces\": {\"" + namespace + "\": ["
+                    + "{\"elementIdentifier\": \"family_name\", \"elementValue\": null},"
+                    + "{\"elementIdentifier\": \"given_name\", \"elementValue\": \"John\"}]}}";
+
+            Map<String, Object> nameSpaces = (Map<String, Object>)
+                    mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
+
+            assertEquals(namespace, List.of("given_name"), ((List<Map<String, Object>>) nameSpaces.get(namespace)).stream()
+                    .map(element -> element.get("elementIdentifier")).toList());
+        }
+    }
+
+    @Test
     public void should_encodeAsCborInteger_when_integerIsBeyondALongOrAShortOrByte() throws Exception {
         BigInteger largest = new BigInteger("18446744073709551615"); // 2^64 - 1
         BigInteger smallest = new BigInteger("-18446744073709551616"); // -2^64

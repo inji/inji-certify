@@ -57,7 +57,7 @@ public class MsoMdocCredentialConfigValidator {
 
     /**
      * An mDL template must declare every ISO/IEC 18013-5 Table 5 mandatory element in the
-     * org.iso.18013.5.1 namespace, with an elementValue other than null: a null element is left out at
+     * org.iso.18013.5.1 namespace, with an elementValue other than null: a null mandatory element fails
      * issuance, so it counts as missing. Checked in DataProvider mode only, where Certify builds the mDL
      * from the template; in VCIssuance mode the plugin builds it. A value may be an unquoted reference
      * such as "elementValue": ${drivingPrivileges}. A template whose mDL identifiers are only known once
@@ -195,9 +195,8 @@ public class MsoMdocCredentialConfigValidator {
 
     /**
      * The identifiers in the given namespace, or empty when they are only known after rendering. An element
-     * whose elementValue is the literal null is left out at issuance, so it is not counted as declared. A
-     * value that only renders as null, such as an unquoted ${portrait}, can't be seen here and is left out at
-     * issuance. Duplicates are rejected by requireElementFields.
+     * whose elementValue is the literal null is not counted as declared. A value that only renders as null,
+     * such as an unquoted ${portrait}, can't be seen here; issuance rejects it when the element is mandatory. Duplicates are rejected by requireElementFields.
      */
     private static Optional<Set<String>> declaredElements(String template, String namespace) {
         Set<String> declared = new HashSet<>();

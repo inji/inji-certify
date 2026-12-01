@@ -187,7 +187,7 @@ public class MDocProcessor {
                 MdocTemplateStructure.requireValid(nameSpacesNode, node -> false);
                 nameSpacesNode.fieldNames().forEachRemaining(namespaceName -> {
                     JsonNode namespaceItems = nameSpacesNode.get(namespaceName);
-                    List<Map<String, Object>> processedItems = processNamespaceItems(namespaceItems);
+                    List<Map<String, Object>> processedItems = processNamespaceItems(docType, namespaceName, namespaceItems);
                     // ISO/IEC 18013-5 IssuerNameSpaces: a namespace holds at least one element, so one left
                     // without any is left out.
                     if (!processedItems.isEmpty()) {
@@ -293,9 +293,11 @@ public class MDocProcessor {
 
     /**
      * Process items within a namespace, whose structure MdocTemplateStructure has checked: each is an object
-     * with a text elementIdentifier, used once in the namespace, and an elementValue.
+     * with a text elementIdentifier, used once in the namespace, and an elementValue. An optional element
+     * whose value is null is unset, so it is left out rather than written as a CBOR null; a mandatory one
+     * fails issuance.
      */
-    private List<Map<String, Object>> processNamespaceItems(JsonNode namespaceItems) {
+    private List<Map<String, Object>> processNamespaceItems(String docType, String namespaceName, JsonNode namespaceItems) {
         List<Map<String, Object>> processedItems = new ArrayList<>();
         // ISO/IEC 18013-5, 9.1.2.4: digestIDs are unique within a namespace and are drawn at random,
         // so the same element cannot be recognised by its ID across credentials. Any digestID in the
@@ -305,10 +307,13 @@ public class MDocProcessor {
         // First, add all items from template
         for (JsonNode item : namespaceItems) {
             JsonNode identifier = item.get(Constants.ELEMENT_IDENTIFIER);
-            // An element whose value is null is unset, so it is left out rather than written as a CBOR null.
-            // As for the mDL, a configuration's mandatory elements are checked on Add and Update, not here.
             JsonNode elementValue = item.get(Constants.ELEMENT_VALUE);
             if (elementValue.isNull()) {
+                // Add and Update reject a template whose mandatory element is the literal null; a value that
+                // only renders as null, such as an unquoted ${portrait}, is caught here.
+                if (isMandatory(docType, namespaceName, identifier.asText())) {
+                    throw new IllegalArgumentException(identifier.asText() + " is a mandatory element and must not be null");
+                }
                 continue;
             }
             Map<String, Object> itemMap = new HashMap<>();
@@ -482,10 +487,22 @@ public class MDocProcessor {
     }
 
     /**
+     * Whether the document must carry the element: an mDL its ISO/IEC 18013-5 Table 5 mandatory elements, a
+     * Photo ID its ISO/IEC TS 23220-4 Table C.1 ones.
+     */
+    private static boolean isMandatory(String docType, String namespace, String identifier) {
+        return (MdlDataElements.DOC_TYPE.equals(docType) && MdlDataElements.NAMESPACE.equals(namespace)
+                && MdlDataElements.MANDATORY.contains(identifier))
+                || (PhotoIdDTO.DOC_TYPE.equals(docType) && PhotoIdDTO.NAMESPACE.equals(namespace)
+                && PhotoIdDTO.mandatoryElements().contains(identifier));
+    }
+
+    /**
      * The org.iso.23220.1 elements of a Photo ID (docType org.iso.23220.photoid.1) are mapped by element
      * identifier onto a PhotoIdDTO, whose validation (PhotoIdValidator) checks each value against the encoding
      * ISO/IEC TS 23220-4, Annex C gives its element. The first invalid element in template order fails
-     * issuance. Mandatory elements are checked on Add and Update of the configuration, not here. Other
+     * issuance. A missing mandatory element is checked on Add and Update of the configuration, and a null one
+     * by processNamespaceItems. Other
      * documents that use the generic org.iso.23220.1 namespace are not checked against the Photo ID profile.
      */
     private void requireValidPhotoIdElements(Map<String, Object> nameSpaces) {

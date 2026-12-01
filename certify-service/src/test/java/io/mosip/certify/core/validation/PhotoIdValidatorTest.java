@@ -247,7 +247,7 @@ class PhotoIdValidatorTest {
 
     @Test
     void should_notCheckMandatoryElements_when_validatedAtIssuance() {
-        // as for the mDL, mandatory elements are checked on Add and Update of a configuration, not at issuance
+        // as for the mDL, a missing mandatory element is checked on Add and Update, and a null one by MDocProcessor
         Map<String, Object> photoId = validPhotoId();
         photoId.remove("portrait");
         photoId.remove("age_over_18");

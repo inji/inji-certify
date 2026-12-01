@@ -64,8 +64,8 @@ public class PhotoIdDTO {
 
     /**
      * The element identifiers every Photo ID must carry, in Table C.1 order (ISO/IEC TS 23220-4, Annex C,
-     * Table C.1, presence "M"). They are checked on Add and Update of a credential configuration, not at
-     * issuance.
+     * Table C.1, presence "M"). Add and Update of a credential configuration reject a template that leaves one
+     * out, and issuance fails when one is null.
      */
     private static final List<String> MANDATORY_ELEMENTS = List.of(
             FAMILY_NAME, GIVEN_NAME, BIRTH_DATE, PORTRAIT, ISSUE_DATE, EXPIRY_DATE,

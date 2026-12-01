@@ -526,7 +526,7 @@ class MsoMdocCredentialConfigValidatorTest {
 
     @Test
     void should_reportMandatoryElementAsMissing_when_mdlTemplateSetsItToNull() {
-        // a null element is left out at issuance, so the mDL would be issued without it
+        // a null mandatory element would fail issuance, so Add and Update report it as missing
         Map<String, String> elements = valuesOf(MdlDataElements.MANDATORY);
         elements.put("family_name", "null");
         elements.put("portrait", "null");
