@@ -363,9 +363,10 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"elementIdentifier\": \"given_name\"", "\"elementIdentifier\": \"family_name\"");
 
         CertifyException exception = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
+                () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider"));
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
-        assertEquals("Duplicate mDL element identifier: family_name.", exception.getMessage());
+        assertEquals("nameSpaces.org.iso.18013.5.1[1]: elementIdentifier family_name is declared more than once in "
+                + "nameSpaces.org.iso.18013.5.1.", exception.getMessage());
     }
 
     @Test
@@ -517,9 +518,10 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDTO.NAMESPACE, elements));
 
         CertifyException exception = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+                () -> MsoMdocCredentialConfigValidator.requireElementFields(config, "DataProvider"));
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
-        assertEquals("Duplicate Photo ID element identifier: family_name.", exception.getMessage());
+        assertEquals("nameSpaces.org.iso.23220.1[9]: elementIdentifier family_name is declared more than once in "
+                + "nameSpaces.org.iso.23220.1.", exception.getMessage());
     }
 
     @Test
@@ -563,8 +565,9 @@ class MsoMdocCredentialConfigValidatorTest {
                 + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}}";
 
         CertifyException exception = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
-        assertEquals("Duplicate mDL element identifier: family_name.", exception.getMessage());
+                () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider"));
+        assertEquals("nameSpaces.org.iso.18013.5.1[1]: elementIdentifier family_name is declared more than once in "
+                + "nameSpaces.org.iso.18013.5.1.", exception.getMessage());
     }
 
     @Test

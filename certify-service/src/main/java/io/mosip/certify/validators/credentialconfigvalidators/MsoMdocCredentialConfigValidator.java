@@ -13,6 +13,7 @@ import io.mosip.certify.core.util.MdocValueUtils;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.MdlDataElements;
+import io.mosip.certify.utils.MdocTemplateStructure;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashSet;
@@ -65,14 +66,13 @@ public class MsoMdocCredentialConfigValidator {
      *
      * @return the mandatory elements the template does not declare, or declares with a null elementValue,
      *         empty when none are missing
-     * @throws CertifyException when the template declares an mDL element identifier twice
      */
     public static List<String> findMissingMdlElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
         if (!"DataProvider".equals(pluginMode) || !MdlDataElements.DOC_TYPE.equals(credentialConfig.getDocType())) {
             return List.of();
         }
         Optional<Set<String>> declared = declaredElements(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()),
-                MdlDataElements.NAMESPACE, "mDL");
+                MdlDataElements.NAMESPACE);
         if (declared.isEmpty()) {
             return List.of();
         }
@@ -86,14 +86,13 @@ public class MsoMdocCredentialConfigValidator {
      *
      * @return the mandatory elements the template does not declare, or declares with a null elementValue,
      *         empty when none are missing
-     * @throws CertifyException when the template declares an element identifier of that namespace twice
      */
     public static List<String> findMissingPhotoIdElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
         if (!"DataProvider".equals(pluginMode) || !PhotoIdDTO.DOC_TYPE.equals(credentialConfig.getDocType())) {
             return List.of();
         }
         return declaredElements(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()),
-                PhotoIdDTO.NAMESPACE, "Photo ID")
+                PhotoIdDTO.NAMESPACE)
                 .map(PhotoIdDTO::missingMandatory)
                 .orElse(List.of());
     }
@@ -133,10 +132,11 @@ public class MsoMdocCredentialConfigValidator {
 
     /**
      * In DataProvider mode, nameSpaces in an mso_mdoc template maps each namespace to an array of elements,
-     * each an object with a text elementIdentifier and an elementValue (which may be null, for an element
-     * left out when unset). A template that breaks this fails here rather than at issuance, naming the
-     * element by its namespace and position. A part written as a Velocity reference, or a template that
-     * can't be parsed before Velocity renders it, is not checked here; issuance checks it.
+     * each an object with a text elementIdentifier, used once in its namespace, and an elementValue (which may
+     * be null, for an element left out when unset). A template that breaks this fails here rather than at
+     * issuance, naming the element by its namespace and position; issuance runs the same check
+     * (MdocTemplateStructure) on the rendered template. A part written as a Velocity reference, or a template
+     * that can't be parsed before Velocity renders it, is not checked here; issuance checks it.
      *
      * @throws CertifyException naming the first namespace or element that breaks this
      */
@@ -146,43 +146,13 @@ public class MsoMdocCredentialConfigValidator {
         }
         Optional<JsonNode> template = parseTemplate(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()));
         JsonNode namespaces = template.map(node -> node.get(Constants.NAMESPACES)).orElse(null);
-        if (namespaces == null || isUnquotedReference(namespaces)) {
+        if (namespaces == null) {
             return;
         }
-        if (!namespaces.isObject()) {
-            throw templateError(Constants.NAMESPACES + " must be an object mapping each namespace to its elements.");
-        }
-        for (Iterator<Map.Entry<String, JsonNode>> fields = namespaces.fields(); fields.hasNext(); ) {
-            Map.Entry<String, JsonNode> namespace = fields.next();
-            String namespacePath = Constants.NAMESPACES + "." + namespace.getKey();
-            JsonNode items = namespace.getValue();
-            if (isUnquotedReference(items)) {
-                continue;
-            }
-            if (!items.isArray()) {
-                throw templateError(namespacePath + " must be an array of elements.");
-            }
-            for (int index = 0; index < items.size(); index++) {
-                requireElementFields(items.get(index), namespacePath + "[" + index + "]");
-            }
-        }
-    }
-
-    private static void requireElementFields(JsonNode item, String elementPath) {
-        if (isUnquotedReference(item)) {
-            return;
-        }
-        if (!item.isObject()) {
-            throw templateError(elementPath + " must be an object with " + Constants.ELEMENT_IDENTIFIER
-                    + " and " + Constants.ELEMENT_VALUE + ".");
-        }
-        JsonNode identifier = item.get(Constants.ELEMENT_IDENTIFIER);
-        if (identifier == null || !identifier.isTextual() || identifier.asText().isBlank()) {
-            throw templateError(elementPath + ": " + Constants.ELEMENT_IDENTIFIER + " is missing.");
-        }
-        if (!item.has(Constants.ELEMENT_VALUE)) {
-            throw templateError(elementPath + " (" + identifier.asText().replace("\0", "") + "): "
-                    + Constants.ELEMENT_VALUE + " is missing.");
+        try {
+            MdocTemplateStructure.requireValid(namespaces, MsoMdocCredentialConfigValidator::isUnquotedReference);
+        } catch (IllegalArgumentException e) {
+            throw templateError(e.getMessage() + ".");
         }
     }
 
@@ -224,15 +194,13 @@ public class MsoMdocCredentialConfigValidator {
     }
 
     /**
-     * The identifiers in the given namespace of a document (named in the duplicate message, such as mDL), or
-     * empty when they are only known after rendering. An element whose elementValue is the literal null is
-     * left out at issuance, so it is not counted as declared; it still counts towards duplicates. A value
-     * that only renders as null, such as an unquoted ${portrait}, can't be seen here and is left out at
-     * issuance.
+     * The identifiers in the given namespace, or empty when they are only known after rendering. An element
+     * whose elementValue is the literal null is left out at issuance, so it is not counted as declared. A
+     * value that only renders as null, such as an unquoted ${portrait}, can't be seen here and is left out at
+     * issuance. Duplicates are rejected by requireElementFields.
      */
-    private static Optional<Set<String>> declaredElements(String template, String namespace, String document) {
+    private static Optional<Set<String>> declaredElements(String template, String namespace) {
         Set<String> declared = new HashSet<>();
-        Set<String> identifiers = new HashSet<>();
         if (template == null || template.isBlank()) {
             return Optional.of(declared);
         }
@@ -263,11 +231,6 @@ public class MsoMdocCredentialConfigValidator {
             String identifier = item.path(Constants.ELEMENT_IDENTIFIER).asText();
             if (identifier.contains("$")) {
                 return Optional.empty();
-            }
-            if (!identifiers.add(identifier)) {
-                // A verifier asking for this element could not tell which of the two values is the document's.
-                throw new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED,
-                        "Duplicate " + document + " element identifier: " + identifier + ".");
             }
             if (!item.path(Constants.ELEMENT_VALUE).isNull()) {
                 declared.add(identifier);

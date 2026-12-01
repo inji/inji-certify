@@ -1526,14 +1526,12 @@ public class MDocProcessorTest {
     }
 
     @Test
-    public void should_accept_when_anIdentifierRepeatsInAnotherNamespaceOrOnlyWithANullValue() throws Exception {
-        // the same identifier may appear once in each namespace, and a null element is left out before the check
+    public void should_accept_when_anIdentifierRepeatsInAnotherNamespace() throws Exception {
+        // the same identifier may appear once in each namespace
         String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                 + "\"nameSpaces\": {"
-                + "\"" + PhotoIdDTO.NAMESPACE + "\": ["
-                + "{\"elementIdentifier\": \"family_name\", \"elementValue\": null},"
-                + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}],"
+                + "\"" + PhotoIdDTO.NAMESPACE + "\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}],"
                 + "\"org.iso.23220.photoid.1\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}}";
 
         Map<String, Object> nameSpaces = (Map<String, Object>)
@@ -1541,6 +1539,16 @@ public class MDocProcessorTest {
 
         assertEquals(1, ((List<?>) nameSpaces.get(PhotoIdDTO.NAMESPACE)).size());
         assertEquals(1, ((List<?>) nameSpaces.get("org.iso.23220.photoid.1")).size());
+    }
+
+    @Test
+    public void should_reject_when_anIdentifierRepeatsAndOneCopyIsNull() {
+        // as on Add and Update, a null element counts towards duplicates
+        assertEquals("nameSpaces." + PhotoIdDTO.NAMESPACE + "[1]: elementIdentifier family_name is declared more than once in nameSpaces."
+                        + PhotoIdDTO.NAMESPACE,
+                templateRejectionMessage("{\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                        + "{\"elementIdentifier\": \"family_name\", \"elementValue\": null},"
+                        + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}"));
     }
 
     /** The reason processTemplatedJson rejects a Photo ID template with these nameSpaces. */

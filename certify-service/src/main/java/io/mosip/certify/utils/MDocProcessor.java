@@ -183,12 +183,11 @@ public class MDocProcessor {
 
             if (templateNode.has(Constants.NAMESPACES)) {
                 JsonNode nameSpacesNode = templateNode.get(Constants.NAMESPACES);
-                if (!nameSpacesNode.isObject()) {
-                    throw new IllegalArgumentException("nameSpaces must be an object mapping each namespace to its elements");
-                }
+                // The same structure check as Add and Update, on the rendered template
+                MdocTemplateStructure.requireValid(nameSpacesNode, node -> false);
                 nameSpacesNode.fieldNames().forEachRemaining(namespaceName -> {
                     JsonNode namespaceItems = nameSpacesNode.get(namespaceName);
-                    List<Map<String, Object>> processedItems = processNamespaceItems(namespaceName, namespaceItems);
+                    List<Map<String, Object>> processedItems = processNamespaceItems(namespaceItems);
                     // ISO/IEC 18013-5 IssuerNameSpaces: a namespace holds at least one element, so one left
                     // without any is left out.
                     if (!processedItems.isEmpty()) {
@@ -293,47 +292,24 @@ public class MDocProcessor {
     }
 
     /**
-     * Process items within a namespace. Each must be an object with a text elementIdentifier and an
-     * elementValue; a template without them fails naming the element by its namespace and position (and
-     * identifier, when it has one), which is template text rather than a holder's data.
+     * Process items within a namespace, whose structure MdocTemplateStructure has checked: each is an object
+     * with a text elementIdentifier, used once in the namespace, and an elementValue.
      */
-    private List<Map<String, Object>> processNamespaceItems(String namespaceName, JsonNode namespaceItems) {
-        String namespacePath = Constants.NAMESPACES + "." + namespaceName;
-        if (!namespaceItems.isArray()) {
-            throw new IllegalArgumentException(namespacePath + " must be an array of elements");
-        }
+    private List<Map<String, Object>> processNamespaceItems(JsonNode namespaceItems) {
         List<Map<String, Object>> processedItems = new ArrayList<>();
-        Set<String> elementIdentifiers = new HashSet<>();
         // ISO/IEC 18013-5, 9.1.2.4: digestIDs are unique within a namespace and are drawn at random,
         // so the same element cannot be recognised by its ID across credentials. Any digestID in the
         // template is therefore ignored.
         Set<Integer> usedDigestIds = new HashSet<>();
 
         // First, add all items from template
-        for (int index = 0; index < namespaceItems.size(); index++) {
-            JsonNode item = namespaceItems.get(index);
-            String elementPath = namespacePath + "[" + index + "]";
-            if (!item.isObject()) {
-                throw new IllegalArgumentException(elementPath + " must be an object with "
-                        + Constants.ELEMENT_IDENTIFIER + " and " + Constants.ELEMENT_VALUE);
-            }
+        for (JsonNode item : namespaceItems) {
             JsonNode identifier = item.get(Constants.ELEMENT_IDENTIFIER);
-            if (identifier == null || !identifier.isTextual() || identifier.asText().isBlank()) {
-                throw new IllegalArgumentException(elementPath + ": " + Constants.ELEMENT_IDENTIFIER + " is missing");
-            }
             // An element whose value is null is unset, so it is left out rather than written as a CBOR null.
             // As for the mDL, a configuration's mandatory elements are checked on Add and Update, not here.
             JsonNode elementValue = item.get(Constants.ELEMENT_VALUE);
-            if (elementValue == null) {
-                throw new IllegalArgumentException(elementPath + " (" + identifier.asText() + "): "
-                        + Constants.ELEMENT_VALUE + " is missing");
-            }
             if (elementValue.isNull()) {
                 continue;
-            }
-            if (!elementIdentifiers.add(identifier.asText())) {
-                throw new IllegalArgumentException(elementPath + ": " + Constants.ELEMENT_IDENTIFIER
-                        + " " + identifier.asText() + " is declared more than once in " + namespacePath);
             }
             Map<String, Object> itemMap = new HashMap<>();
             int digestId;
