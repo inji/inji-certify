@@ -131,6 +131,31 @@ public class MsoMdocCredentialConfigValidator {
     }
 
     /**
+     * In DataProvider mode, the docType an mso_mdoc template writes out must be the configuration's doctype,
+     * so that the MSO is signed with the docType the issuer metadata advertises, and the mDL and Photo ID
+     * checks that issuance selects by the template's docType are the ones Add and Update selected by the
+     * configured doctype. A docType written as a reference, such as "${_doctype}" (which issuance sets to the
+     * configured doctype), or a template that can't be parsed before Velocity renders it, is not checked.
+     *
+     * @throws CertifyException when the template's docType differs from the configured doctype
+     */
+    public static void requireDocTypeMatches(CredentialConfigurationDTO credentialConfig, String pluginMode) {
+        if (!"DataProvider".equals(pluginMode)) {
+            return;
+        }
+        JsonNode docType = parseTemplate(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()))
+                .map(template -> template.get(Constants.DOCTYPE))
+                .orElse(null);
+        if (docType == null || isUnquotedReference(docType) || (docType.isTextual() && docType.asText().contains("$"))) {
+            return;
+        }
+        if (!docType.isTextual() || !docType.asText().equals(credentialConfig.getDocType())) {
+            throw templateError("The template's docType must be \"${_doctype}\" or the configured doctype, "
+                    + credentialConfig.getDocType() + ".");
+        }
+    }
+
+    /**
      * In DataProvider mode, nameSpaces in an mso_mdoc template maps each namespace to an array of elements,
      * each an object with a text elementIdentifier, used once in its namespace, and an elementValue (which may
      * be null, for an element left out when unset). A template that breaks this fails here rather than at

@@ -653,6 +653,24 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     @Test
+    public void should_rejectPhotoId_when_templateDocTypeDiffersFromTheConfiguredDocType() {
+        // otherwise the MSO would be signed with this docType and issuance would skip the Photo ID checks
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setDocType("org.iso.23220.photoid.1");
+        request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
+                ("{\"docType\": \"org.example.custom.document\", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {}}")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        Assert.assertEquals("The template's docType must be \"${_doctype}\" or the configured doctype, org.iso.23220.photoid.1.",
+                exception.getMessage());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
     public void should_rejectMsoMdocUpdate_when_mergedTemplateWritesAValidityInfoDate() {
         // An update is validated as it would be saved, so a stored template with a literal date is caught.
         CredentialConfigurationDTO merged = msoMdocConfig();

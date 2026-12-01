@@ -120,6 +120,10 @@ If you miss a required field or try to add a duplicate, Certify will return an e
 
 In DataProvider plugin mode Certify builds and signs an `mso_mdoc` credential from the configuration's `vcTemplate`, following ISO/IEC 18013-5, and for a Photo ID (`org.iso.23220.photoid.1`) ISO/IEC TS 23220. Add and Update check the template itself; issuance checks the rendered values, before signing. These rules apply in DataProvider plugin mode only; in VCIssuance mode the plugin builds the credential.
 
+### `docType`
+
+Write the template's `docType` as `"${_doctype}"`, which Certify sets to the configuration's `doctype` at issuance, or as that same `doctype`. Add and Update reject any other written-out `docType` with `mdoc_template_processing_failed`: the mdoc would be signed with a docType the issuer metadata does not advertise, and the mDL and Photo ID checks, which issuance selects by the template's `docType`, would not apply. A `docType` written as another reference is not checked.
+
 ### `validityInfo`
 
 Every `mso_mdoc` template must have `validityInfo` with `signed`, `validFrom` and `validUntil` set to the strings `"${_signed}"`, `"${_validFrom}"` and `"${_validUntil}"`; Certify sets these dates at issuance (ISO/IEC 18013-5, 9.1.2.4). Add and Update reject a template that leaves out `validityInfo` or one of these fields, or writes anything else in it (a date, or an unquoted `${_signed}`), with `mdoc_template_processing_failed`, naming the field.

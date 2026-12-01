@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -688,6 +689,39 @@ class MsoMdocCredentialConfigValidatorTest {
               }
             }
             """;
+
+    // ---------- docType ----------
+
+    @Test
+    void should_accept_when_templateDocTypeIsThePlaceholderOrTheConfiguredDocType() {
+        // ${_doctype} renders as the configured doctype; any other reference can't be judged before rendering
+        for (String docType : List.of("\"${_doctype}\"", "\"" + PhotoIdDTO.DOC_TYPE + "\"", "\"${docType}\"", "${docType}")) {
+            CredentialConfigurationDTO config = photoIdConfig(base64("{\"docType\": " + docType + ", \"nameSpaces\": {}}"));
+            assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(config, "DataProvider"), docType);
+        }
+    }
+
+    @Test
+    void should_reject_when_templateDocTypeDiffersFromTheConfiguredDocType() {
+        // the MSO would be signed with another docType, and issuance would skip the Photo ID checks
+        for (String docType : List.of("\"org.example.custom.document\"", "\"" + MdlDataElements.DOC_TYPE + "\"", "1")) {
+            CredentialConfigurationDTO config = photoIdConfig(base64("{\"docType\": " + docType + ", \"nameSpaces\": {}}"));
+
+            CertifyException exception = assertThrows(CertifyException.class,
+                    () -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(config, "DataProvider"), docType);
+            assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+            assertEquals("The template's docType must be \"${_doctype}\" or the configured doctype, "
+                    + PhotoIdDTO.DOC_TYPE + ".", exception.getMessage());
+        }
+    }
+
+    @Test
+    void should_notCheckDocType_when_pluginModeIsVCIssuanceOrTemplateHasNoDocType() {
+        CredentialConfigurationDTO custom = photoIdConfig(base64("{\"docType\": \"org.example.custom.document\"}"));
+        assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(custom, "VCIssuance"));
+        CredentialConfigurationDTO noDocType = photoIdConfig(base64("{\"nameSpaces\": {}}"));
+        assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(noDocType, "DataProvider"));
+    }
 
     private static String base64(String template) {
         return Base64.getEncoder().encodeToString(template.getBytes(StandardCharsets.UTF_8));

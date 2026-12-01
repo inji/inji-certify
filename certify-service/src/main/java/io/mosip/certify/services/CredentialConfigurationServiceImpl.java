@@ -136,6 +136,7 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
                     throw new CertifyException(ErrorConstants.MSO_MDOC_CONFIG_EXISTS, "Configuration already exists for the specified doctype.");
                 }
                 MsoMdocCredentialConfigValidator.requireElementFields(credentialConfig, pluginMode);
+                MsoMdocCredentialConfigValidator.requireDocTypeMatches(credentialConfig, pluginMode);
                 List<String> missingMdlElements = MsoMdocCredentialConfigValidator.findMissingMdlElements(credentialConfig, pluginMode);
                 if (!missingMdlElements.isEmpty()) {
                     throw new CertifyException(ErrorConstants.MDL_MANDATORY_FIELDS_MISSING,

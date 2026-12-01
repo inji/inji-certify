@@ -166,11 +166,13 @@ Certify issues an ISO/IEC TS 23220 Photo ID (docType `org.iso.23220.photoid.1`) 
 - **Null values, in every `mso_mdoc`:** an optional element whose `elementValue` is `null` is now left out, with no digest, rather than written as a CBOR null; a namespace left without elements is left out too. On Add and Update, a mandatory mDL or Photo ID element whose `elementValue` is the literal `null` counts as missing (`mdl_mandatory_fields_missing` or `photo_id_mandatory_fields_missing`); one that only renders as `null` fails issuance with `mdoc_template_processing_failed`, as a `null` mDL date or `portrait` did before.
 - **Integers, in every `mso_mdoc`:** an integer beyond the range of a Java `long`, which was issued as text, is now a CBOR integer; one beyond -2^64 to 2^64 - 1 fails issuance with `mdoc_template_processing_failed`.
 - **Template structure, in every `mso_mdoc`:** a template whose `nameSpaces` is not an object, a namespace that is not an array, or an element without a text `elementIdentifier` or without an `elementValue` is rejected with `mdoc_template_processing_failed`, naming the element (for example `nameSpaces.org.iso.23220.1[3] (nationality): elementValue is missing.`). In DataProvider mode, Add and Update check template structures they can inspect before rendering. Issuance checks the rendered template, including structures that Add and Update could not inspect, and both reject an `elementIdentifier` repeated in the same namespace, counting elements whose value is `null`. Issuance failed with a generic error before.
+- **`docType`, in every `mso_mdoc`:** Add and Update reject a template whose written-out `docType` is neither `"${_doctype}"` nor the configuration's `doctype`, with `mdoc_template_processing_failed`.
 
 **Action for existing `mso_mdoc` templates:**
 - Make sure every element has an `elementIdentifier` and an `elementValue`. A stored template is checked on its next Update.
 - If a template relies on a `null` element being issued, give it a value instead; it is now left out.
 - Give every mandatory element a value other than `null`. A stored template is checked on its next Update.
+- Write `docType` as `"${_doctype}"` or as the configuration's `doctype`. A stored template is checked on its next Update.
 
 ## A plugin failure is answered with the plugin's reason in `error_description`
 
