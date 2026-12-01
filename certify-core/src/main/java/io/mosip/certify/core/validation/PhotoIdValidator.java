@@ -47,8 +47,8 @@ public class PhotoIdValidator implements ConstraintValidator<ValidPhotoId, Photo
         boolean valid = true;
         valid &= requireText(context, FAMILY_NAME, photoId.getFamilyName());
         valid &= requireText(context, GIVEN_NAME, photoId.getGivenName());
-        valid &= requireText(context, "issuing_authority", photoId.getIssuingAuthority());
-        valid &= requireText(context, "issuing_country", photoId.getIssuingCountry());
+        valid &= requireText(context, ISSUING_AUTHORITY, photoId.getIssuingAuthority());
+        valid &= requireText(context, ISSUING_COUNTRY, photoId.getIssuingCountry());
         valid &= check(context, BIRTH_DATE, photoId.getBirthDate(), birthDateError(photoId.getBirthDate()));
         valid &= check(context, PORTRAIT, photoId.getPortrait(), portraitError(photoId.getPortrait()));
         valid &= requireFullDate(context, ISSUE_DATE, photoId.getIssueDate());

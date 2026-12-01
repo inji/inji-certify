@@ -48,6 +48,10 @@ public class PhotoIdDTO {
 
     public static final String EXPIRY_DATE = "expiry_date";
 
+    public static final String ISSUING_AUTHORITY = "issuing_authority";
+
+    public static final String ISSUING_COUNTRY = "issuing_country";
+
     public static final String AGE_OVER_18 = "age_over_18";
 
     public static final String AGE_IN_YEARS = "age_in_years";
@@ -63,7 +67,7 @@ public class PhotoIdDTO {
      */
     private static final List<String> MANDATORY_ELEMENTS = List.of(
             FAMILY_NAME, GIVEN_NAME, BIRTH_DATE, PORTRAIT, ISSUE_DATE, EXPIRY_DATE,
-            "issuing_authority", "issuing_country", AGE_OVER_18);
+            ISSUING_AUTHORITY, ISSUING_COUNTRY, AGE_OVER_18);
 
     /** Text (tstr, ISO/IEC TS 23220-2, Table 2). */
     @JsonProperty(FAMILY_NAME)
@@ -92,10 +96,10 @@ public class PhotoIdDTO {
     @JsonProperty(EXPIRY_DATE)
     private Object expiryDate;
 
-    @JsonProperty("issuing_authority")
+    @JsonProperty(ISSUING_AUTHORITY)
     private Object issuingAuthority;
 
-    @JsonProperty("issuing_country")
+    @JsonProperty(ISSUING_COUNTRY)
     private Object issuingCountry;
 
     /** A boolean, as every age_over_NN is (ISO/IEC TS 23220-2, 6.3.2.2). */
