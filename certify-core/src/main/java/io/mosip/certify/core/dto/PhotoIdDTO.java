@@ -2,15 +2,12 @@ package io.mosip.certify.core.dto;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.validation.ValidPhotoId;
-import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,25 +57,18 @@ public class PhotoIdDTO {
     public static final String PORTRAIT_CAPTURE_DATE = "portrait_capture_date";
 
     /**
-     * The group of the elements every Photo ID must carry (ISO/IEC TS 23220-4, Annex C, Table C.1, presence
-     * "M"). It is checked on Add and Update of a credential configuration, not at issuance.
+     * The element identifiers every Photo ID must carry, in Table C.1 order (ISO/IEC TS 23220-4, Annex C,
+     * Table C.1, presence "M"). They are checked on Add and Update of a credential configuration, not at
+     * issuance.
      */
-    public interface Mandatory {
-    }
+    private static final List<String> MANDATORY_ELEMENTS = List.of(
+            FAMILY_NAME, GIVEN_NAME, BIRTH_DATE, PORTRAIT, ISSUE_DATE, EXPIRY_DATE,
+            "issuing_authority", "issuing_country", AGE_OVER_18);
 
-    /** The element identifiers of the Mandatory group, in Table C.1 order, the order the fields are declared in. */
-    private static final List<String> MANDATORY_ELEMENTS = Arrays.stream(PhotoIdDTO.class.getDeclaredFields())
-            .filter(field -> field.isAnnotationPresent(NotNull.class)
-                    && Arrays.asList(field.getAnnotation(NotNull.class).groups()).contains(Mandatory.class))
-            .map(field -> field.getAnnotation(JsonProperty.class).value())
-            .toList();
-
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     /** Text (tstr, ISO/IEC TS 23220-2, Table 2). */
     @JsonProperty(FAMILY_NAME)
     private Object familyName;
 
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     /** Text (tstr, ISO/IEC TS 23220-2, Table 2). */
     @JsonProperty(GIVEN_NAME)
     private Object givenName;
@@ -87,35 +77,28 @@ public class PhotoIdDTO {
      * A full-date, or a map holding a full-date under the same key, birth_date, and an optional
      * approximate_mask (ISO/IEC TS 23220-2, 6.3.1.1.3).
      */
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty(BIRTH_DATE)
     private Object birthDate;
 
     /** A byte string, carried in the template as base64 text; Certify requires a JPEG or JPEG2000 image. */
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty(PORTRAIT)
     private Object portrait;
 
     /** A full-date (CBOR tag 1004); unlike the mDL, never a date-time. */
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty(ISSUE_DATE)
     private Object issueDate;
 
     /** A full-date (CBOR tag 1004); unlike the mDL, never a date-time. */
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty(EXPIRY_DATE)
     private Object expiryDate;
 
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty("issuing_authority")
     private Object issuingAuthority;
 
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty("issuing_country")
     private Object issuingCountry;
 
     /** A boolean, as every age_over_NN is (ISO/IEC TS 23220-2, 6.3.2.2). */
-    @NotNull(groups = Mandatory.class, message = ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING)
     @JsonProperty(AGE_OVER_18)
     private Object ageOver18;
 

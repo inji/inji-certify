@@ -1,7 +1,6 @@
 package io.mosip.certify.core.validation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.PhotoIdDTO;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -239,31 +238,6 @@ class PhotoIdValidatorTest {
         photoId.remove("age_over_18");
 
         assertEquals(Map.of(), violations(photoId));
-    }
-
-    @Test
-    void should_reportEachMissingMandatoryElement_when_validatedForTheMandatoryGroup() {
-        assertTrue(validator.validate(toPhotoId(validPhotoId()), PhotoIdDTO.Mandatory.class).isEmpty());
-
-        Map<String, Object> photoId = validPhotoId();
-        photoId.remove("portrait");
-        photoId.remove("age_over_18");
-        Set<ConstraintViolation<PhotoIdDTO>> missing = validator.validate(toPhotoId(photoId), PhotoIdDTO.Mandatory.class);
-
-        // the group reports the DTO's field names; age_over_18 is the field ageOver18
-        assertEquals(Set.of("portrait", "ageOver18"),
-                missing.stream().map(violation -> violation.getPropertyPath().toString()).collect(Collectors.toSet()));
-        assertTrue(missing.stream().allMatch(violation ->
-                ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING.equals(violation.getMessage())));
-    }
-
-    @Test
-    void should_requireEveryTableC1Element_when_validatedForTheMandatoryGroup() {
-        Set<ConstraintViolation<PhotoIdDTO>> missing = validator.validate(new PhotoIdDTO(), PhotoIdDTO.Mandatory.class);
-
-        assertEquals(Set.of("familyName", "givenName", "birthDate", "portrait", "issueDate", "expiryDate",
-                        "issuingAuthority", "issuingCountry", "ageOver18"),
-                missing.stream().map(violation -> violation.getPropertyPath().toString()).collect(Collectors.toSet()));
     }
 
     @Test
