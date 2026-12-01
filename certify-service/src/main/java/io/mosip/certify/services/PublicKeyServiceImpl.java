@@ -16,7 +16,6 @@ import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -49,17 +48,18 @@ public class PublicKeyServiceImpl implements PublicKeyService {
     static final String COSE_X509 = "application/cose-x509";
     static final String COSE_X509_CHAIN = "application/cose-x509; usage=chain";
 
-    @Autowired
-    private KeymanagerService keymanagerService;
+    private final KeymanagerService keymanagerService;
 
-    @Autowired
-    private CredentialConfigRepository credentialConfigRepository;
-
-    @Value("#{${mosip.certify.credential-config.credential-signing-alg-values-supported}}")
-    private LinkedHashMap<String, List<String>> credentialSigningAlgValuesSupportedMap;
+    private final CredentialConfigRepository credentialConfigRepository;
 
     @Value("#{${mosip.certify.signature-algo.key-alias-mapper:{}}}")
     private Map<String, List<List<String>>> signatureAlgoKeyAliasMapper;
+
+    public PublicKeyServiceImpl(KeymanagerService keymanagerService,
+                                CredentialConfigRepository credentialConfigRepository) {
+        this.keymanagerService = keymanagerService;
+        this.credentialConfigRepository = credentialConfigRepository;
+    }
 
     /**
      * Internal method to fetch JWK set - cached for performance

@@ -51,13 +51,16 @@ public class ErrorConstants {
     public static final String STATUS_ID_MISMATCH = "status_id_mismatch";
     public static final String JSON_PROCESSING_ERROR = "json_processing_error";
     public static final String SD_CLAIMS_PARSE_ERROR = "sd_claims_parse_error";
+    public static final String INVALID_SD_CLAIM = "invalid_sd_claim";
     public static final String MULTIPLE_STATUS_PURPOSES_NOT_SUPPORTED = "multiple_status_purposes_not_supported";
     public static final String INVALID_STATUS_PURPOSE = "invalid_status_purpose";
+    public static final String STATUS_PURPOSE_REQUIRED = "status_purpose_required";
     public static final String CREDENTIAL_TEMPLATE_REQUIRED = "credential_template_required";
     public static final String LDP_VC_MANDATORY_FIELDS_MISSING = "ldp_vc_mandatory_fields_missing";
     public static final String LDP_VC_CONFIG_EXISTS = "ldp_vc_config_exists";
     public static final String MSO_MDOC_MANDATORY_FIELDS_MISSING = "mso_mdoc_mandatory_fields_missing";
     public static final String MSO_MDOC_CONFIG_EXISTS = "mso_mdoc_config_exists";
+    public static final String MDL_MANDATORY_FIELDS_MISSING = "mdl_mandatory_fields_missing";
     public static final String DC_SD_JWT_MANDATORY_FIELDS_MISSING = "dc_sd_jwt_mandatory_fields_missing";
     public static final String DC_SD_JWT_CONFIG_EXISTS = "dc_sd_jwt_config_exists";
     public static final String UNSUPPORTED_FORMAT = "unsupported_format";
@@ -85,6 +88,7 @@ public class ErrorConstants {
     public static final String INVALID_CREDENTIAL_CONFIGURATION_ID = "invalid_credential_configuration_id";
     public static final String MISSING_MANDATORY_CLAIM = "missing_mandatory_claim";
     public static final String CREDENTIAL_OFFER_NOT_FOUND = "credential_offer_not_found";
+    public static final String DID_DOCUMENT_NOT_FOUND = "did_document_not_found";
     public static final String INVALID_GRANT = "invalid_grant";
     public static final String UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type";
     public static final String UNKNOWN_CLAIMS = "unknown_claims";
@@ -93,7 +97,6 @@ public class ErrorConstants {
     public static final String AUTHORIZATION_SERVER_DISCOVERY_FAILED = "authorization_server_discovery_failed";
     public static final String INVALID_AUTHORIZATION_SERVER = "invalid_authorization_server";
     public static final String AUTHORIZATION_SERVER_NOT_CONFIGURED = "authorization_server_not_configured";
-    public static final String INVALID_CREDENTIAL_REQUEST = "invalid_credential_request";
     public static final String INVALID_DPOP_PROOF = "invalid_dpop_proof";
     public static final String SERVER_ERROR = "server_error";
 }

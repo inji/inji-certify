@@ -11,7 +11,6 @@ import io.mosip.certify.services.PreAuthorizedCodeService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +22,10 @@ import java.util.Map;
 /**
  * OAuth Authorization Controller
  * Handles OAuth 2.0 authorization flows including Interactive Authorization Request (IAR)
+ * <p>
+ * Unlike the other endpoints here, {@code /.well-known/oauth-authorization-server} has no
+ * {@code produces = "application/json"}: do not add it. Certify does not sign this metadata, so every
+ * Accept value, application/jwt included, must get the JSON document.
  */
 @Slf4j
 @RestController
@@ -32,7 +35,6 @@ public class OAuthController {
     private final OAuthAuthorizationServerMetadataService oAuthAuthorizationServerMetadataService;
     private final PreAuthorizedCodeService preAuthorizedCodeService;
 
-    @Autowired
     public OAuthController(IarService iarService,
                            OAuthAuthorizationServerMetadataService oAuthAuthorizationServerMetadataService,
                            PreAuthorizedCodeService preAuthorizedCodeService) {
@@ -41,9 +43,11 @@ public class OAuthController {
         this.preAuthorizedCodeService = preAuthorizedCodeService;
     }
 
-    @GetMapping(value = "/.well-known/oauth-authorization-server", produces = "application/json")
-    public OAuthAuthorizationServerMetadataDTO getOAuthAuthorizationServerMetadata() {
-        return oAuthAuthorizationServerMetadataService.getOAuthAuthorizationServerMetadata();
+    @GetMapping("/.well-known/oauth-authorization-server")
+    public ResponseEntity<OAuthAuthorizationServerMetadataDTO> getOAuthAuthorizationServerMetadata() {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(oAuthAuthorizationServerMetadataService.getOAuthAuthorizationServerMetadata());
     }
 
     /**

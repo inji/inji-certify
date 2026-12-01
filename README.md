@@ -159,9 +159,16 @@ that key.
 A bound token presented as a plain `Bearer` token is **refused**. That is the point of the binding: honouring it would
 let a stolen token be replayed, which is what sender constraining exists to prevent.
 
-No configuration is needed to enable this — Certify follows whatever the authorization server issued. The tunables are:
+DPoP is enabled by default, so no configuration is needed to use it — Certify follows whatever the authorization server
+issued. A deployment whose authorization server does not issue DPoP-bound tokens can switch the DPoP path off. The
+properties are:
 
 ```properties
+# Whether Certify offers the DPoP authentication path; true when unset. With false, Certify
+# is Bearer-only: a DPoP-scheme request gets 401 invalid_token with a Bearer challenge, a
+# DPoP-bound token presented as Bearer is still refused, and the properties below are ignored.
+# Only true or false is accepted; any other value fails startup.
+mosip.certify.dpop.enabled=true
 # Signature algorithms accepted on a proof, and advertised in the WWW-Authenticate
 # challenge. Asymmetric only; MAC and none are refused whatever is listed here.
 mosip.certify.dpop.allowed-algorithms=ES256,ES384,ES512,RS256,PS256,EdDSA
@@ -177,11 +184,13 @@ mosip.certify.dpop.jti.cache-expire-seconds=120
 `dpop_bound_access_tokens: true`, and only from eSignet **1.8** onward — against an older build no token carries
 `cnf.jkt` and every DPoP request is rejected as unbound.
 
-### Enable VC Issuance with mock mDoc/mDL format
+### Enable VC Issuance with mDoc/mDL format
 
-To enable certify to issue VC with mDoc/mDL (mock is supported currently) few properties needed to be updated. Refer
-[here](https://github.com/inji/digital-credential-plugins/tree/master/mock-certify-plugin#mdocmockvcissuanceplugin) to
-know about the properties.
+Certify issues an ISO/IEC 18013-5 mDL (`mso_mdoc`) in `DataProvider` plugin mode: a data provider plugin supplies the
+holder's data, and Certify builds the mDL and signs it with its own key, so no issuer key or certificate needs to be
+onboarded. The [docker-compose setup](./docker-compose/docker-compose-injistack/README.md) shows this with the CSV plugin
+(`mock-mdl` profile), and [Credential Issuer Configuration](./docs/technical_docs/Credential_Issuer_Configuration.md)
+describes the `mso_mdoc` credential configuration.
 
 ## Databases
 

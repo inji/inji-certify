@@ -7,14 +7,20 @@ import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
 import io.mosip.certify.core.dto.*;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.config.AppConfig;
 import io.mosip.certify.core.spi.VCIssuanceService;
 import io.mosip.certify.services.VCICacheService;
+import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.junit4.SpringRunner;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,10 +32,33 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
+/**
+ * The controller on its own, with AccessTokenValidationFilter bypassed on purpose.
+ *
+ * <p>These tests post to {@code /issuance/credential} without the {@code /v1/certify} servlet
+ * path, so the request URI does not match {@code mosip.certify.authn.filter-urls} and the filter
+ * does not run. Authentication state comes from the mocked {@link ParsedAccessToken} instead.
+ * The filter path is covered by {@link VCIssuanceControllerDpopDisabledTest}.
+ */
 @RunWith(SpringRunner.class)
 @WebMvcTest(value = VCIssuanceController.class)
+@Import(VCIssuanceControllerTest.ApplicationObjectMapper.class)
 public class VCIssuanceControllerTest {
+
+    /**
+     * Binds requests with the application's own ObjectMapper, as the running service does, rather
+     * than the web slice's default one, so the test reflects production behaviour for unknown fields.
+     */
+    @TestConfiguration
+    static class ApplicationObjectMapper {
+        @Bean
+        ObjectMapper objectMapper() {
+            return new AppConfig(Mockito.mock(KeymanagerService.class)).objectMapper();
+        }
+    }
 
     ObjectMapper objectMapper = new ObjectMapper();
 
@@ -43,8 +72,8 @@ public class VCIssuanceControllerTest {
     @MockBean
     ParsedAccessToken parsedAccessToken;
 
-    // AccessTokenValidationFilter is a @Component, so the web slice builds it
-    // and every collaborator it autowires has to exist here too.
+    // Its presence is what keeps DPoP enabled for this class, as on a default deployment.
+    // VCIssuanceControllerDpopDisabledTest leaves it out to test the disabled mode.
     @MockBean
     io.mosip.certify.dpop.DpopProofValidator dpopProofValidator;
 
@@ -74,23 +103,21 @@ public class VCIssuanceControllerTest {
     }
 
     @Test
-    public void getVerifiableCredential_withInvalid_CredentialConfigId_thenFail() throws Exception {
+    public void should_returnUnknownCredentialConfiguration_when_configIdIsNotOffered() throws Exception {
         CredentialRequest credentialRequest = new CredentialRequest();
-        credentialRequest.setCredentialConfigId(null);
-        credentialRequest.setProofs(Map.of(ProofType.JWT,List.of("dummy_jwt_proof")));
+        credentialRequest.setCredentialConfigId("not-a-real-config");
+        credentialRequest.setProofs(Map.of(ProofType.JWT, List.of("dummy_jwt_proof")));
+        Mockito.when(vcIssuanceService.getCredential(credentialRequest)).thenThrow(new CertifyException(
+                VCIErrorConstants.UNKNOWN_CREDENTIAL_CONFIGURATION,
+                "The requested credential configuration is unknown: this credential issuer does not offer the given credential_configuration_id."));
 
         mockMvc.perform(post("/issuance/credential")
                         .content(objectMapper.writeValueAsBytes(credentialRequest))
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(ErrorConstants.INVALID_CREDENTIAL_REQUEST));
-
-        credentialRequest.setCredentialConfigId("  ");
-        mockMvc.perform(post("/issuance/credential")
-                        .content(objectMapper.writeValueAsBytes(credentialRequest))
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(ErrorConstants.INVALID_CREDENTIAL_REQUEST));
+                .andExpect(jsonPath("$.error").value(VCIErrorConstants.UNKNOWN_CREDENTIAL_CONFIGURATION))
+                .andExpect(jsonPath("$.error_description").value(
+                        "The requested credential configuration is unknown: this credential issuer does not offer the given credential_configuration_id."));
     }
 
     @Test
@@ -134,6 +161,106 @@ public class VCIssuanceControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(exception.getErrorCode()))
                 .andExpect(jsonPath("$.error_description").value(exception.getMessage()));
+    }
+
+    @Test
+    public void should_ignoreUnknownField_when_requestIsValid() throws Exception {
+        CredentialResponse credentialResponse = new CredentialResponse<JsonLDObject>();
+        CredentialResponse.CredentialWrapper credentialWrapper = new CredentialResponse.CredentialWrapper<JsonLDObject>();
+        credentialWrapper.setCredential(new JsonLDObject());
+        credentialResponse.setCredentials(List.of(credentialWrapper));
+        Mockito.when(vcIssuanceService.getCredential(Mockito.any())).thenReturn(credentialResponse);
+
+        // OpenID4VCI §8.2: an unrecognised request parameter must be ignored, not rejected.
+        String bodyWithUnknownField = "{\"credential_configuration_id\":\"TestId\"," +
+                "\"proofs\":{\"jwt\":[\"dummy_jwt_proof\"]}," +
+                "\"some_unknown_param\":\"x\"}";
+
+        mockMvc.perform(post("/issuance/credential")
+                        .content(bodyWithUnknownField)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.credentials").exists());
+        ArgumentCaptor<CredentialRequest> captor = ArgumentCaptor.forClass(CredentialRequest.class);
+        Mockito.verify(vcIssuanceService).getCredential(captor.capture());
+        CredentialRequest processed = captor.getValue();
+        assertEquals("TestId", processed.getCredentialConfigId());
+        assertEquals(List.of("dummy_jwt_proof"), processed.getProofs().get(ProofType.JWT));
+    }
+
+    @Test
+    public void should_passBothIdsAsNullToTheService_when_onlyAnUnknownFieldIsSent() throws Exception {
+        Mockito.when(vcIssuanceService.getCredential(Mockito.any())).thenThrow(
+                new CertifyException(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, "credential_configuration_id is required."));
+        String body = "{\"proofs\":{\"jwt\":[\"dummy_jwt_proof\"]}," +
+                "\"some_unknown_param\":\"x\"}";
+
+        mockMvc.perform(post("/issuance/credential")
+                        .content(body)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST))
+                .andExpect(jsonPath("$.error_description").value("credential_configuration_id is required."));
+        ArgumentCaptor<CredentialRequest> captor = ArgumentCaptor.forClass(CredentialRequest.class);
+        Mockito.verify(vcIssuanceService).getCredential(captor.capture());
+        assertNull(captor.getValue().getCredentialConfigId());
+        assertNull(captor.getValue().getCredentialIdentifier());
+        assertEquals(List.of("dummy_jwt_proof"), captor.getValue().getProofs().get(ProofType.JWT));
+    }
+
+    @Test
+    public void should_returnUnknownCredentialIdentifier_when_onlyCredentialIdentifierIsSent() throws Exception {
+        Mockito.when(vcIssuanceService.getCredential(Mockito.any())).thenThrow(
+                new CertifyException(VCIErrorConstants.UNKNOWN_CREDENTIAL_IDENTIFIER, "The requested credential identifier is unknown: this credential issuer does not return credential_identifiers in its token response, so credential_configuration_id must be used."));
+        String body = "{\"credential_identifier\":\"unknown:1177\"," +
+                "\"proofs\":{\"jwt\":[\"dummy_jwt_proof\"]}}";
+
+        mockMvc.perform(post("/issuance/credential")
+                        .content(body)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(VCIErrorConstants.UNKNOWN_CREDENTIAL_IDENTIFIER))
+                .andExpect(jsonPath("$.error_description").value("The requested credential identifier is unknown: this credential issuer does not return credential_identifiers in its token response, so credential_configuration_id must be used."));
+        ArgumentCaptor<CredentialRequest> captor = ArgumentCaptor.forClass(CredentialRequest.class);
+        Mockito.verify(vcIssuanceService).getCredential(captor.capture());
+        assertEquals("unknown:1177", captor.getValue().getCredentialIdentifier());
+        assertNull(captor.getValue().getCredentialConfigId());
+    }
+
+    @Test
+    public void should_parseBothFieldsAndReturnTheServiceError_when_bothAreSent() throws Exception {
+        Mockito.when(vcIssuanceService.getCredential(Mockito.any())).thenThrow(
+                new CertifyException(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, "credential_identifier and credential_configuration_id must not both be present."));
+        String body = "{\"credential_identifier\":\"unknown:1177\"," +
+                "\"credential_configuration_id\":\"TestId\"," +
+                "\"proofs\":{\"jwt\":[\"dummy_jwt_proof\"]}}";
+
+        mockMvc.perform(post("/issuance/credential")
+                        .content(body)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST))
+                .andExpect(jsonPath("$.error_description").value("credential_identifier and credential_configuration_id must not both be present."));
+        ArgumentCaptor<CredentialRequest> captor = ArgumentCaptor.forClass(CredentialRequest.class);
+        Mockito.verify(vcIssuanceService).getCredential(captor.capture());
+        assertEquals("unknown:1177", captor.getValue().getCredentialIdentifier());
+        assertEquals("TestId", captor.getValue().getCredentialConfigId());
+    }
+
+    @Test
+    public void should_rejectEmptyProofs_when_unknownFieldPresent() throws Exception {
+        // an unknown field present but empty proofs still fails with invalid_proof.
+        String body = "{\"credential_configuration_id\":\"TestId\"," +
+                "\"proofs\":{}," +
+                "\"some_unknown_param\":\"x\"}";
+
+        mockMvc.perform(post("/issuance/credential")
+                        .content(body)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(VCIErrorConstants.INVALID_PROOF));
+
+        Mockito.verify(vcIssuanceService, Mockito.never()).getCredential(Mockito.any());
     }
 
     @Test

@@ -30,6 +30,7 @@ import io.mosip.certify.core.exception.InvalidRequestException;
 import io.mosip.certify.core.exception.NotAuthenticatedException;
 import io.mosip.certify.core.spi.CredentialConfigurationService;
 import io.mosip.certify.core.util.SecurityHelperService;
+import io.mosip.certify.proof.HolderKey;
 import io.mosip.certify.proof.ProofValidator;
 import io.mosip.certify.proof.ProofValidatorFactory;
 import org.junit.Before;
@@ -76,6 +77,9 @@ public class VCIssuanceServiceImplTest {
     private static final String TEST_CNONCE = "test-cnonce";
     private static final String DEFAULT_SCOPE = "test-scope";
     private static final String HOLDER_ID = "test_holder_id";
+    // VCIssuance binds the credential to the DID only; the JWK is not used.
+    private static final HolderKey HOLDER_KEY = new HolderKey(HOLDER_ID,
+            Map.of("kty", "EC", "crv", "P-256", "x", "x", "y", "y"));
 
 
     CredentialRequest request;
@@ -244,7 +248,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<JsonLDObject> vcResultLdp = new VCResult<>();
         JsonLDObject jsonLDObject = new JsonLDObject();
@@ -267,7 +271,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<JsonLDObject> vcResultLdp = new VCResult<>();
         JsonLDObject jsonLDObject = new JsonLDObject();
@@ -291,7 +295,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<JsonLDObject> vcResultLdp = new VCResult<>();
         JsonLDObject jsonLDObject = new JsonLDObject();
@@ -335,7 +339,7 @@ public class VCIssuanceServiceImplTest {
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(eq("test-client"), eq(null), anyString(), any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<JsonLDObject> vcResultLdp = new VCResult<>();
         JsonLDObject jsonLDObject = new JsonLDObject();
@@ -370,7 +374,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(anyString(), anyString(), anyString(),any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
         when(vcIssuancePlugin.getVerifiableCredentialWithLinkedDataProof(any(VCRequestDto.class), eq(HOLDER_ID), eq(claimsFromAccessToken)))
                 .thenReturn(null); // Plugin returns null
 
@@ -386,7 +390,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(anyString(), anyString(), anyString(),any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<JsonLDObject> emptyVcResult = new VCResult<>();
         emptyVcResult.setCredential(null); // VCResult has null credential
@@ -408,7 +412,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(anyString(), anyString(), anyString(),any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<String> msoMDocVCResult = new VCResult<>();
         msoMDocVCResult.setCredential("test_mso_mdoc_credential_string");
@@ -432,7 +436,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(anyString(), anyString(), anyString(),any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCResult<String> msoMDocVCResult = new VCResult<>();
         msoMDocVCResult.setCredential("test_mso_mdoc_credential_string");
@@ -459,6 +463,107 @@ public class VCIssuanceServiceImplTest {
 
         CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
         assertEquals(VCIErrorConstants.INVALID_SCOPE, ex.getErrorCode());
+    }
+
+    @Test
+    public void should_rejectWithUnknownCredentialConfiguration_when_configIdIsNotOffered() throws Exception {
+        request = createValidCredentialRequest(VCFormats.LDP_VC);
+        request.setCredentialConfigId("not-a-real-config");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.UNKNOWN_CREDENTIAL_CONFIGURATION, ex.getErrorCode());
+        assertEquals("The requested credential configuration is unknown: this credential issuer does not offer the given credential_configuration_id.",
+                ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithUnknownCredentialIdentifier_when_onlyCredentialIdentifierIsSent() throws Exception {
+        // This issuer never returns credential_identifiers, so a non-blank credential_identifier sent alone is unknown (OpenID4VCI 1.0, 8.3.1.2).
+        request = createValidCredentialRequest(VCFormats.LDP_VC);
+        request.setCredentialConfigId(null);
+        request.setCredentialIdentifier("unknown:1177");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.UNKNOWN_CREDENTIAL_IDENTIFIER, ex.getErrorCode());
+        assertEquals("The requested credential identifier is unknown: this credential issuer does not return credential_identifiers in its token response, so credential_configuration_id must be used.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_bothIdsAreSent() throws Exception {
+        request = createValidCredentialRequest(VCFormats.LDP_VC);
+        request.setCredentialConfigId("not-a-real-config");
+        request.setCredentialIdentifier("unknown:1177");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_identifier and credential_configuration_id must not both be present.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_noIdIsSent() throws Exception {
+        request = createValidCredentialRequest(VCFormats.LDP_VC);
+        request.setCredentialConfigId(null);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_configuration_id is required.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_credentialIdentifierIsBlank() throws Exception {
+        request = createValidCredentialRequest(VCFormats.LDP_VC);
+        request.setCredentialConfigId(null);
+        request.setCredentialIdentifier(" ");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_identifier must not be blank.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_credentialConfigIdIsBlank() throws Exception {
+        // The blank case used to be caught by @NotBlank on the DTO; it is now judged here, with its own message.
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        for (String blank : new String[] {"", "  "}) {
+            request = createValidCredentialRequest(VCFormats.LDP_VC);
+            request.setCredentialConfigId(blank);
+
+            CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+            assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+            assertEquals("credential_configuration_id must not be blank.", ex.getMessage());
+        }
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
+    }
+
+    @Test
+    public void should_rejectWithInvalidCredentialRequest_when_blankCredentialIdentifierIsSentWithConfigId() throws Exception {
+        // A blank credential_identifier next to a valid credential_configuration_id is the both-present case, not the blank one.
+        request = createValidCredentialRequest(VCFormats.LDP_VC);
+        request.setCredentialIdentifier("");
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(VCIErrorConstants.INVALID_CREDENTIAL_REQUEST, ex.getErrorCode());
+        assertEquals("credential_identifier and credential_configuration_id must not both be present.", ex.getMessage());
+        verify(proofValidatorFactory, never()).getProofValidator(anyString());
     }
 
     @Test
@@ -495,7 +600,7 @@ public class VCIssuanceServiceImplTest {
         when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(eq("test-client"), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
-        when(proofValidator.getKeyMaterial(anyString())).thenReturn(HOLDER_ID);
+        when(proofValidator.getHolderKey(anyString())).thenReturn(HOLDER_KEY);
 
         VCIExchangeException pluginException = new VCIExchangeException("PLUGIN_ERROR_CODE");
         when(vcIssuancePlugin.getVerifiableCredentialWithLinkedDataProof(any(VCRequestDto.class), eq(HOLDER_ID), eq(claimsFromAccessToken)))
