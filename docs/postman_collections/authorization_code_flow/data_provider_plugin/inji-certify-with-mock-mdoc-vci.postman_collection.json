@@ -89,7 +89,7 @@
       ]
     },
     {
-      "name": "2. OIDC Client Mgmt Copy",
+      "name": "2. OIDC Client Mgmt",
       "item": [
         {
           "name": "1. Authenticate (partner)",
