@@ -683,10 +683,9 @@ public class MDocProcessor {
     }
 
     /**
-     * ISO/IEC TS 23220-4, Annex C: a date of a full-date element, and the birth date alone or inside its
-     * birth_date map, becomes tag 1004, a date-time of a tdate
-     * element a tdate (tag 0) in UTC without fractions of seconds, and portrait is decoded from the base64
-     * text the template carries.
+     * ISO/IEC TS 23220-4, Annex C: the date of a full-date element, and the birth date alone or inside its
+     * birth_date map, becomes tag 1004; the date-time of a tdate element becomes a tdate (tag 0) in UTC
+     * without fractions of seconds; and portrait is decoded from the base64 text the template carries.
      */
     private static Map<String, Object> encodePhotoIdElement(Map<String, Object> element) {
         String identifier = (String) element.get(Constants.ELEMENT_IDENTIFIER);
