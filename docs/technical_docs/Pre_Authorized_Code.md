@@ -184,10 +184,15 @@ exchanged at the token endpoint. Two checks apply to it, and they answer with di
 > `mosip.certify.cache.expire-in-seconds`.
 
 > **Note:** With `spring.cache.type=simple`, both caches are also limited in size by their entries in
-> `mosip.certify.cache.size` (`1000` each in the sample configs). Every code issued holds one entry in each cache
-> until the TTL passes, also after it has been exchanged. When more codes than that are issued within one TTL, entries
-> that have not expired are evicted, with the same errors as above. Size the two caches for the number of codes issued
-> within the TTL. The Redis cache has no size limit.
+> `mosip.certify.cache.size` (`1000` each in the sample configs). When a cache is full, entries that have not expired
+> are evicted, with the same errors as above.
+>
+> - `credentialOfferCache` holds one entry per code for one TTL, counted from the moment the code is issued.
+> - `preAuthCodeCache` holds the code until it is exchanged, and then a "used" marker for one more TTL, counted from
+>   the exchange. A code that is exchanged late can therefore occupy an entry for up to two TTLs.
+>
+> Size `credentialOfferCache` for the number of codes issued within one TTL, and `preAuthCodeCache` for the number
+> issued within two. The Redis cache has no size limit.
 
 ## Limitations
 1. Client Authentication is not supported. It means certify doesn't verify the client who is requesting the credential.
