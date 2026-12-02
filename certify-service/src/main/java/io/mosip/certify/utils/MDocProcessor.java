@@ -197,14 +197,15 @@ public class MDocProcessor {
             // within the validity of the certificate in the MSO header (9.3.1), and on the day a
             // signing key is generated or rotated its certificate starts after 00:00:00Z. Every mDL
             // signed with that certificate on that day still gets the same value. validFrom is not
-            // before signed or the mDL issue_date (7.2.1) and validUntil is validityPeriodYears
-            // (at least 1) after validFrom, so signed <= validFrom < validUntil.
+            // before signed or the document's issue_date (the mDL's, 7.2.1, or the Photo ID's), and
+            // validUntil is validityPeriodYears (at least 1) after validFrom, so
+            // signed <= validFrom < validUntil.
             ZonedDateTime signed = ZonedDateTime.now(clock.withZone(ZoneOffset.UTC)).truncatedTo(ChronoUnit.DAYS);
             if (signingCertificateNotBefore.isAfter(signed)) {
                 signed = signingCertificateNotBefore.withZoneSameInstant(ZoneOffset.UTC);
             }
             ZonedDateTime validFrom = signed;
-            ZonedDateTime issueDateStart = mdlIssueDateStart(nameSpaces);
+            ZonedDateTime issueDateStart = issueDateStart(docType, nameSpaces);
             if (issueDateStart != null && issueDateStart.isAfter(validFrom)) {
                 validFrom = issueDateStart;
             }
@@ -227,19 +228,25 @@ public class MDocProcessor {
     }
 
     /**
-     * The earliest validFrom the mDL issue_date allows (7.2.1), or null when there is none. Table 5
-     * allows a full-date or a tdate: a full-date gives the start of that day, and a date-time gives
-     * the next 00:00:00Z at or after it, so validFrom keeps the precision of a day. The value may be
-     * plain or already tagged by the template (1004 or 0).
+     * The earliest validFrom the document's issue_date allows, or null when there is none, so that a document
+     * is not valid before it was issued: for a Photo ID (docType org.iso.23220.photoid.1) its org.iso.23220.1
+     * issue_date, otherwise the mDL issue_date (ISO/IEC 18013-5, 7.2.1). A full-date gives the start of that
+     * day; a date-time, which only the mDL allows, gives the next 00:00:00Z at or after it, so validFrom keeps
+     * the precision of a day. The value may be plain or already tagged by the template (1004 or 0).
      */
-    private static ZonedDateTime mdlIssueDateStart(Map<String, Object> nameSpaces) {
-        Object items = nameSpaces.get(MdlDataElements.NAMESPACE);
-        if (!(items instanceof List<?> elements)) {
+    private static ZonedDateTime issueDateStart(String docType, Map<String, Object> nameSpaces) {
+        if (PhotoIdDataElements.DOC_TYPE.equals(docType)) {
+            return issueDateStart(nameSpaces, PhotoIdDataElements.NAMESPACE, PhotoIdDataElements.ISSUE_DATE);
+        }
+        return issueDateStart(nameSpaces, MdlDataElements.NAMESPACE, MdlDataElements.ISSUE_DATE);
+    }
+
+    private static ZonedDateTime issueDateStart(Map<String, Object> nameSpaces, String namespace, String issueDate) {
+        if (!(nameSpaces.get(namespace) instanceof List<?> elements)) {
             return null;
         }
         for (Object element : elements) {
-            if (element instanceof Map<?, ?> item
-                    && MdlDataElements.ISSUE_DATE.equals(item.get(Constants.ELEMENT_IDENTIFIER))) {
+            if (element instanceof Map<?, ?> item && issueDate.equals(item.get(Constants.ELEMENT_IDENTIFIER))) {
                 return startOfDayAtOrAfter(untagDate(item.get(Constants.ELEMENT_VALUE)));
             }
         }

@@ -130,7 +130,7 @@ Every `mso_mdoc` template must have `validityInfo` with `signed`, `validFrom` an
 - A template that can only be read once Velocity renders it (a directive such as `#if`) is not checked at Add and Update; it fails issuance with the same error instead. A configuration stored before this check is checked on its next Update.
 - Certify sets the three dates at issuance, as tdates in UTC without fractions of seconds (ISO/IEC 18013-5, 7.2.1 and 9.1.2.4):
   - `signed` is the start (00:00:00Z) of the UTC day of issuance, or the signing certificate's `notBefore` if that is later (on the day a signing key is generated or rotated). This reduces timestamp precision but does not guarantee unlinkability.
-  - `validFrom` is the same time, or the start of the mDL `issue_date` if that is later; for an `issue_date` that is a date-time, the next 00:00:00Z at or after it.
+  - `validFrom` is the same time, or the start of the document's `issue_date` if that is later, so that it is not valid before it was issued: the mDL `issue_date`, or for a Photo ID (docType `org.iso.23220.photoid.1`) its `org.iso.23220.1` `issue_date`. For an mDL `issue_date` that is a date-time, it is the next 00:00:00Z at or after it.
   - `validUntil` is `mosip.certify.mdoc.validity-period-years` (at least 1) after `validFrom`.
 - An mDL whose `signed` is outside the validity of the certificate in the MSO header after signing (the key was rotated in between) fails issuance with `MDOC_PROOF_FAILED`.
 

@@ -226,6 +226,38 @@ public class MDocProcessorTest {
     }
 
     @Test
+    public void should_startValidFromOnThePhotoIdIssueDate_when_issueDateIsAfterTheIssuanceDay() throws Exception {
+        // a Photo ID is not valid before it was issued, as for the mDL (7.2.1)
+        for (Object issueDate : List.of("2026-08-01", Map.of("__cbor_tag", 1004, "__cbor_value", "2026-08-01"))) {
+            Map<String, Object> validityInfo = (Map<String, Object>) processPhotoId(Map.of("issue_date", issueDate)).get("validityInfo");
+
+            assertEquals("2026-07-20T00:00:00Z", cborValue(validityInfo, "signed"));
+            assertEquals(String.valueOf(issueDate), "2026-08-01T00:00:00Z", cborValue(validityInfo, "validFrom"));
+            assertEquals("2031-08-01T00:00:00Z", cborValue(validityInfo, "validUntil"));
+        }
+    }
+
+    @Test
+    public void should_startValidFromOnTheIssuanceDay_when_photoIdIssueDateIsEarlier() throws Exception {
+        Map<String, Object> validityInfo = (Map<String, Object>) processPhotoId(Map.of("issue_date", "2026-01-15")).get("validityInfo");
+
+        assertEquals("2026-07-20T00:00:00Z", cborValue(validityInfo, "validFrom"));
+    }
+
+    @Test
+    public void should_notMoveValidFrom_when_anotherDocumentHasALaterIssueDateInThe23220Namespace() throws Exception {
+        // the rule follows the Photo ID docType, not the generic org.iso.23220.1 namespace
+        String template = new ObjectMapper().writeValueAsString(Map.of("docType", "org.example.other.1",
+                "validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"),
+                "nameSpaces", Map.of(PhotoIdDataElements.NAMESPACE,
+                        List.of(Map.of("elementIdentifier", "issue_date", "elementValue", "2026-08-01")))));
+        Map<String, Object> validityInfo = (Map<String, Object>) mDocProcessor
+                .processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE).get("validityInfo");
+
+        assertEquals("2026-07-20T00:00:00Z", cborValue(validityInfo, "validFrom"));
+    }
+
+    @Test
     public void should_startValidFromOnTheIssuanceDay_when_issueDateIsEarlier() {
         Object validityInfo = mDocProcessor
                 .processTemplatedJson(mdlTemplateWithIssueDate("2024-06-15"), new HashMap<>(), CERT_NOT_BEFORE).get("validityInfo");
