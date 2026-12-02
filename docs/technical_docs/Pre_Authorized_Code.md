@@ -160,7 +160,13 @@ Certify must also be configured as its own authorization server; see "Certify as
 
 ### Code and offer lifetime
 `POST /pre-authorized-data` takes an optional `expires_in` (seconds) that sets how long the pre-authorized code can be
-exchanged at the token endpoint. A value outside the configured range is rejected with `invalid_expiry_range`.
+exchanged at the token endpoint. Two checks apply to it, and they answer with different errors:
+
+- Request validation rejects a value below `60` or above `86400`. There is no dedicated error code for this: the
+  response carries the validation message in its `errorCode` field (`Minimum expiry is 60 seconds` or
+  `Maximum expiry is 24 hours`), not `invalid_expiry_range`.
+- A value that passes validation but is outside `mosip.certify.pre-auth.min-expiry-seconds` to
+  `mosip.certify.pre-auth.max-expiry-seconds` is rejected with `invalid_expiry_range`.
 
 | Property | Value in the sample configs | Purpose |
 |----------|-----------------------------|---------|
@@ -170,14 +176,18 @@ exchanged at the token endpoint. A value outside the configured range is rejecte
 | `mosip.certify.pre-auth.cache-expire-seconds` | `3600` | TTL of `preAuthCodeCache`, which holds the code and its claims until the code is exchanged. |
 | `mosip.certify.credential-offer.cache-expire-seconds` | `3600` | TTL of `credentialOfferCache`, which serves the `credential_offer_uri`. |
 
-Independently of these properties, request validation only accepts an `expires_in` between `60` and `86400`.
-
 > **Note:** Both cache TTLs **must be at least** `mosip.certify.pre-auth.max-expiry-seconds`. Certify does not verify
 > this at startup. With a shorter `preAuthCodeCache` TTL a code that has not expired yet is evicted, and its exchange
 > fails with `invalid_grant` ("Pre-authorized code has already been used or invalid"). With a shorter
 > `credentialOfferCache` TTL the `credential_offer_uri` stops resolving (`credential_offer_not_found`) while the code
 > is still valid. The two TTLs take effect through the `preAuthCodeCache` and `credentialOfferCache` entries of
 > `mosip.certify.cache.expire-in-seconds`.
+
+> **Note:** With `spring.cache.type=simple`, both caches are also limited in size by their entries in
+> `mosip.certify.cache.size` (`1000` each in the sample configs). Every code issued holds one entry in each cache
+> until the TTL passes, also after it has been exchanged. When more codes than that are issued within one TTL, entries
+> that have not expired are evicted, with the same errors as above. Size the two caches for the number of codes issued
+> within the TTL. The Redis cache has no size limit.
 
 ## Limitations
 1. Client Authentication is not supported. It means certify doesn't verify the client who is requesting the credential.
