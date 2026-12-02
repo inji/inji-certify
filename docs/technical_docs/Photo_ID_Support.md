@@ -161,7 +161,7 @@ Run the requests in this order. Steps 1 and 2 are in the **Inji Certify Credenti
 
 The tests on **8. Get Photo ID Credential** decode the credential and check the docType (`org.iso.23220.photoid.1`), the `validityInfo` dates, both namespaces, and that all 9 mandatory elements are present.
 
-To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt Copy**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
+To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
 
 ### If something goes wrong
 
