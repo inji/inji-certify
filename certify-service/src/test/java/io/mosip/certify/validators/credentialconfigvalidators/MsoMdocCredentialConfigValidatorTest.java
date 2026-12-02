@@ -718,11 +718,28 @@ class MsoMdocCredentialConfigValidatorTest {
     }
 
     @Test
-    void should_notCheckDocType_when_pluginModeIsVCIssuanceOrTemplateHasNoDocType() {
+    void should_reject_when_parsedTemplateHasNoDocType() {
+        // issuance would fail every request with "Missing docType", so Add and Update catch it first
+        CredentialConfigurationDTO noDocType = photoIdConfig(base64("{\"nameSpaces\": {}}"));
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> requireDocTypeMatches(noDocType, "DataProvider"));
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        assertEquals("An mso_mdoc template must have a docType, \"${_doctype}\" or the configured doctype, "
+                + PhotoIdDataElements.DOC_TYPE + ".", exception.getMessage());
+    }
+
+    @Test
+    void should_notCheckDocType_when_pluginModeIsVCIssuanceOrTemplateIsUnparsedOrBlank() {
         CredentialConfigurationDTO custom = photoIdConfig(base64("{\"docType\": \"org.example.custom.document\"}"));
         assertDoesNotThrow(() -> requireDocTypeMatches(custom, "VCIssuance"));
         CredentialConfigurationDTO noDocType = photoIdConfig(base64("{\"nameSpaces\": {}}"));
-        assertDoesNotThrow(() -> requireDocTypeMatches(noDocType, "DataProvider"));
+        assertDoesNotThrow(() -> requireDocTypeMatches(noDocType, "VCIssuance"));
+        // only JSON once Velocity renders it: issuance checks the rendered docType
+        CredentialConfigurationDTO directive = photoIdConfig(base64("{#if($x)\"docType\": \"${_doctype}\",#end \"nameSpaces\": {}}"));
+        assertDoesNotThrow(() -> requireDocTypeMatches(directive, "DataProvider"));
+        CredentialConfigurationDTO blank = photoIdConfig(base64(" "));
+        assertDoesNotThrow(() -> requireDocTypeMatches(blank, "DataProvider"));
     }
 
     // ---------- parseTemplate ----------

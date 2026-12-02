@@ -156,13 +156,16 @@ public class CredentialConfigMetadataAttributesTest {
         return entity;
     }
 
+    /** The docType an mso_mdoc template writes, which issuance sets to the configured doctype. */
+    private static final String DOC_TYPE_REFERENCE = "\"docType\": \"${_doctype}\"";
+
     /** The validityInfo an mso_mdoc template must leave for Certify to fill in. */
     private static final String VALIDITY_INFO_PLACEHOLDERS =
             "\"validityInfo\": {\"signed\": \"${_signed}\", \"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\"}";
 
     /** An mDL template declaring every mandatory element and the validityInfo placeholders, so the template checks pass. */
     private static final String MDL_TEMPLATE = java.util.Base64.getEncoder().encodeToString(
-            ("{" + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
+            ("{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
                     + MdlDataElements.MANDATORY.stream()
                     .map(element -> "{\"elementIdentifier\": \"" + element + "\", \"elementValue\": \"x\"}")
                     .collect(java.util.stream.Collectors.joining(", "))
@@ -592,7 +595,7 @@ public class CredentialConfigMetadataAttributesTest {
     public void should_rejectMdl_when_templateLacksMandatoryElements() {
         CredentialConfigurationDTO request = msoMdocRequest();
         request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
-                ("{\"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
+                ("{" + DOC_TYPE_REFERENCE + ", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
                         + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"x\"}]}}")
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
 
@@ -622,7 +625,7 @@ public class CredentialConfigMetadataAttributesTest {
         CredentialConfigurationDTO request = msoMdocRequest();
         request.setDocType("org.iso.23220.photoid.1");
         request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
-                ("{" + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"org.iso.23220.1\": ["
+                ("{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"org.iso.23220.1\": ["
                         + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"x\"}]}}")
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
 
@@ -639,7 +642,7 @@ public class CredentialConfigMetadataAttributesTest {
     @Test
     public void should_rejectMsoMdoc_when_templateElementLacksItsValue() {
         CredentialConfigurationDTO request = msoMdocRequest();
-        String template = "{" + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"org.iso.23220.1\": "
+        String template = "{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"org.iso.23220.1\": "
                 + "[{\"elementIdentifier\": \"family_name\"}]}}";
         request.setDocType("org.iso.23220.photoid.1");
         request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(template.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -749,7 +752,7 @@ public class CredentialConfigMetadataAttributesTest {
         // An update is validated as it would be saved, so a stored template missing elements is caught.
         CredentialConfigurationDTO merged = msoMdocConfig();
         merged.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
-                "{\"nameSpaces\": {}}".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                ("{" + DOC_TYPE_REFERENCE + ", \"nameSpaces\": {}}").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         when(credentialConfigRepository.findByCredentialConfigKeyId("test-mso-mdoc")).thenReturn(Optional.of(msoMdocEntity()));
         when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(merged);
         doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));

@@ -134,18 +134,23 @@ public class MsoMdocCredentialConfigValidator {
      * so that the MSO is signed with the docType the issuer metadata advertises, and the mDL and Photo ID
      * checks that issuance selects by the template's docType are the ones Add and Update selected by the
      * configured doctype. A docType written as a reference, such as "${_doctype}" (which issuance sets to the
-     * configured doctype), or a template that can't be parsed before Velocity renders it, is not checked.
+     * configured doctype), or a template that can't be parsed before Velocity renders it, is not checked. A
+     * parsed template without docType is rejected, since issuance can't sign an mdoc without one.
      *
      * @param template the configuration's template, as parseTemplate returns it
-     * @throws CertifyException when the template's docType differs from the configured doctype
+     * @throws CertifyException when the template has no docType, or one that differs from the configured doctype
      */
     public static void requireDocTypeMatches(CredentialConfigurationDTO credentialConfig, Optional<JsonNode> template,
                                              String pluginMode) {
-        if (!"DataProvider".equals(pluginMode)) {
+        if (!"DataProvider".equals(pluginMode) || template.isEmpty() || template.get().isMissingNode()) {
             return;
         }
-        JsonNode docType = template.map(parsed -> parsed.get(Constants.DOCTYPE)).orElse(null);
-        if (docType == null || isUnquotedReference(docType) || (docType.isTextual() && docType.asText().contains("$"))) {
+        JsonNode docType = template.get().get(Constants.DOCTYPE);
+        if (docType == null) {
+            throw templateError("An mso_mdoc template must have a docType, \"${_doctype}\" or the configured doctype, "
+                    + credentialConfig.getDocType() + ".");
+        }
+        if (isUnquotedReference(docType) || (docType.isTextual() && docType.asText().contains("$"))) {
             return;
         }
         if (!docType.isTextual() || !docType.asText().equals(credentialConfig.getDocType())) {
