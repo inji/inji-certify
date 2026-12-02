@@ -1,5 +1,6 @@
 package io.mosip.certify.validators.credentialconfigvalidators;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.CredentialConfigurationDTO;
 import io.mosip.certify.core.exception.CertifyException;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -201,14 +203,14 @@ class MsoMdocCredentialConfigValidatorTest {
 
         assertEquals(List.of("issue_date", "expiry_date", "issuing_country", "issuing_authority", "portrait",
                         "driving_privileges", "un_distinguishing_sign"),
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider"));
+                findMissingMdlElements(config, "DataProvider"));
     }
 
     @Test
     void should_reportNothing_when_mdlTemplateHasEveryMandatoryElement() {
         CredentialConfigurationDTO config = mdlConfig(mdlTemplate(MdlDataElements.NAMESPACE, MdlDataElements.MANDATORY));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -217,7 +219,7 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO config = mdlConfig(mdlTemplate("org.example.custom", MdlDataElements.MANDATORY));
 
         assertEquals(MdlDataElements.MANDATORY,
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider"));
+                findMissingMdlElements(config, "DataProvider"));
     }
 
     @Test
@@ -232,7 +234,7 @@ class MsoMdocCredentialConfigValidatorTest {
                 + " \"org.example.custom\": [" + elements + "]}}";
         CredentialConfigurationDTO config = mdlConfig(Base64.getEncoder().encodeToString(template.getBytes(StandardCharsets.UTF_8)));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -241,7 +243,7 @@ class MsoMdocCredentialConfigValidatorTest {
         List<String> elements = List.of("family_name", "${element.identifier}");
         CredentialConfigurationDTO config = mdlConfig(mdlTemplate(MdlDataElements.NAMESPACE, elements));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -249,7 +251,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // ${namespace} may render as org.iso.18013.5.1, so the mDL namespace can't be found before rendering
         CredentialConfigurationDTO config = mdlConfig(mdlTemplate("${namespace}", MdlDataElements.MANDATORY));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -257,7 +259,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // ${elements} may render as an array holding every mandatory element
         String template = "{\"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ${elements}}}";
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     @Test
@@ -266,21 +268,21 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = "{\"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": [${first},"
                 + " {\"elementIdentifier\": \"family_name\", \"elementValue\": \"x\"}]}}";
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     @Test
     void should_notReportADuplicate_when_twoMdlElementsAreUnquotedReferences() {
         String template = "{\"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": [${first}, ${second}]}}";
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     @Test
     void should_notCheckTheTemplate_when_nameSpacesIsAnUnquotedReference() {
         String template = "{\"nameSpaces\": ${nameSpaces}}";
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     @Test
@@ -288,7 +290,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = "{\"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": []}}";
 
         assertEquals(MdlDataElements.MANDATORY,
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
+                findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
     }
 
     @Test
@@ -296,7 +298,7 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO config = mdlConfig(mdlTemplate(MdlDataElements.NAMESPACE, List.of("family_name")));
         config.setDocType("org.example.custom.document");
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -304,19 +306,19 @@ class MsoMdocCredentialConfigValidatorTest {
         // the VCIssuance plugin builds the mDL, not this template
         CredentialConfigurationDTO config = mdlConfig(mdlTemplate(MdlDataElements.NAMESPACE, List.of("family_name")));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "VCIssuance").isEmpty());
+        assertTrue(findMissingMdlElements(config, "VCIssuance").isEmpty());
     }
 
     @Test
     void should_reportEveryElement_when_mdlTemplateIsMissing() {
         assertEquals(MdlDataElements.MANDATORY,
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(null), "DataProvider"));
+                findMissingMdlElements(mdlConfig(null), "DataProvider"));
     }
 
     @Test
     void should_reportNothing_when_standardMdlTemplateHasEveryMandatoryElement() {
         // driving_privileges is the unquoted reference ${drivingPrivileges}, so the template is JSON only once rendered
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(STANDARD_MDL_TEMPLATE)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(STANDARD_MDL_TEMPLATE)), "DataProvider").isEmpty());
     }
 
     @Test
@@ -329,7 +331,7 @@ class MsoMdocCredentialConfigValidatorTest {
                     .replace("},\n    ]", "}\n    ]");
 
             assertEquals(List.of(element),
-                    MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"), element);
+                    findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"), element);
         }
     }
 
@@ -339,7 +341,7 @@ class MsoMdocCredentialConfigValidatorTest {
                 .replace("\"elementIdentifier\": \"portrait\"", "\"elementIdentifier\": \"photo\"");
 
         assertEquals(List.of("portrait"),
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
+                findMissingMdlElements(mdlConfig(base64(template)), "DataProvider"));
     }
 
     @Test
@@ -347,7 +349,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // quoted, the reference still contains $, so the identifier is only known once rendered
         String template = STANDARD_MDL_TEMPLATE.replace("\"elementIdentifier\": \"portrait\"", "\"elementIdentifier\": ${portraitId}");
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     @Test
@@ -356,7 +358,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"Regional Transport Office, Bengaluru\"",
                 "\"Office \\\" ${office} $!{x}\"");
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     @Test
@@ -364,7 +366,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"elementIdentifier\": \"given_name\"", "\"elementIdentifier\": \"family_name\"");
 
         CertifyException exception = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider"));
+                () -> requireElementFields(mdlConfig(base64(template)), "DataProvider"));
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
         assertEquals("nameSpaces.org.iso.18013.5.1[1]: elementIdentifier family_name is declared more than once in "
                 + "nameSpaces.org.iso.18013.5.1.", exception.getMessage());
@@ -376,14 +378,14 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"nameSpaces\": {",
                 "\"nameSpaces\": {\n    \"org.example.custom\": [{ \"elementIdentifier\": \"family_name\", \"elementValue\": \"x\" }],");
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
+        assertTrue(findMissingMdlElements(mdlConfig(base64(template)), "DataProvider").isEmpty());
     }
 
     // ---------- validityInfo placeholders (ISO/IEC 18013-5, 9.1.2.4) ----------
 
     @Test
     void should_accept_when_standardMdlTemplateLeavesTheValidityInfoPlaceholders() {
-        MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(STANDARD_MDL_TEMPLATE)), "DataProvider");
+        requireValidityInfoPlaceholders(mdlConfig(base64(STANDARD_MDL_TEMPLATE)), "DataProvider");
     }
 
     @Test
@@ -392,7 +394,7 @@ class MsoMdocCredentialConfigValidatorTest {
             String template = STANDARD_MDL_TEMPLATE.replace("\"${_" + field + "}\"", "\"2026-07-20T00:00:00Z\"");
 
             CertifyException exception = assertThrows(CertifyException.class, () ->
-                    MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"), field);
+                    requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"), field);
             assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode(), field);
             assertEquals("validityInfo." + field + " must be \"${_" + field + "}\"; Certify sets the validityInfo dates at issuance.",
                     exception.getMessage(), field);
@@ -404,7 +406,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"validUntil\": \"${_validUntil}\",", "");
 
         CertifyException exception = assertThrows(CertifyException.class, () ->
-                MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"));
+                requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"));
         assertTrue(exception.getMessage().startsWith("validityInfo.validUntil must be"), exception.getMessage());
     }
 
@@ -413,7 +415,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = "{\"docType\": \"${_doctype}\", \"nameSpaces\": {}}";
 
         CertifyException exception = assertThrows(CertifyException.class, () ->
-                MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"));
+                requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"));
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
         assertTrue(exception.getMessage().startsWith("An mso_mdoc template must have validityInfo"), exception.getMessage());
     }
@@ -424,7 +426,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"${_signed}\"", "${_signed}");
 
         CertifyException exception = assertThrows(CertifyException.class, () ->
-                MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"));
+                requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider"));
         assertTrue(exception.getMessage().startsWith("validityInfo.signed must be"), exception.getMessage());
     }
 
@@ -434,7 +436,7 @@ class MsoMdocCredentialConfigValidatorTest {
         config.setDocType("org.example.custom.document");
 
         assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(config, "DataProvider"));
+                () -> requireValidityInfoPlaceholders(config, "DataProvider"));
     }
 
     @Test
@@ -442,7 +444,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // not JSON until rendered; issuance checks the placeholders instead
         String template = "#if($x){\"validityInfo\": {\"signed\": \"2026-07-20T00:00:00Z\"}}#end";
 
-        MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider");
+        requireValidityInfoPlaceholders(mdlConfig(base64(template)), "DataProvider");
     }
 
     @Test
@@ -450,7 +452,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // the VCIssuance plugin builds and signs the mdoc, not this template
         String template = STANDARD_MDL_TEMPLATE.replace("\"${_signed}\"", "\"2026-07-20T00:00:00Z\"");
 
-        MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(mdlConfig(base64(template)), "VCIssuance");
+        requireValidityInfoPlaceholders(mdlConfig(base64(template)), "VCIssuance");
     }
 
     // ---------- explicit CBOR tags ----------
@@ -463,7 +465,7 @@ class MsoMdocCredentialConfigValidatorTest {
                     "{\"__cbor_tag\": " + tag + ", \"__cbor_value\": \"2024-06-15\"}")));
 
             CertifyException exception = assertThrows(CertifyException.class,
-                    () -> MsoMdocCredentialConfigValidator.requireSupportedCborTags(config, "DataProvider"), tag);
+                    () -> requireSupportedCborTags(config, "DataProvider"), tag);
             assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode(), tag);
             assertEquals("The __cbor_tag at nameSpaces.org.example.custom[0].elementValue must be the integer 0 (tdate) or 1004 (full-date).",
                     exception.getMessage(), tag);
@@ -475,7 +477,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // the tagged value is only known once rendered, so it is checked at issuance
         for (String tagged : List.of("{\"__cbor_tag\": 1004, \"__cbor_value\": \"${since}\"}",
                 "{\"history\": [{\"__cbor_tag\": 0, \"__cbor_value\": \"2024-06-15T10:00:00Z\"}]}")) {
-            MsoMdocCredentialConfigValidator.requireSupportedCborTags(mdlConfig(base64(withCustomElement(tagged))), "DataProvider");
+            requireSupportedCborTags(mdlConfig(base64(withCustomElement(tagged))), "DataProvider");
         }
     }
 
@@ -483,7 +485,7 @@ class MsoMdocCredentialConfigValidatorTest {
     void should_notCheckCborTags_when_pluginModeIsVcIssuance() {
         String template = withCustomElement("{\"__cbor_tag\": 24, \"__cbor_value\": \"x\"}");
 
-        MsoMdocCredentialConfigValidator.requireSupportedCborTags(mdlConfig(base64(template)), "VCIssuance");
+        requireSupportedCborTags(mdlConfig(base64(template)), "VCIssuance");
     }
 
     // ---------- mandatory Photo ID elements (ISO/IEC TS 23220-4, Annex C, Table C.1) ----------
@@ -492,7 +494,7 @@ class MsoMdocCredentialConfigValidatorTest {
     void should_findNothingMissing_when_photoIdTemplateDeclaresEveryMandatoryElement() {
         CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDataElements.NAMESPACE, PhotoIdDataElements.MANDATORY));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingPhotoIdElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -501,7 +503,7 @@ class MsoMdocCredentialConfigValidatorTest {
                 List.of("family_name", "given_name", "birth_date", "issue_date", "expiry_date", "issuing_country")));
 
         assertEquals(List.of("portrait", "issuing_authority", "age_over_18"),
-                MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+                findMissingPhotoIdElements(config, "DataProvider"));
     }
 
     @Test
@@ -509,7 +511,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // the Photo ID's own namespace, org.iso.23220.photoid.1, does not hold the Table C.1 elements
         CredentialConfigurationDTO config = photoIdConfig(mdlTemplate("org.iso.23220.photoid.1", PhotoIdDataElements.MANDATORY));
 
-        assertEquals(PhotoIdDataElements.MANDATORY, MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+        assertEquals(PhotoIdDataElements.MANDATORY, findMissingPhotoIdElements(config, "DataProvider"));
     }
 
     @Test
@@ -519,7 +521,7 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDataElements.NAMESPACE, elements));
 
         CertifyException exception = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.requireElementFields(config, "DataProvider"));
+                () -> requireElementFields(config, "DataProvider"));
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
         assertEquals("nameSpaces.org.iso.23220.1[9]: elementIdentifier family_name is declared more than once in "
                 + "nameSpaces.org.iso.23220.1.", exception.getMessage());
@@ -534,7 +536,7 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO config = mdlConfig(templateWithValues(MdlDataElements.NAMESPACE, elements));
 
         assertEquals(List.of("family_name", "portrait"),
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider"));
+                findMissingMdlElements(config, "DataProvider"));
     }
 
     @Test
@@ -545,7 +547,7 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDataElements.NAMESPACE, elements));
 
         assertEquals(List.of("portrait", "age_over_18"),
-                MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+                findMissingPhotoIdElements(config, "DataProvider"));
     }
 
     @Test
@@ -556,7 +558,7 @@ class MsoMdocCredentialConfigValidatorTest {
         elements.put("portrait", "${portrait}");
         CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDataElements.NAMESPACE, elements));
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider").isEmpty());
+        assertTrue(findMissingPhotoIdElements(config, "DataProvider").isEmpty());
     }
 
     @Test
@@ -566,7 +568,7 @@ class MsoMdocCredentialConfigValidatorTest {
                 + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}}";
 
         CertifyException exception = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider"));
+                () -> requireElementFields(mdlConfig(base64(template)), "DataProvider"));
         assertEquals("nameSpaces.org.iso.18013.5.1[1]: elementIdentifier family_name is declared more than once in "
                 + "nameSpaces.org.iso.18013.5.1.", exception.getMessage());
     }
@@ -577,15 +579,15 @@ class MsoMdocCredentialConfigValidatorTest {
         CredentialConfigurationDTO otherDocType = photoIdConfig(template);
         otherDocType.setDocType("org.example.custom.document");
 
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(otherDocType, "DataProvider").isEmpty());
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(mdlConfig(template), "DataProvider").isEmpty());
-        assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(photoIdConfig(template), "VCIssuance").isEmpty());
+        assertTrue(findMissingPhotoIdElements(otherDocType, "DataProvider").isEmpty());
+        assertTrue(findMissingPhotoIdElements(mdlConfig(template), "DataProvider").isEmpty());
+        assertTrue(findMissingPhotoIdElements(photoIdConfig(template), "VCIssuance").isEmpty());
     }
 
     @Test
     void should_notCheckPhotoIdElements_when_theyAreOnlyKnownOnceRendered() {
         for (String template : List.of("#if($x){\"nameSpaces\": {}}#end", "{\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ${elements}}}")) {
-            assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(photoIdConfig(base64(template)), "DataProvider").isEmpty());
+            assertTrue(findMissingPhotoIdElements(photoIdConfig(base64(template)), "DataProvider").isEmpty());
         }
     }
 
@@ -603,7 +605,7 @@ class MsoMdocCredentialConfigValidatorTest {
         String template = STANDARD_MDL_TEMPLATE.replace("\"nameSpaces\": {", "\"nameSpaces\": {\n    \"org.example.custom\": "
                 + "[{ \"elementIdentifier\": \"nickname\", \"elementValue\": null }, ${extraElement}],");
 
-        MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider");
+        requireElementFields(mdlConfig(base64(template)), "DataProvider");
     }
 
     @Test
@@ -622,7 +624,7 @@ class MsoMdocCredentialConfigValidatorTest {
                     + "[{ \"elementIdentifier\": \"member_since\", \"elementValue\": \"x\" }, " + element + "],");
 
             CertifyException exception = assertThrows(CertifyException.class,
-                    () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider"), element);
+                    () -> requireElementFields(mdlConfig(base64(template)), "DataProvider"), element);
             assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode(), element);
             assertEquals(message, exception.getMessage(), element);
         });
@@ -634,10 +636,10 @@ class MsoMdocCredentialConfigValidatorTest {
         String notAnObject = "{\"docType\": \"${_doctype}\", \"nameSpaces\": [], \"validityInfo\": {}}";
 
         CertifyException namespace = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(notAnArray)), "DataProvider"));
+                () -> requireElementFields(mdlConfig(base64(notAnArray)), "DataProvider"));
         assertEquals("nameSpaces.org.example.custom must be an array of elements.", namespace.getMessage());
         CertifyException nameSpaces = assertThrows(CertifyException.class,
-                () -> MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(notAnObject)), "DataProvider"));
+                () -> requireElementFields(mdlConfig(base64(notAnObject)), "DataProvider"));
         assertEquals("nameSpaces must be an object mapping each namespace to its elements.", nameSpaces.getMessage());
     }
 
@@ -646,7 +648,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // a directive, or nameSpaces or a namespace written as a reference: issuance checks them
         for (String template : List.of("#if($x){\"nameSpaces\": {\"ns\": [{}]}}#end",
                 "{\"nameSpaces\": ${nameSpaces}}", "{\"nameSpaces\": {\"ns\": ${elements}}}")) {
-            MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "DataProvider");
+            requireElementFields(mdlConfig(base64(template)), "DataProvider");
         }
     }
 
@@ -654,7 +656,7 @@ class MsoMdocCredentialConfigValidatorTest {
     void should_notCheckElementFields_when_pluginModeIsVcIssuance() {
         String template = STANDARD_MDL_TEMPLATE.replace("\"elementValue\": \"${familyName}\"", "\"value\": \"${familyName}\"");
 
-        MsoMdocCredentialConfigValidator.requireElementFields(mdlConfig(base64(template)), "VCIssuance");
+        requireElementFields(mdlConfig(base64(template)), "VCIssuance");
     }
 
     /** The standard mDL template with an org.example.custom namespace whose one element has the given value. */
@@ -697,7 +699,7 @@ class MsoMdocCredentialConfigValidatorTest {
         // ${_doctype} renders as the configured doctype; any other reference can't be judged before rendering
         for (String docType : List.of("\"${_doctype}\"", "\"" + PhotoIdDataElements.DOC_TYPE + "\"", "\"${docType}\"", "${docType}")) {
             CredentialConfigurationDTO config = photoIdConfig(base64("{\"docType\": " + docType + ", \"nameSpaces\": {}}"));
-            assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(config, "DataProvider"), docType);
+            assertDoesNotThrow(() -> requireDocTypeMatches(config, "DataProvider"), docType);
         }
     }
 
@@ -708,7 +710,7 @@ class MsoMdocCredentialConfigValidatorTest {
             CredentialConfigurationDTO config = photoIdConfig(base64("{\"docType\": " + docType + ", \"nameSpaces\": {}}"));
 
             CertifyException exception = assertThrows(CertifyException.class,
-                    () -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(config, "DataProvider"), docType);
+                    () -> requireDocTypeMatches(config, "DataProvider"), docType);
             assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
             assertEquals("The template's docType must be \"${_doctype}\" or the configured doctype, "
                     + PhotoIdDataElements.DOC_TYPE + ".", exception.getMessage());
@@ -718,9 +720,67 @@ class MsoMdocCredentialConfigValidatorTest {
     @Test
     void should_notCheckDocType_when_pluginModeIsVCIssuanceOrTemplateHasNoDocType() {
         CredentialConfigurationDTO custom = photoIdConfig(base64("{\"docType\": \"org.example.custom.document\"}"));
-        assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(custom, "VCIssuance"));
+        assertDoesNotThrow(() -> requireDocTypeMatches(custom, "VCIssuance"));
         CredentialConfigurationDTO noDocType = photoIdConfig(base64("{\"nameSpaces\": {}}"));
-        assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(noDocType, "DataProvider"));
+        assertDoesNotThrow(() -> requireDocTypeMatches(noDocType, "DataProvider"));
+    }
+
+    // ---------- parseTemplate ----------
+
+    @Test
+    void should_parseTheDecodedTemplate_when_itIsJsonBeforeRendering() {
+        Optional<JsonNode> template = MsoMdocCredentialConfigValidator.parseTemplate(mdlConfig(base64(STANDARD_MDL_TEMPLATE)));
+
+        assertTrue(template.isPresent());
+        assertEquals("${_doctype}", template.get().path("docType").asText());
+        assertTrue(template.get().path("nameSpaces").has(MdlDataElements.NAMESPACE));
+    }
+
+    @Test
+    void should_returnAMissingNode_when_theTemplateIsMissingOrBlank() {
+        // a missing template declares no element, so an mDL or Photo ID lacks every mandatory one
+        for (String vcTemplate : Arrays.asList(null, "", "  ", base64(" \n"))) {
+            Optional<JsonNode> template = MsoMdocCredentialConfigValidator.parseTemplate(mdlConfig(vcTemplate));
+
+            assertTrue(template.isPresent() && template.get().isMissingNode(), String.valueOf(vcTemplate));
+        }
+    }
+
+    @Test
+    void should_returnEmpty_when_theTemplateIsOnlyJsonOnceRendered() {
+        String template = STANDARD_MDL_TEMPLATE.replace("\"nameSpaces\"", "#if($x)\"x\": 1,#end \"nameSpaces\"");
+
+        assertTrue(MsoMdocCredentialConfigValidator.parseTemplate(mdlConfig(base64(template))).isEmpty());
+    }
+
+    // ---------- each check, given the configuration's template parsed once, as Add/Update does ----------
+
+    private static List<String> findMissingMdlElements(CredentialConfigurationDTO config, String pluginMode) {
+        return MsoMdocCredentialConfigValidator.findMissingMdlElements(config,
+                MsoMdocCredentialConfigValidator.parseTemplate(config), pluginMode);
+    }
+
+    private static List<String> findMissingPhotoIdElements(CredentialConfigurationDTO config, String pluginMode) {
+        return MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config,
+                MsoMdocCredentialConfigValidator.parseTemplate(config), pluginMode);
+    }
+
+    private static void requireElementFields(CredentialConfigurationDTO config, String pluginMode) {
+        MsoMdocCredentialConfigValidator.requireElementFields(MsoMdocCredentialConfigValidator.parseTemplate(config), pluginMode);
+    }
+
+    private static void requireDocTypeMatches(CredentialConfigurationDTO config, String pluginMode) {
+        MsoMdocCredentialConfigValidator.requireDocTypeMatches(config,
+                MsoMdocCredentialConfigValidator.parseTemplate(config), pluginMode);
+    }
+
+    private static void requireValidityInfoPlaceholders(CredentialConfigurationDTO config, String pluginMode) {
+        MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(
+                MsoMdocCredentialConfigValidator.parseTemplate(config), pluginMode);
+    }
+
+    private static void requireSupportedCborTags(CredentialConfigurationDTO config, String pluginMode) {
+        MsoMdocCredentialConfigValidator.requireSupportedCborTags(MsoMdocCredentialConfigValidator.parseTemplate(config), pluginMode);
     }
 
     private static String base64(String template) {

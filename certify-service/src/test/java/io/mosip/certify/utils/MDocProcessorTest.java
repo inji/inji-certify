@@ -1656,7 +1656,8 @@ public class MDocProcessorTest {
         config.setDocType(PhotoIdDataElements.DOC_TYPE);
         config.setVcTemplate(Base64.getEncoder().encodeToString(velocityTemplate.getBytes(StandardCharsets.UTF_8)));
         assertEquals("Add and Update can't read it", List.of(),
-                MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+                MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config,
+                        MsoMdocCredentialConfigValidator.parseTemplate(config), "DataProvider"));
 
         VelocityEngine engine = new VelocityEngine();
         engine.init();
@@ -1694,7 +1695,8 @@ public class MDocProcessorTest {
         config.setDocType(MdlDataElements.DOC_TYPE);
         config.setVcTemplate(Base64.getEncoder().encodeToString(velocityTemplate.getBytes(StandardCharsets.UTF_8)));
         assertEquals("Add and Update can't read it", List.of(),
-                MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider"));
+                MsoMdocCredentialConfigValidator.findMissingMdlElements(config,
+                        MsoMdocCredentialConfigValidator.parseTemplate(config), "DataProvider"));
 
         VelocityEngine engine = new VelocityEngine();
         engine.init();
