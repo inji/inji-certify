@@ -62,7 +62,8 @@ public class MsoMdocCredentialConfigValidator {
      * from the template; in VCIssuance mode the plugin builds it. A value may be an unquoted reference
      * such as "elementValue": ${drivingPrivileges}. A template whose mDL identifiers are only known once
      * Velocity renders it (a directive such as #foreach, or nameSpaces, the mDL namespace, its element list,
-     * an element or an identifier that is a reference such as ${elements} or ${element.id}) is not checked.
+     * an element or an identifier that is a reference such as ${elements} or ${element.id}) is not checked
+     * here; issuance checks the rendered mDL.
      *
      * @return the mandatory elements the template does not declare, or declares with a null elementValue,
      *         empty when none are missing

@@ -1,5 +1,11 @@
 package io.mosip.certify.utils;
 
+import java.nio.charset.StandardCharsets;
+import io.mosip.certify.validators.credentialconfigvalidators.MsoMdocCredentialConfigValidator;
+import io.mosip.certify.core.dto.CredentialConfigurationDTO;
+import java.io.StringWriter;
+import org.apache.velocity.app.VelocityEngine;
+import org.apache.velocity.VelocityContext;
 import co.nstant.in.cbor.CborDecoder;
 import co.nstant.in.cbor.CborEncoder;
 import co.nstant.in.cbor.model.*;
@@ -1194,11 +1200,7 @@ public class MDocProcessorTest {
                 "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg),
                 Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xFE}),
                 Base64.getEncoder().encodeToString(codestream), Base64.getEncoder().encodeToString(jp2))) {
-            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                    + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                    + "{\"elementIdentifier\": \"portrait\", \"elementValue\": \"" + portrait + "\"}]}}";
-            assertNotNull(portrait, mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+            assertNotNull(portrait, processPhotoId(Map.of("portrait", portrait)));
         }
     }
 
@@ -1256,12 +1258,7 @@ public class MDocProcessorTest {
 
     @Test
     public void should_acceptBirthDateMap_when_itHasNoApproximateMask() throws Exception {
-        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                + "{\"elementIdentifier\": \"birth_date\", \"elementValue\": {\"birth_date\": \"1985-04-29\"}}]}}";
-
-        assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertNotNull(processPhotoId(Map.of("birth_date", Map.of("birth_date", "1985-04-29"))));
     }
 
     @Test
@@ -1285,13 +1282,11 @@ public class MDocProcessorTest {
 
     @Test
     public void should_acceptAndEncodeAsCborBoolean_when_photoIdAgeOverIsABoolean() throws Exception {
-        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                + "{\"elementIdentifier\": \"age_over_18\", \"elementValue\": true},"
-                + "{\"elementIdentifier\": \"age_over_65\", \"elementValue\": false}]}}";
+        Map<String, Object> elements = new LinkedHashMap<>();
+        elements.put("age_over_18", true);
+        elements.put("age_over_65", false);
 
-        assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertNotNull(processPhotoId(elements));
         assertEquals(SimpleValue.TRUE, encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_over_18", true));
         assertEquals(SimpleValue.FALSE, encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_over_65", false));
     }
@@ -1327,12 +1322,10 @@ public class MDocProcessorTest {
     public void should_accept_when_photoIdAgeInYearsAndBirthYearAreUnsignedIntegers() throws Exception {
         // 4294967296 is parsed as a Long and 2^64 - 1 as a BigInteger
         for (Object value : List.of(0, 41, 4294967296L, new BigInteger("18446744073709551615"))) {
-            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                    + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                    + "{\"elementIdentifier\": \"age_in_years\", \"elementValue\": " + value + "},"
-                    + "{\"elementIdentifier\": \"age_birth_year\", \"elementValue\": " + value + "}]}}";
-            assertNotNull(String.valueOf(value), mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+            Map<String, Object> elements = new LinkedHashMap<>();
+            elements.put("age_in_years", value);
+            elements.put("age_birth_year", value);
+            assertNotNull(String.valueOf(value), processPhotoId(elements));
         }
     }
 
@@ -1350,11 +1343,7 @@ public class MDocProcessorTest {
     @Test
     public void should_accept_when_photoIdSexIsAnIso5218Code() throws Exception {
         for (int value : List.of(0, 1, 2, 9)) {
-            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                    + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                    + "{\"elementIdentifier\": \"sex\", \"elementValue\": " + value + "}]}}";
-            assertNotNull(String.valueOf(value), mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+            assertNotNull(String.valueOf(value), processPhotoId(Map.of("sex", value)));
         }
     }
 
@@ -1392,10 +1381,8 @@ public class MDocProcessorTest {
     public void should_keepNegativeIntegers_when_elementIsOutsideThePhotoIdUnsignedElements() throws Exception {
         // only age_in_years and age_birth_year in org.iso.23220.1 must be unsigned; other elements and namespaces keep signed integers
         assertEquals(new NegativeInteger(-1), encodedElementValue("org.example.custom", "age_in_years", -1));
-        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"org.example.custom\": [{\"elementIdentifier\": \"age_in_years\", \"elementValue\": -1}]}}";
-        assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertNotNull(mDocProcessor.processTemplatedJson(photoIdTemplate(Map.of(),
+                Map.of("org.example.custom", Map.of("age_in_years", -1))), new HashMap<>(), CERT_NOT_BEFORE));
     }
 
     @Test
@@ -1403,11 +1390,7 @@ public class MDocProcessorTest {
         // age_over_NN has exactly two digits; anything else is an ordinary element
         for (String identifier : List.of("age_over_100", "age_over_x", "age_over_1")) {
             assertEquals(identifier, new UnicodeString("yes"), encodedElementValue(PhotoIdDataElements.NAMESPACE, identifier, "yes"));
-            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                    + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                    + "{\"elementIdentifier\": \"" + identifier + "\", \"elementValue\": \"yes\"}]}}";
-            assertNotNull(identifier, mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+            assertNotNull(identifier, processPhotoId(Map.of(identifier, "yes")));
         }
     }
 
@@ -1472,20 +1455,50 @@ public class MDocProcessorTest {
         assertEquals(List.of(), PhotoIdDataElements.missingMandatory(PhotoIdDataElements.MANDATORY));
     }
 
-    /** processTemplatedJson on a Photo ID whose org.iso.23220.1 namespace holds these elements, in this order. */
+    /** processTemplatedJson on a Photo ID whose org.iso.23220.1 namespace holds these elements (see photoIdTemplate). */
     private Map<String, Object> processPhotoId(Map<String, Object> elements) throws Exception {
-        List<Map<String, Object>> items = new ArrayList<>();
-        for (Map.Entry<String, Object> element : elements.entrySet()) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("elementIdentifier", element.getKey());
-            item.put("elementValue", element.getValue());
-            items.add(item);
-        }
+        return mDocProcessor.processTemplatedJson(photoIdTemplate(elements, Map.of()), new HashMap<>(), CERT_NOT_BEFORE);
+    }
+
+    /**
+     * A Photo ID template whose org.iso.23220.1 namespace holds the given elements, in this order, followed by
+     * whichever of the 9 mandatory elements they leave out, with valid values, so that a test of one element is
+     * not failed by the mandatory-element check; then the other namespaces, each mapping identifiers to values.
+     */
+    private static String photoIdTemplate(Map<String, Object> core, Map<String, Map<String, Object>> otherNamespaces) throws Exception {
+        Map<String, Object> mandatory = new LinkedHashMap<>();
+        mandatory.put("family_name", "Doe");
+        mandatory.put("given_name", "John");
+        mandatory.put("birth_date", "1985-04-29");
+        mandatory.put("portrait", Base64.getEncoder().encodeToString(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0}));
+        mandatory.put("issue_date", "2026-01-15");
+        mandatory.put("expiry_date", "2036-01-14");
+        mandatory.put("issuing_authority", "Regional Identity Office, Bengaluru");
+        mandatory.put("issuing_country", "IN");
+        mandatory.put("age_over_18", true);
+        Map<String, Object> elements = new LinkedHashMap<>(core);
+        mandatory.forEach(elements::putIfAbsent);
+
+        Map<String, Object> nameSpaces = new LinkedHashMap<>();
+        nameSpaces.put(PhotoIdDataElements.NAMESPACE, items(elements));
+        otherNamespaces.forEach((namespace, values) -> nameSpaces.put(namespace, items(values)));
         Map<String, Object> template = new LinkedHashMap<>();
         template.put("docType", PhotoIdDataElements.DOC_TYPE);
         template.put("validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"));
-        template.put("nameSpaces", Map.of(PhotoIdDataElements.NAMESPACE, items));
-        return mDocProcessor.processTemplatedJson(new ObjectMapper().writeValueAsString(template), new HashMap<>(), CERT_NOT_BEFORE);
+        template.put("nameSpaces", nameSpaces);
+        return new ObjectMapper().writeValueAsString(template);
+    }
+
+    /** Each identifier and value as a template element, in order. */
+    private static List<Map<String, Object>> items(Map<String, Object> values) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        values.forEach((identifier, value) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("elementIdentifier", identifier);
+            item.put("elementValue", value);
+            items.add(item);
+        });
+        return items;
     }
 
     @Test
@@ -1510,21 +1523,18 @@ public class MDocProcessorTest {
 
     @Test
     public void should_leaveOutElement_when_itsValueIsNull() throws Exception {
-        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {"
-                + "\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"},"
-                + "{\"elementIdentifier\": \"nationality\", \"elementValue\": null},"
-                + "{\"elementIdentifier\": \"portrait_capture_date\", \"elementValue\": null}],"
-                + "\"org.iso.23220.photoid.1\": ["
-                + "{\"elementIdentifier\": \"person_id\", \"elementValue\": null}]}}";
+        Map<String, Object> core = new LinkedHashMap<>();
+        core.put("nationality", null);
+        core.put("portrait_capture_date", null);
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("person_id", null);
 
-        Map<String, Object> nameSpaces = (Map<String, Object>)
-                mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
+        Map<String, Object> nameSpaces = (Map<String, Object>) mDocProcessor.processTemplatedJson(
+                photoIdTemplate(core, Map.of("org.iso.23220.photoid.1", profile)), new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
 
-        List<Map<String, Object>> elements = (List<Map<String, Object>>) nameSpaces.get(PhotoIdDataElements.NAMESPACE);
-        assertEquals(List.of("family_name"), elements.stream().map(element -> element.get("elementIdentifier")).toList());
+        List<Object> identifiers = ((List<Map<String, Object>>) nameSpaces.get(PhotoIdDataElements.NAMESPACE)).stream()
+                .map(element -> element.get("elementIdentifier")).toList();
+        assertEquals(PhotoIdDataElements.MANDATORY, identifiers);
         // a namespace left without elements is left out
         assertFalse(nameSpaces.containsKey("org.iso.23220.photoid.1"));
     }
@@ -1540,6 +1550,137 @@ public class MDocProcessorTest {
             assertEquals(identifier, identifier + " is a mandatory element and must not be null",
                     photoIdRejectionMessage(identifier, null));
         }
+    }
+
+    @Test
+    public void should_reject_when_aMandatoryMdlElementIsMissingFromTheRenderedTemplate() throws Exception {
+        // Add and Update can't see an element a Velocity directive leaves out, so issuance checks again
+        List<Map<String, Object>> elements = new ArrayList<>();
+        for (String identifier : MdlDataElements.MANDATORY) {
+            if (!identifier.equals("portrait") && !identifier.equals("driving_privileges")) {
+                elements.add(Map.of("elementIdentifier", identifier, "elementValue", MANDATORY_SAMPLE_VALUES.get(identifier)));
+            }
+        }
+        String template = new ObjectMapper().writeValueAsString(Map.of("docType", MdlDataElements.DOC_TYPE,
+                "validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"),
+                "nameSpaces", Map.of(MdlDataElements.NAMESPACE, elements)));
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        assertEquals("Error processing templated JSON: The mDL lacks mandatory elements in org.iso.18013.5.1: portrait, driving_privileges",
+                exception.getMessage());
+    }
+
+    @Test
+    public void should_reject_when_aMandatoryPhotoIdElementIsMissingFromTheRenderedTemplate() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode template = (ObjectNode) mapper.readTree(photoIdTemplate(Map.of(), Map.of()));
+        ArrayNode core = (ArrayNode) template.get("nameSpaces").get(PhotoIdDataElements.NAMESPACE);
+        for (int index = core.size() - 1; index >= 0; index--) {
+            String identifier = core.get(index).get("elementIdentifier").asText();
+            if (identifier.equals("portrait") || identifier.equals("age_over_18")) {
+                core.remove(index);
+            }
+        }
+        String json = mapper.writeValueAsString(template);
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocProcessor.processTemplatedJson(json, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        assertEquals("Error processing templated JSON: The Photo ID lacks mandatory elements in org.iso.23220.1: portrait, age_over_18",
+                exception.getMessage());
+    }
+
+    @Test
+    public void should_reject_when_theMandatoryNamespaceIsMissingFromTheRenderedTemplate() throws Exception {
+        assertEquals("Error processing templated JSON: The mDL has no org.iso.18013.5.1 namespace, so it lacks every mandatory"
+                + " element: " + String.join(", ", MdlDataElements.MANDATORY), missingNamespaceMessage(MdlDataElements.DOC_TYPE));
+        assertEquals("Error processing templated JSON: The Photo ID has no org.iso.23220.1 namespace, so it lacks every mandatory"
+                + " element: " + String.join(", ", PhotoIdDataElements.MANDATORY), missingNamespaceMessage(PhotoIdDataElements.DOC_TYPE));
+    }
+
+    /** The reason a document of this docType whose only namespace is a custom one is rejected. */
+    private String missingNamespaceMessage(String docType) throws Exception {
+        String template = new ObjectMapper().writeValueAsString(Map.of("docType", docType,
+                "validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"),
+                "nameSpaces", Map.of("org.example.custom", List.of(Map.of("elementIdentifier", "x", "elementValue", "y")))));
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        return exception.getMessage();
+    }
+
+    @Test
+    public void should_reject_when_anIfDirectiveLeavesOutAMandatoryElement() throws Exception {
+        // the template Add and Update can't read: #if drops portrait for a holder without one
+        String complete = photoIdTemplate(Map.of(), Map.of());
+        String portraitElement = "{\"elementIdentifier\":\"portrait\",\"elementValue\":\"" + Base64.getEncoder()
+                .encodeToString(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0}) + "\"},";
+        assertTrue(complete.contains(portraitElement));
+        String velocityTemplate = complete.replace(portraitElement,
+                "#if($portrait){\"elementIdentifier\":\"portrait\",\"elementValue\":\"$portrait\"},#end");
+        CredentialConfigurationDTO config = new CredentialConfigurationDTO();
+        config.setDocType(PhotoIdDataElements.DOC_TYPE);
+        config.setVcTemplate(Base64.getEncoder().encodeToString(velocityTemplate.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("Add and Update can't read it", List.of(),
+                MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+
+        VelocityEngine engine = new VelocityEngine();
+        engine.init();
+        VelocityContext withPortrait = new VelocityContext(Map.of("portrait",
+                Base64.getEncoder().encodeToString(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0})));
+        assertNotNull(mDocProcessor.processTemplatedJson(render(engine, velocityTemplate, withPortrait), new HashMap<>(), CERT_NOT_BEFORE));
+
+        String withoutPortrait = render(engine, velocityTemplate, new VelocityContext());
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocProcessor.processTemplatedJson(withoutPortrait, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals("Error processing templated JSON: The Photo ID lacks mandatory elements in org.iso.23220.1: portrait",
+                exception.getMessage());
+    }
+
+    @Test
+    public void should_reject_when_anIfDirectiveLeavesOutAMandatoryMdlElement() throws Exception {
+        // the same for an mDL: #if drops portrait for a holder without one
+        List<Map<String, Object>> elements = new ArrayList<>();
+        for (String identifier : MdlDataElements.MANDATORY) {
+            Map<String, Object> element = new LinkedHashMap<>();
+            element.put("elementIdentifier", identifier);
+            element.put("elementValue", MANDATORY_SAMPLE_VALUES.get(identifier));
+            elements.add(element);
+        }
+        Map<String, Object> template = new LinkedHashMap<>();
+        template.put("docType", MdlDataElements.DOC_TYPE);
+        template.put("validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"));
+        template.put("nameSpaces", Map.of(MdlDataElements.NAMESPACE, elements));
+        String complete = new ObjectMapper().writeValueAsString(template);
+        String portraitElement = "{\"elementIdentifier\":\"portrait\",\"elementValue\":\"/9j/4A\"},";
+        assertTrue(complete.contains(portraitElement));
+        String velocityTemplate = complete.replace(portraitElement,
+                "#if($portrait){\"elementIdentifier\":\"portrait\",\"elementValue\":\"$portrait\"},#end");
+        CredentialConfigurationDTO config = new CredentialConfigurationDTO();
+        config.setDocType(MdlDataElements.DOC_TYPE);
+        config.setVcTemplate(Base64.getEncoder().encodeToString(velocityTemplate.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("Add and Update can't read it", List.of(),
+                MsoMdocCredentialConfigValidator.findMissingMdlElements(config, "DataProvider"));
+
+        VelocityEngine engine = new VelocityEngine();
+        engine.init();
+        assertNotNull(mDocProcessor.processTemplatedJson(render(engine, velocityTemplate,
+                new VelocityContext(Map.of("portrait", "/9j/4A"))), new HashMap<>(), CERT_NOT_BEFORE));
+
+        String withoutPortrait = render(engine, velocityTemplate, new VelocityContext());
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocProcessor.processTemplatedJson(withoutPortrait, new HashMap<>(), CERT_NOT_BEFORE));
+        assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        assertEquals("Error processing templated JSON: The mDL lacks mandatory elements in org.iso.18013.5.1: portrait",
+                exception.getMessage());
+    }
+
+    private static String render(VelocityEngine engine, String template, VelocityContext context) {
+        StringWriter rendered = new StringWriter();
+        engine.evaluate(context, rendered, "photo-id", template);
+        return rendered.toString();
     }
 
     @Test
@@ -1633,16 +1774,12 @@ public class MDocProcessorTest {
     @Test
     public void should_accept_when_anIdentifierRepeatsInAnotherNamespace() throws Exception {
         // the same identifier may appear once in each namespace
-        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
-                + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {"
-                + "\"" + PhotoIdDataElements.NAMESPACE + "\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}],"
-                + "\"org.iso.23220.photoid.1\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}}";
+        Map<String, Object> nameSpaces = (Map<String, Object>) mDocProcessor.processTemplatedJson(
+                photoIdTemplate(Map.of(), Map.of("org.iso.23220.photoid.1", Map.of("family_name", "Doe"))),
+                new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
 
-        Map<String, Object> nameSpaces = (Map<String, Object>)
-                mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
-
-        assertEquals(1, ((List<?>) nameSpaces.get(PhotoIdDataElements.NAMESPACE)).size());
+        assertEquals(1, ((List<Map<String, Object>>) nameSpaces.get(PhotoIdDataElements.NAMESPACE)).stream()
+                .filter(element -> "family_name".equals(element.get("elementIdentifier"))).count());
         assertEquals(1, ((List<?>) nameSpaces.get("org.iso.23220.photoid.1")).size());
     }
 

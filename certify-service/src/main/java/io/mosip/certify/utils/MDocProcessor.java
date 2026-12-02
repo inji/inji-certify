@@ -42,6 +42,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -188,6 +189,7 @@ public class MDocProcessor {
             }
             finalMDoc.put(Constants.NAMESPACES, nameSpaces);
             requireValidElements(docType, nameSpaces);
+            requireMandatoryElements(docType, nameSpaces);
 
             // ISO/IEC 18013-5, 9.1.2.4: the timestamps "should" have a precision that limits
             // linkability, so they are the start of the UTC day of issuance rather than the exact
@@ -462,6 +464,39 @@ public class MDocProcessor {
         }
 
         return taggedNamespaces;
+    }
+
+    /**
+     * Add and Update check a template's mandatory elements only when they can read it before Velocity renders
+     * it, so a directive such as #if or #foreach, or elements built from references, can still leave one out.
+     * The rendered mDL or Photo ID is therefore checked again before signing: every mandatory element of its
+     * docType must be in its namespace. The message names the missing identifiers only, never a value.
+     */
+    private static void requireMandatoryElements(String docType, Map<String, Object> nameSpaces) {
+        if (MdlDataElements.DOC_TYPE.equals(docType)) {
+            requireMandatoryElements(nameSpaces, MdlDataElements.NAMESPACE, "mDL", MdlDataElements::missingMandatory);
+        } else if (PhotoIdDataElements.DOC_TYPE.equals(docType)) {
+            requireMandatoryElements(nameSpaces, PhotoIdDataElements.NAMESPACE, "Photo ID",
+                    PhotoIdDataElements::missingMandatory);
+        }
+    }
+
+    private static void requireMandatoryElements(Map<String, Object> nameSpaces, String namespace, String document,
+                                                 Function<Collection<String>, List<String>> missingMandatory) {
+        if (!(nameSpaces.get(namespace) instanceof List<?> elements)) {
+            throw new IllegalArgumentException("The " + document + " has no " + namespace
+                    + " namespace, so it lacks every mandatory element: "
+                    + String.join(", ", missingMandatory.apply(List.of())));
+        }
+        Set<String> identifiers = new HashSet<>();
+        for (Object element : elements) {
+            identifiers.add((String) ((Map<?, ?>) element).get(Constants.ELEMENT_IDENTIFIER));
+        }
+        List<String> missing = missingMandatory.apply(identifiers);
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("The " + document + " lacks mandatory elements in " + namespace
+                    + ": " + String.join(", ", missing));
+        }
     }
 
     /**
