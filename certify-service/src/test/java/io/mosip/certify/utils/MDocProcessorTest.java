@@ -1187,13 +1187,18 @@ public class MDocProcessorTest {
     public void should_acceptPhotoIdPortrait_when_itIsAJpegOrJpeg2000Image() throws Exception {
         byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0};
         byte[] codestream = {(byte) 0xFF, 0x4F, (byte) 0xFF, 0x51, 0x00};
+        byte[] jp2 = {0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D};
 
-        for (byte[] image : List.of(jpeg, codestream)) {
+        // base64, a base64 data URI or base64url without padding, of a JPEG, a JPEG2000 codestream or a JP2 file
+        for (String portrait : List.of(Base64.getEncoder().encodeToString(jpeg),
+                "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg),
+                Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xFE}),
+                Base64.getEncoder().encodeToString(codestream), Base64.getEncoder().encodeToString(jp2))) {
             String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                     + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
-                    + "{\"elementIdentifier\": \"portrait\", \"elementValue\": \"" + Base64.getEncoder().encodeToString(image) + "\"}]}}";
-            assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
+                    + "{\"elementIdentifier\": \"portrait\", \"elementValue\": \"" + portrait + "\"}]}}";
+            assertNotNull(portrait, mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
         }
     }
 
@@ -1219,7 +1224,7 @@ public class MDocProcessorTest {
     @Test
     public void should_encodePortraitCaptureDateAsTdateInUtc_when_photoIdTemplateCarriesADateTime() throws Exception {
         // converted to UTC, without fractions of seconds, as the mDL dates are
-        for (String text : List.of("2026-01-10T09:30:00Z", "2026-01-10T15:00:00.250+05:30")) {
+        for (String text : List.of("2026-01-10T09:30:00Z", "2026-01-10T15:00:00.250+05:30", "2026-01-10t09:30:00z")) {
             DataItem captured = encodedElementValue(PhotoIdDataElements.NAMESPACE, "portrait_capture_date", text);
             assertEquals(text, 0, captured.getTag().getValue());
             assertEquals(text, "2026-01-10T09:30:00Z", ((UnicodeString) captured).getString());
@@ -1320,7 +1325,8 @@ public class MDocProcessorTest {
 
     @Test
     public void should_accept_when_photoIdAgeInYearsAndBirthYearAreUnsignedIntegers() throws Exception {
-        for (Object value : List.of(0, 41, 1985L, new BigInteger("18446744073709551615"))) {
+        // 4294967296 is parsed as a Long and 2^64 - 1 as a BigInteger
+        for (Object value : List.of(0, 41, 4294967296L, new BigInteger("18446744073709551615"))) {
             String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                     + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
@@ -1334,7 +1340,7 @@ public class MDocProcessorTest {
     public void should_reject_when_photoIdAgeInYearsOrBirthYearIsNotAnUnsignedInteger() {
         // a quoted "${ageInYears}" renders as text; a negative number is not a uint (ISO/IEC TS 23220-4, Annex C)
         for (String identifier : List.of("age_in_years", "age_birth_year")) {
-            for (Object value : List.of("41", -1, 41.5, true)) {
+            for (Object value : List.of("41", -1, -4294967296L, 41.5, true)) {
                 assertEquals(identifier + "=" + value, identifier + " must be an unsigned integer",
                         photoIdRejectionMessage(identifier, value));
             }
@@ -1355,7 +1361,7 @@ public class MDocProcessorTest {
     @Test
     public void should_reject_when_photoIdSexIsNotAnIso5218Code() {
         // ISO/IEC 5218 defines only 0, 1, 2 and 9; a quoted "${sex}" renders as text
-        for (Object value : List.of(3, -1, "1")) {
+        for (Object value : List.of(3, 8, 10, -1, 4294967296L, "1", 1.0, true)) {
             assertEquals("sex=" + value, "sex must be 0, 1, 2 or 9 (ISO/IEC 5218)", photoIdRejectionMessage("sex", value));
         }
     }
@@ -1486,7 +1492,7 @@ public class MDocProcessorTest {
     public void should_reject_when_photoIdIssueOrExpiryDateIsNotAFullDate() {
         // ISO/IEC TS 23220-4 Annex C: full-date only, unlike the mDL, which also allows a date-time
         for (String identifier : List.of("issue_date", "expiry_date")) {
-            for (Object value : List.of("2026-01-15T00:00:00Z", "15/01/2026", 20260115,
+            for (Object value : List.of("2026-01-15T00:00:00Z", "15/01/2026", "2026-02-30", 20260115,
                     Map.of("__cbor_tag", 0, "__cbor_value", "2026-01-15T00:00:00Z"))) {
                 assertEquals(identifier + " must be a full-date (YYYY-MM-DD)", photoIdRejectionMessage(identifier, value));
             }
@@ -1495,7 +1501,8 @@ public class MDocProcessorTest {
 
     @Test
     public void should_reject_when_photoIdPortraitCaptureDateIsNotADateTime() {
-        for (Object value : List.of("2026-01-10", "10/01/2026 09:30", 1768037400)) {
+        for (Object value : List.of("2026-01-10", "10/01/2026 09:30", "2026-01-10T09:30:00", 1768037400,
+                Map.of("__cbor_tag", 1004, "__cbor_value", "2026-01-10"))) {
             assertEquals("portrait_capture_date must be an RFC 3339 date-time",
                     photoIdRejectionMessage("portrait_capture_date", value));
         }
