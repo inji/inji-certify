@@ -7,12 +7,12 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.dto.CredentialConfigurationDTO;
-import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.util.MdocValueUtils;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.MdlDataElements;
+import io.mosip.certify.utils.PhotoIdDataElements;
 import io.mosip.certify.utils.MdocTemplateStructure;
 import lombok.extern.slf4j.Slf4j;
 
@@ -88,12 +88,12 @@ public class MsoMdocCredentialConfigValidator {
      *         empty when none are missing
      */
     public static List<String> findMissingPhotoIdElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
-        if (!"DataProvider".equals(pluginMode) || !PhotoIdDTO.DOC_TYPE.equals(credentialConfig.getDocType())) {
+        if (!"DataProvider".equals(pluginMode) || !PhotoIdDataElements.DOC_TYPE.equals(credentialConfig.getDocType())) {
             return List.of();
         }
         return declaredElements(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()),
-                PhotoIdDTO.NAMESPACE)
-                .map(PhotoIdDTO::missingMandatory)
+                PhotoIdDataElements.NAMESPACE)
+                .map(PhotoIdDataElements::missingMandatory)
                 .orElse(List.of());
     }
 

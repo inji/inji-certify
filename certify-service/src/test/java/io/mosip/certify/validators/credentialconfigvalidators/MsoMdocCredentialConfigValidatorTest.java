@@ -2,10 +2,10 @@ package io.mosip.certify.validators.credentialconfigvalidators;
 
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.CredentialConfigurationDTO;
-import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.MdlDataElements;
+import io.mosip.certify.utils.PhotoIdDataElements;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -490,14 +490,14 @@ class MsoMdocCredentialConfigValidatorTest {
 
     @Test
     void should_findNothingMissing_when_photoIdTemplateDeclaresEveryMandatoryElement() {
-        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDTO.NAMESPACE, PhotoIdDTO.mandatoryElements()));
+        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDataElements.NAMESPACE, PhotoIdDataElements.MANDATORY));
 
         assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider").isEmpty());
     }
 
     @Test
     void should_listMissingElementsInTableOrder_when_photoIdTemplateLacksMandatoryElements() {
-        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDTO.NAMESPACE,
+        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDataElements.NAMESPACE,
                 List.of("family_name", "given_name", "birth_date", "issue_date", "expiry_date", "issuing_country")));
 
         assertEquals(List.of("portrait", "issuing_authority", "age_over_18"),
@@ -507,16 +507,16 @@ class MsoMdocCredentialConfigValidatorTest {
     @Test
     void should_countOnlyTheIso23220Namespace_when_mandatoryElementsAreInAnotherNamespace() {
         // the Photo ID's own namespace, org.iso.23220.photoid.1, does not hold the Table C.1 elements
-        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate("org.iso.23220.photoid.1", PhotoIdDTO.mandatoryElements()));
+        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate("org.iso.23220.photoid.1", PhotoIdDataElements.MANDATORY));
 
-        assertEquals(PhotoIdDTO.mandatoryElements(), MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
+        assertEquals(PhotoIdDataElements.MANDATORY, MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
     }
 
     @Test
     void should_reject_when_photoIdTemplateDeclaresAnElementTwice() {
-        List<String> elements = new java.util.ArrayList<>(PhotoIdDTO.mandatoryElements());
+        List<String> elements = new java.util.ArrayList<>(PhotoIdDataElements.MANDATORY);
         elements.add("family_name");
-        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDTO.NAMESPACE, elements));
+        CredentialConfigurationDTO config = photoIdConfig(mdlTemplate(PhotoIdDataElements.NAMESPACE, elements));
 
         CertifyException exception = assertThrows(CertifyException.class,
                 () -> MsoMdocCredentialConfigValidator.requireElementFields(config, "DataProvider"));
@@ -539,10 +539,10 @@ class MsoMdocCredentialConfigValidatorTest {
 
     @Test
     void should_reportMandatoryElementAsMissing_when_photoIdTemplateSetsItToNull() {
-        Map<String, String> elements = valuesOf(PhotoIdDTO.mandatoryElements());
+        Map<String, String> elements = valuesOf(PhotoIdDataElements.MANDATORY);
         elements.put("portrait", "null");
         elements.put("age_over_18", "null");
-        CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDTO.NAMESPACE, elements));
+        CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDataElements.NAMESPACE, elements));
 
         assertEquals(List.of("portrait", "age_over_18"),
                 MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider"));
@@ -551,10 +551,10 @@ class MsoMdocCredentialConfigValidatorTest {
     @Test
     void should_reportNothing_when_onlyAnOptionalElementIsNullOrAMandatoryOneIsAnUnquotedReference() {
         // an unquoted ${portrait} may render as null, but that is only known at issuance
-        Map<String, String> elements = valuesOf(PhotoIdDTO.mandatoryElements());
+        Map<String, String> elements = valuesOf(PhotoIdDataElements.MANDATORY);
         elements.put("nationality", "null");
         elements.put("portrait", "${portrait}");
-        CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDTO.NAMESPACE, elements));
+        CredentialConfigurationDTO config = photoIdConfig(templateWithValues(PhotoIdDataElements.NAMESPACE, elements));
 
         assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(config, "DataProvider").isEmpty());
     }
@@ -573,7 +573,7 @@ class MsoMdocCredentialConfigValidatorTest {
 
     @Test
     void should_notCheckPhotoIdElements_when_docTypeIsNotPhotoIdOrPluginModeIsVcIssuance() {
-        String template = mdlTemplate(PhotoIdDTO.NAMESPACE, List.of("family_name"));
+        String template = mdlTemplate(PhotoIdDataElements.NAMESPACE, List.of("family_name"));
         CredentialConfigurationDTO otherDocType = photoIdConfig(template);
         otherDocType.setDocType("org.example.custom.document");
 
@@ -584,14 +584,14 @@ class MsoMdocCredentialConfigValidatorTest {
 
     @Test
     void should_notCheckPhotoIdElements_when_theyAreOnlyKnownOnceRendered() {
-        for (String template : List.of("#if($x){\"nameSpaces\": {}}#end", "{\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ${elements}}}")) {
+        for (String template : List.of("#if($x){\"nameSpaces\": {}}#end", "{\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ${elements}}}")) {
             assertTrue(MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(photoIdConfig(base64(template)), "DataProvider").isEmpty());
         }
     }
 
     private static CredentialConfigurationDTO photoIdConfig(String vcTemplate) {
         CredentialConfigurationDTO config = mdlConfig(vcTemplate);
-        config.setDocType(PhotoIdDTO.DOC_TYPE);
+        config.setDocType(PhotoIdDataElements.DOC_TYPE);
         return config;
     }
 
@@ -695,7 +695,7 @@ class MsoMdocCredentialConfigValidatorTest {
     @Test
     void should_accept_when_templateDocTypeIsThePlaceholderOrTheConfiguredDocType() {
         // ${_doctype} renders as the configured doctype; any other reference can't be judged before rendering
-        for (String docType : List.of("\"${_doctype}\"", "\"" + PhotoIdDTO.DOC_TYPE + "\"", "\"${docType}\"", "${docType}")) {
+        for (String docType : List.of("\"${_doctype}\"", "\"" + PhotoIdDataElements.DOC_TYPE + "\"", "\"${docType}\"", "${docType}")) {
             CredentialConfigurationDTO config = photoIdConfig(base64("{\"docType\": " + docType + ", \"nameSpaces\": {}}"));
             assertDoesNotThrow(() -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(config, "DataProvider"), docType);
         }
@@ -711,7 +711,7 @@ class MsoMdocCredentialConfigValidatorTest {
                     () -> MsoMdocCredentialConfigValidator.requireDocTypeMatches(config, "DataProvider"), docType);
             assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
             assertEquals("The template's docType must be \"${_doctype}\" or the configured doctype, "
-                    + PhotoIdDTO.DOC_TYPE + ".", exception.getMessage());
+                    + PhotoIdDataElements.DOC_TYPE + ".", exception.getMessage());
         }
     }
 

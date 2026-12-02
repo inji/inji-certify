@@ -14,9 +14,9 @@ import io.mosip.certify.api.dto.VCResult;
 import io.mosip.certify.config.MDocConfig;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
-import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.utils.MDocProcessor;
+import io.mosip.certify.utils.PhotoIdDataElements;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
@@ -24,7 +24,6 @@ import io.mosip.kernel.signature.dto.CoseSignRequestDto;
 import io.mosip.kernel.signature.dto.CoseSignResponseDto;
 import io.mosip.kernel.signature.service.CoseSignatureService;
 import io.mosip.kernel.signature.service.SignatureService;
-import jakarta.validation.Validation;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
@@ -94,8 +93,7 @@ public class MDocCredentialPhotoIdTest {
     @Before
     public void setUp() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
-        MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService,
-                Validation.buildDefaultValidatorFactory().getValidator());
+        MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService);
         mDocCredential = new MDocCredential(vcFormatter, mock(SignatureService.class), coseSignatureService, objectMapper, processor);
 
         issuerKey = p256KeyPair();
@@ -116,7 +114,7 @@ public class MDocCredentialPhotoIdTest {
     public void should_issueAPhotoIdThatDecodesAsTheSpecificationRequires_when_photoIdTemplateIsRendered() throws Exception {
         Map<String, Object> templateParams = holderParams();
         when(vcFormatter.format(templateParams)).thenReturn(renderedPhotoIdTemplate("Doe", true));
-        when(vcFormatter.getDocType(TEMPLATE_NAME)).thenReturn(PhotoIdDTO.DOC_TYPE);
+        when(vcFormatter.getDocType(TEMPLATE_NAME)).thenReturn(PhotoIdDataElements.DOC_TYPE);
 
         String vcToSign = mDocCredential.createCredential(templateParams, TEMPLATE_NAME);
         VCResult<?> result = mDocCredential.addProof(vcToSign, null, "ES256", APP_ID, REF_ID, "did:example:issuer", null);
@@ -135,7 +133,7 @@ public class MDocCredentialPhotoIdTest {
 
         // MSO: the Photo ID docType, and a device key that is the holder's proof key
         DataItem mso = decode(((ByteString) decode(payload)).getBytes());
-        assertEquals(new UnicodeString(PhotoIdDTO.DOC_TYPE), get(mso, "docType"));
+        assertEquals(new UnicodeString(PhotoIdDataElements.DOC_TYPE), get(mso, "docType"));
         assertEquals(new UnicodeString("SHA-256"), get(mso, "digestAlgorithm"));
         co.nstant.in.cbor.model.Map deviceKey = (co.nstant.in.cbor.model.Map) get(get(mso, "deviceKeyInfo"), "deviceKey");
         assertArrayEquals(coordinate(holderKey.getW().getAffineX()), ((ByteString) deviceKey.get(new NegativeInteger(-2))).getBytes());
@@ -143,12 +141,12 @@ public class MDocCredentialPhotoIdTest {
 
         // every element matches its digest in the MSO, in both namespaces
         Map<String, Map<String, DataItem>> elements = elementsCheckingDigests(issuerSigned, get(mso, "valueDigests"));
-        assertEquals(List.of(PhotoIdDTO.NAMESPACE, PHOTO_ID_PROFILE_NAMESPACE).stream().sorted().toList(),
+        assertEquals(List.of(PhotoIdDataElements.NAMESPACE, PHOTO_ID_PROFILE_NAMESPACE).stream().sorted().toList(),
                 elements.keySet().stream().sorted().toList());
 
         // org.iso.23220.1: every mandatory element, encoded as ISO/IEC TS 23220-4 Annex C requires
-        Map<String, DataItem> core = elements.get(PhotoIdDTO.NAMESPACE);
-        assertTrue(core.keySet().containsAll(PhotoIdDTO.mandatoryElements()));
+        Map<String, DataItem> core = elements.get(PhotoIdDataElements.NAMESPACE);
+        assertTrue(core.keySet().containsAll(PhotoIdDataElements.MANDATORY));
         assertEquals(new UnicodeString("Doe"), core.get("family_name"));
         assertEquals(new UnicodeString("John"), core.get("given_name"));
         assertEquals(new ByteString(JPEG), core.get("portrait"));
@@ -187,14 +185,14 @@ public class MDocCredentialPhotoIdTest {
         // the Photo ID checks select on it, so without this check the invalid ageOver18 below would be signed
         Map<String, Object> templateParams = holderParams();
         when(vcFormatter.format(templateParams)).thenReturn(
-                renderedPhotoIdTemplate("Doe", "true").replace(PhotoIdDTO.DOC_TYPE, "org.example.custom.document"));
-        when(vcFormatter.getDocType(TEMPLATE_NAME)).thenReturn(PhotoIdDTO.DOC_TYPE);
+                renderedPhotoIdTemplate("Doe", "true").replace(PhotoIdDataElements.DOC_TYPE, "org.example.custom.document"));
+        when(vcFormatter.getDocType(TEMPLATE_NAME)).thenReturn(PhotoIdDataElements.DOC_TYPE);
 
         CertifyException exception = assertThrows(CertifyException.class,
                 () -> mDocCredential.createCredential(templateParams, TEMPLATE_NAME));
 
         assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
-        assertEquals("The rendered docType must be the configured doctype, " + PhotoIdDTO.DOC_TYPE + ".", exception.getMessage());
+        assertEquals("The rendered docType must be the configured doctype, " + PhotoIdDataElements.DOC_TYPE + ".", exception.getMessage());
         verify(coseSignatureService, never()).coseSign1(any());
     }
 
@@ -214,11 +212,11 @@ public class MDocCredentialPhotoIdTest {
         core.add(element("portrait_capture_date", "2026-01-10T15:00:00+05:30"));
         core.add(element("nationality", null));
         Map<String, Object> nameSpaces = new LinkedHashMap<>();
-        nameSpaces.put(PhotoIdDTO.NAMESPACE, core);
+        nameSpaces.put(PhotoIdDataElements.NAMESPACE, core);
         nameSpaces.put(PHOTO_ID_PROFILE_NAMESPACE, List.of(element("person_id", "PID2154189532")));
 
         Map<String, Object> template = new LinkedHashMap<>();
-        template.put("docType", PhotoIdDTO.DOC_TYPE);
+        template.put("docType", PhotoIdDataElements.DOC_TYPE);
         template.put("validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"));
         template.put("nameSpaces", nameSpaces);
         return new ObjectMapper().writeValueAsString(template);

@@ -12,11 +12,8 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
-import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.util.MdocValueUtils;
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validator;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CoseSignRequestDto;
 import io.mosip.kernel.signature.service.CoseSignatureService;
@@ -89,9 +86,6 @@ public class MDocProcessor {
 
     private final KeymanagerService keymanagerService;
 
-    /** Checks the Photo ID elements through PhotoIdDTO. */
-    private final Validator validator;
-
     /** The time the validityInfo dates are taken from. */
     private final Clock clock;
 
@@ -99,9 +93,8 @@ public class MDocProcessor {
     public MDocProcessor(ObjectMapper objectMapper,
                          MDocConfig mDocConfig,
                          CoseSignatureService coseSignatureService,
-                         KeymanagerService keymanagerService,
-                         Validator validator) {
-        this(objectMapper, mDocConfig, coseSignatureService, keymanagerService, validator, Clock.systemUTC());
+                         KeymanagerService keymanagerService) {
+        this(objectMapper, mDocConfig, coseSignatureService, keymanagerService, Clock.systemUTC());
     }
 
     /** With the clock the validityInfo dates are taken from, so that tests can fix the time. */
@@ -109,13 +102,11 @@ public class MDocProcessor {
                   MDocConfig mDocConfig,
                   CoseSignatureService coseSignatureService,
                   KeymanagerService keymanagerService,
-                  Validator validator,
                   Clock clock) {
         this.objectMapper = objectMapper;
         this.mDocConfig = mDocConfig;
         this.coseSignatureService = coseSignatureService;
         this.keymanagerService = keymanagerService;
-        this.validator = validator;
         this.clock = clock;
     }
 
@@ -481,8 +472,8 @@ public class MDocProcessor {
      */
     private void requireValidElements(String docType, Map<String, Object> nameSpaces) {
         requireValidNamespaceElements(nameSpaces, MdlDataElements.NAMESPACE, MDocProcessor::requireValidMdlElement);
-        if (PhotoIdDTO.DOC_TYPE.equals(docType)) {
-            requireValidPhotoIdElements(nameSpaces);
+        if (PhotoIdDataElements.DOC_TYPE.equals(docType)) {
+            requireValidNamespaceElements(nameSpaces, PhotoIdDataElements.NAMESPACE, MDocProcessor::requireValidPhotoIdElement);
         }
     }
 
@@ -493,36 +484,8 @@ public class MDocProcessor {
     private static boolean isMandatory(String docType, String namespace, String identifier) {
         return (MdlDataElements.DOC_TYPE.equals(docType) && MdlDataElements.NAMESPACE.equals(namespace)
                 && MdlDataElements.MANDATORY.contains(identifier))
-                || (PhotoIdDTO.DOC_TYPE.equals(docType) && PhotoIdDTO.NAMESPACE.equals(namespace)
-                && PhotoIdDTO.mandatoryElements().contains(identifier));
-    }
-
-    /**
-     * The org.iso.23220.1 elements of a Photo ID (docType org.iso.23220.photoid.1) are mapped by element
-     * identifier onto a PhotoIdDTO, whose validation (PhotoIdValidator) checks each value against the encoding
-     * ISO/IEC TS 23220-4, Annex C gives its element. The first invalid element in template order fails
-     * issuance. A missing mandatory element is checked on Add and Update of the configuration, and a null one
-     * by processNamespaceItems. Other
-     * documents that use the generic org.iso.23220.1 namespace are not checked against the Photo ID profile.
-     */
-    private void requireValidPhotoIdElements(Map<String, Object> nameSpaces) {
-        if (!(nameSpaces.get(PhotoIdDTO.NAMESPACE) instanceof List<?> elements)) {
-            return;
-        }
-        Map<String, Object> values = new LinkedHashMap<>();
-        for (Object element : elements) {
-            Map<?, ?> item = (Map<?, ?>) element;
-            values.put((String) item.get(Constants.ELEMENT_IDENTIFIER), item.get(Constants.ELEMENT_VALUE));
-        }
-        Map<String, String> errors = new HashMap<>();
-        for (ConstraintViolation<PhotoIdDTO> violation : validator.validate(objectMapper.convertValue(values, PhotoIdDTO.class))) {
-            errors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
-        }
-        for (String identifier : values.keySet()) {
-            if (errors.containsKey(identifier)) {
-                throw new IllegalArgumentException(errors.get(identifier));
-            }
-        }
+                || (PhotoIdDataElements.DOC_TYPE.equals(docType) && PhotoIdDataElements.NAMESPACE.equals(namespace)
+                && PhotoIdDataElements.MANDATORY.contains(identifier));
     }
 
     private static void requireValidNamespaceElements(Map<String, Object> nameSpaces, String namespace,
@@ -571,11 +534,77 @@ public class MDocProcessor {
         }
     }
 
+    /**
+     * ISO/IEC TS 23220-4, Annex C and TS 23220-2, for the org.iso.23220.1 elements of a Photo ID: text
+     * elements must be text; issue_date and expiry_date a date (YYYY-MM-DD), not a date-time as the mDL
+     * allows; portrait_capture_date a date-time; birth_date a date, alone or in a birth_date map; portrait
+     * base64 text of a JPEG or JPEG2000 image; age_in_years and age_birth_year unsigned integers; sex an
+     * ISO/IEC 5218 code; and every age_over_NN a boolean. A value the template tagged itself counts as the
+     * matching form. The messages leave the value out so that a holder's data does not end up in the logs.
+     */
+    private static void requireValidPhotoIdElement(String identifier, Object value) {
+        if (PhotoIdDataElements.TEXT.contains(identifier)) {
+            if (!(value instanceof String)) {
+                // a number or any other non-text value would be encoded as another CBOR type, so it is rejected
+                throw new IllegalArgumentException(identifier + " must be text");
+            }
+        } else if (PhotoIdDataElements.BIRTH_DATE.equals(identifier)) {
+            requirePhotoIdBirthDate(value);
+        } else if (PhotoIdDataElements.FULL_DATE.contains(identifier)) {
+            if (!isFullDate(value)) {
+                throw new IllegalArgumentException(identifier + " must be a full-date (YYYY-MM-DD)");
+            }
+        } else if (PhotoIdDataElements.TDATE.contains(identifier)) {
+            if (tdate(value) == null) {
+                throw new IllegalArgumentException(identifier + " must be an RFC 3339 date-time");
+            }
+        } else if (PhotoIdDataElements.PORTRAIT.equals(identifier)) {
+            requireByteString(identifier, value, true);
+        } else if (PhotoIdDataElements.UNSIGNED_INTEGER.contains(identifier)) {
+            if (!((value instanceof Integer i && i >= 0) || (value instanceof Long l && l >= 0)
+                    || (value instanceof BigInteger b && b.signum() >= 0))) {
+                throw new IllegalArgumentException(identifier + " must be an unsigned integer");
+            }
+        } else if (PhotoIdDataElements.SEX.equals(identifier)) {
+            // a quoted "1" is text, and any other number, a negative one included, is not an ISO/IEC 5218 code
+            if (!((value instanceof Integer || value instanceof Long || value instanceof BigInteger)
+                    && PhotoIdDataElements.ISO_5218_CODES.contains(value.toString()))) {
+                throw new IllegalArgumentException(identifier + " must be 0, 1, 2 or 9 (ISO/IEC 5218)");
+            }
+        } else if (PhotoIdDataElements.isAgeOver(identifier) && !(value instanceof Boolean)) {
+            // a quoted "true" is text, which a verifier reading the attestation would not accept as one
+            throw new IllegalArgumentException(identifier + " must be a boolean (true or false), not text or a number");
+        }
+    }
+
+    /**
+     * ISO/IEC TS 23220-2, 6.3.1.1.3: a full-date, or a map with a full-date birth_date, an optional
+     * approximate_mask of eight digits, each 0 or 1, and no other keys.
+     */
+    private static void requirePhotoIdBirthDate(Object value) {
+        String invalid = "birth_date must be a full-date (YYYY-MM-DD) or a map with a full-date birth_date"
+                + " and an optional approximate_mask";
+        if (!(value instanceof Map<?, ?> map) || map.containsKey(Constants.__CBOR_TAG)) {
+            if (!isFullDate(value)) {
+                throw new IllegalArgumentException(invalid);
+            }
+            return;
+        }
+        if (!PhotoIdDataElements.BIRTH_DATE_KEYS.containsAll(map.keySet())
+                || !isFullDate(map.get(PhotoIdDataElements.BIRTH_DATE))) {
+            throw new IllegalArgumentException(invalid);
+        }
+        if (map.containsKey(PhotoIdDataElements.APPROXIMATE_MASK)
+                && !(map.get(PhotoIdDataElements.APPROXIMATE_MASK) instanceof String mask && mask.matches("[01]{8}"))) {
+            throw new IllegalArgumentException("birth_date: approximate_mask must be 8 digits, each 0 or 1");
+        }
+    }
+
     /** A checked birth_date: the full-date, alone or inside the map, becomes tag 1004. */
     private static Object asPhotoIdBirthDate(Object value) {
         if (value instanceof Map<?, ?> map && !map.containsKey(Constants.__CBOR_TAG)) {
             Map<Object, Object> encoded = new HashMap<>(map);
-            encoded.put(PhotoIdDTO.BIRTH_DATE, asFullDate(map.get(PhotoIdDTO.BIRTH_DATE)));
+            encoded.put(PhotoIdDataElements.BIRTH_DATE, asFullDate(map.get(PhotoIdDataElements.BIRTH_DATE)));
             return encoded;
         }
         return asFullDate(value);
@@ -605,7 +634,7 @@ public class MDocProcessor {
         if (MdlDataElements.NAMESPACE.equals(namespace)) {
             return encodeMdlElement(element);
         }
-        if (PhotoIdDTO.DOC_TYPE.equals(docType) && PhotoIdDTO.NAMESPACE.equals(namespace)) {
+        if (PhotoIdDataElements.DOC_TYPE.equals(docType) && PhotoIdDataElements.NAMESPACE.equals(namespace)) {
             return encodePhotoIdElement(element);
         }
         return element;
@@ -621,13 +650,13 @@ public class MDocProcessor {
         String identifier = (String) element.get(Constants.ELEMENT_IDENTIFIER);
         Object value = element.get(Constants.ELEMENT_VALUE);
         Object encoded = value;
-        if (PhotoIdDTO.BIRTH_DATE.equals(identifier)) {
+        if (PhotoIdDataElements.BIRTH_DATE.equals(identifier)) {
             encoded = asPhotoIdBirthDate(value);
-        } else if (PhotoIdDTO.ISSUE_DATE.equals(identifier) || PhotoIdDTO.EXPIRY_DATE.equals(identifier)) {
+        } else if (PhotoIdDataElements.FULL_DATE.contains(identifier)) {
             encoded = asFullDate(value);
-        } else if (PhotoIdDTO.PORTRAIT_CAPTURE_DATE.equals(identifier)) {
+        } else if (PhotoIdDataElements.TDATE.contains(identifier)) {
             encoded = createCBORTaggedDateTime(tdate(value).format(VALIDITY_INFO_DATETIME_FORMATTER));
-        } else if (PhotoIdDTO.PORTRAIT.equals(identifier)) {
+        } else if (PhotoIdDataElements.PORTRAIT.equals(identifier)) {
             encoded = decodeBase64(identifier, (String) value);
         }
         return withEncodedValue(element, value, encoded);

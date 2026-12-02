@@ -11,15 +11,12 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
-import io.mosip.certify.core.dto.PhotoIdDTO;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CoseSignRequestDto;
 import io.mosip.kernel.signature.dto.CoseSignResponseDto;
 import io.mosip.kernel.signature.service.CoseSignatureService;
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
@@ -68,7 +65,6 @@ public class MDocProcessorTest {
 
     private static final ZonedDateTime FIXED_NOW = ZonedDateTime.of(2026, 7, 20, 10, 0, 0, 0, ZoneOffset.UTC);
     /** The notBefore of a signing certificate generated well before the issuance day. */
-    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
     private static final ZonedDateTime CERT_NOT_BEFORE = ZonedDateTime.of(2026, 1, 1, 9, 15, 0, 0, ZoneOffset.UTC);
     private static final Map<String, Map<String, ? extends Serializable>> expectedValidityInfo = Map.of(
@@ -111,7 +107,7 @@ public class MDocProcessorTest {
 
     /** An MDocProcessor whose clock is fixed at the given time. */
     private MDocProcessor processorAt(ZonedDateTime now) {
-        return new MDocProcessor(objectMapper, mDocConfig, coseSignatureService, keymanagerService, VALIDATOR,
+        return new MDocProcessor(objectMapper, mDocConfig, coseSignatureService, keymanagerService,
                 Clock.fixed(now.toInstant(), ZoneOffset.UTC));
     }
 
@@ -1178,13 +1174,13 @@ public class MDocProcessorTest {
         String base64 = Base64.getEncoder().encodeToString(jpeg);
 
         for (String text : List.of(base64, "data:image/jpeg;base64," + base64)) {
-            assertEquals(new ByteString(jpeg), encodedElementValue(PhotoIdDTO.NAMESPACE, "portrait", text));
+            assertEquals(new ByteString(jpeg), encodedElementValue(PhotoIdDataElements.NAMESPACE, "portrait", text));
         }
     }
 
     @Test
     public void should_keepOtherElementsAsText_when_photoIdElementIsNotAByteString() throws Exception {
-        assertEquals(new UnicodeString("AQID"), encodedElementValue(PhotoIdDTO.NAMESPACE, "family_name", "AQID"));
+        assertEquals(new UnicodeString("AQID"), encodedElementValue(PhotoIdDataElements.NAMESPACE, "family_name", "AQID"));
     }
 
     @Test
@@ -1193,9 +1189,9 @@ public class MDocProcessorTest {
         byte[] codestream = {(byte) 0xFF, 0x4F, (byte) 0xFF, 0x51, 0x00};
 
         for (byte[] image : List.of(jpeg, codestream)) {
-            String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                     + "{\"elementIdentifier\": \"portrait\", \"elementValue\": \"" + Base64.getEncoder().encodeToString(image) + "\"}]}}";
             assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
         }
@@ -1214,7 +1210,7 @@ public class MDocProcessorTest {
     @Test
     public void should_encodeIssueAndExpiryDatesAsFullDates_when_photoIdTemplateCarriesDates() throws Exception {
         for (String identifier : List.of("issue_date", "expiry_date")) {
-            DataItem date = encodedElementValue(PhotoIdDTO.NAMESPACE, identifier, "2026-01-15");
+            DataItem date = encodedElementValue(PhotoIdDataElements.NAMESPACE, identifier, "2026-01-15");
             assertEquals(identifier, 1004, date.getTag().getValue());
             assertEquals(identifier, "2026-01-15", ((UnicodeString) date).getString());
         }
@@ -1224,7 +1220,7 @@ public class MDocProcessorTest {
     public void should_encodePortraitCaptureDateAsTdateInUtc_when_photoIdTemplateCarriesADateTime() throws Exception {
         // converted to UTC, without fractions of seconds, as the mDL dates are
         for (String text : List.of("2026-01-10T09:30:00Z", "2026-01-10T15:00:00.250+05:30")) {
-            DataItem captured = encodedElementValue(PhotoIdDTO.NAMESPACE, "portrait_capture_date", text);
+            DataItem captured = encodedElementValue(PhotoIdDataElements.NAMESPACE, "portrait_capture_date", text);
             assertEquals(text, 0, captured.getTag().getValue());
             assertEquals(text, "2026-01-10T09:30:00Z", ((UnicodeString) captured).getString());
         }
@@ -1232,7 +1228,7 @@ public class MDocProcessorTest {
 
     @Test
     public void should_encodeBirthDateAsFullDate_when_photoIdBirthDateIsADate() throws Exception {
-        DataItem birthDate = encodedElementValue(PhotoIdDTO.NAMESPACE, "birth_date", "1985-04-29");
+        DataItem birthDate = encodedElementValue(PhotoIdDataElements.NAMESPACE, "birth_date", "1985-04-29");
 
         assertEquals(1004, birthDate.getTag().getValue());
         assertEquals("1985-04-29", ((UnicodeString) birthDate).getString());
@@ -1241,7 +1237,7 @@ public class MDocProcessorTest {
     @Test
     public void should_tagTheDateInsideTheMap_when_photoIdBirthDateIsABirthDateMap() throws Exception {
         // ISO/IEC TS 23220-2, 6.3.1.1.3: the date inside the map is a full-date, the mask stays text
-        co.nstant.in.cbor.model.Map birthDate = (co.nstant.in.cbor.model.Map) encodedElementValue(PhotoIdDTO.NAMESPACE,
+        co.nstant.in.cbor.model.Map birthDate = (co.nstant.in.cbor.model.Map) encodedElementValue(PhotoIdDataElements.NAMESPACE,
                 "birth_date", Map.of("birth_date", "1985-01-01", "approximate_mask", "00001111"));
 
         DataItem date = birthDate.get(new UnicodeString("birth_date"));
@@ -1255,9 +1251,9 @@ public class MDocProcessorTest {
 
     @Test
     public void should_acceptBirthDateMap_when_itHasNoApproximateMask() throws Exception {
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                 + "{\"elementIdentifier\": \"birth_date\", \"elementValue\": {\"birth_date\": \"1985-04-29\"}}]}}";
 
         assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
@@ -1284,15 +1280,15 @@ public class MDocProcessorTest {
 
     @Test
     public void should_acceptAndEncodeAsCborBoolean_when_photoIdAgeOverIsABoolean() throws Exception {
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                 + "{\"elementIdentifier\": \"age_over_18\", \"elementValue\": true},"
                 + "{\"elementIdentifier\": \"age_over_65\", \"elementValue\": false}]}}";
 
         assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
-        assertEquals(SimpleValue.TRUE, encodedElementValue(PhotoIdDTO.NAMESPACE, "age_over_18", true));
-        assertEquals(SimpleValue.FALSE, encodedElementValue(PhotoIdDTO.NAMESPACE, "age_over_65", false));
+        assertEquals(SimpleValue.TRUE, encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_over_18", true));
+        assertEquals(SimpleValue.FALSE, encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_over_65", false));
     }
 
     @Test
@@ -1309,9 +1305,9 @@ public class MDocProcessorTest {
     @Test
     public void should_reject_when_photoIdAgeOverIsFollowedByAnElementNamedOtherElements() {
         // otherElements is the DTO's catch-all map; an element with that name must not replace it and hide age_over_21
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                 + "{\"elementIdentifier\": \"age_over_21\", \"elementValue\": \"yes\"},"
                 + "{\"elementIdentifier\": \"otherElements\", \"elementValue\": {\"x\": 1}}]}}";
 
@@ -1325,9 +1321,9 @@ public class MDocProcessorTest {
     @Test
     public void should_accept_when_photoIdAgeInYearsAndBirthYearAreUnsignedIntegers() throws Exception {
         for (Object value : List.of(0, 41, 1985L, new BigInteger("18446744073709551615"))) {
-            String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                     + "{\"elementIdentifier\": \"age_in_years\", \"elementValue\": " + value + "},"
                     + "{\"elementIdentifier\": \"age_birth_year\", \"elementValue\": " + value + "}]}}";
             assertNotNull(String.valueOf(value), mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
@@ -1348,9 +1344,9 @@ public class MDocProcessorTest {
     @Test
     public void should_accept_when_photoIdSexIsAnIso5218Code() throws Exception {
         for (int value : List.of(0, 1, 2, 9)) {
-            String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                     + "{\"elementIdentifier\": \"sex\", \"elementValue\": " + value + "}]}}";
             assertNotNull(String.valueOf(value), mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
         }
@@ -1369,28 +1365,28 @@ public class MDocProcessorTest {
         // org.iso.23220.1 is the generic ISO/IEC TS 23220-2 namespace; the Annex C Photo ID rules apply only to a Photo ID
         String template = "{\"docType\": \"org.example.other.1\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                 + "{\"elementIdentifier\": \"issue_date\", \"elementValue\": \"2026-01-15T10:00:00Z\"},"
                 + "{\"elementIdentifier\": \"sex\", \"elementValue\": 3},"
                 + "{\"elementIdentifier\": \"age_over_18\", \"elementValue\": \"yes\"}]}}";
         assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
         assertEquals("issue_date must be a full-date (YYYY-MM-DD)",
-                rejectionMessage(PhotoIdDTO.DOC_TYPE, PhotoIdDTO.NAMESPACE, "issue_date", "2026-01-15T10:00:00Z"));
+                rejectionMessage(PhotoIdDataElements.DOC_TYPE, PhotoIdDataElements.NAMESPACE, "issue_date", "2026-01-15T10:00:00Z"));
     }
 
     @Test
     public void should_notEncodeAsPhotoId_when_docTypeIsNotPhotoId() throws Exception {
         String otherDocType = "org.example.other.1";
-        assertEquals(new UnicodeString("2026-01-15"), encodedElementValue(otherDocType, PhotoIdDTO.NAMESPACE, "issue_date", "2026-01-15"));
-        assertEquals(new UnicodeString("AQID"), encodedElementValue(otherDocType, PhotoIdDTO.NAMESPACE, "portrait", "AQID"));
-        assertEquals(1004, encodedElementValue(PhotoIdDTO.DOC_TYPE, PhotoIdDTO.NAMESPACE, "issue_date", "2026-01-15").getTag().getValue());
+        assertEquals(new UnicodeString("2026-01-15"), encodedElementValue(otherDocType, PhotoIdDataElements.NAMESPACE, "issue_date", "2026-01-15"));
+        assertEquals(new UnicodeString("AQID"), encodedElementValue(otherDocType, PhotoIdDataElements.NAMESPACE, "portrait", "AQID"));
+        assertEquals(1004, encodedElementValue(PhotoIdDataElements.DOC_TYPE, PhotoIdDataElements.NAMESPACE, "issue_date", "2026-01-15").getTag().getValue());
     }
 
     @Test
     public void should_keepNegativeIntegers_when_elementIsOutsideThePhotoIdUnsignedElements() throws Exception {
         // only age_in_years and age_birth_year in org.iso.23220.1 must be unsigned; other elements and namespaces keep signed integers
         assertEquals(new NegativeInteger(-1), encodedElementValue("org.example.custom", "age_in_years", -1));
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                 + "\"nameSpaces\": {\"org.example.custom\": [{\"elementIdentifier\": \"age_in_years\", \"elementValue\": -1}]}}";
         assertNotNull(mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
@@ -1400,10 +1396,10 @@ public class MDocProcessorTest {
     public void should_notCheckAsAgeOver_when_identifierOnlyLooksLikeOne() throws Exception {
         // age_over_NN has exactly two digits; anything else is an ordinary element
         for (String identifier : List.of("age_over_100", "age_over_x", "age_over_1")) {
-            assertEquals(identifier, new UnicodeString("yes"), encodedElementValue(PhotoIdDTO.NAMESPACE, identifier, "yes"));
-            String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+            assertEquals(identifier, new UnicodeString("yes"), encodedElementValue(PhotoIdDataElements.NAMESPACE, identifier, "yes"));
+            String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
-                    + "\"nameSpaces\": {\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                    + "\"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                     + "{\"elementIdentifier\": \"" + identifier + "\", \"elementValue\": \"yes\"}]}}";
             assertNotNull(identifier, mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE));
         }
@@ -1411,8 +1407,79 @@ public class MDocProcessorTest {
 
     @Test
     public void should_keepADateAsText_when_photoIdElementIsNotADateElement() throws Exception {
-        DataItem value = encodedElementValue(PhotoIdDTO.NAMESPACE, "document_number", "2026-01-15");
+        DataItem value = encodedElementValue(PhotoIdDataElements.NAMESPACE, "document_number", "2026-01-15");
         assertFalse(value.hasTag());
+    }
+
+    @Test
+    public void should_acceptPhotoIdDates_when_theTemplateTaggedThemItself() throws Exception {
+        Map<String, Object> elements = new LinkedHashMap<>();
+        elements.put("issue_date", Map.of("__cbor_tag", 1004, "__cbor_value", "2026-01-15"));
+        elements.put("expiry_date", Map.of("__cbor_tag", 1004, "__cbor_value", "2036-01-14"));
+        elements.put("birth_date", Map.of("__cbor_tag", 1004, "__cbor_value", "1985-04-29"));
+        elements.put("portrait_capture_date", Map.of("__cbor_tag", 0, "__cbor_value", "2026-01-10T09:30:00Z"));
+
+        assertNotNull(processPhotoId(elements));
+    }
+
+    @Test
+    public void should_reject_when_aPhotoIdTextElementIsNotText() {
+        // ISO/IEC TS 23220-2, Table 2: these are tstr; a number from an unquoted reference is not converted
+        for (String identifier : PhotoIdDataElements.TEXT) {
+            for (Object value : List.of(42, 4.2, true, Map.of("name", "Doe"), List.of("Doe"))) {
+                assertEquals(identifier + "=" + value, identifier + " must be text", photoIdRejectionMessage(identifier, value));
+            }
+        }
+    }
+
+    @Test
+    public void should_failOnTheFirstInvalidPhotoIdElement_when_severalAreInvalid() {
+        // the first invalid element in template order fails issuance
+        Map<String, Object> elements = new LinkedHashMap<>();
+        elements.put("family_name", "Doe");
+        elements.put("age_over_18", "true");
+        elements.put("issue_date", "2026-01-15T00:00:00Z");
+        elements.put("age_in_years", -1);
+
+        CertifyException exception = assertThrows(CertifyException.class, () -> processPhotoId(elements));
+        assertEquals("Error processing templated JSON: age_over_18 must be a boolean (true or false), not text or a number",
+                exception.getMessage());
+    }
+
+    @Test
+    public void should_notCheckPhotoIdElements_when_theyHaveNoRule() throws Exception {
+        // document_number may look like a date: only elements with a rule are checked
+        Map<String, Object> elements = new LinkedHashMap<>();
+        elements.put("document_number", "2026-01-15");
+        elements.put("nationality", "IN");
+        elements.put("resident_address", Map.of("street", "MG Road"));
+
+        assertNotNull(processPhotoId(elements));
+    }
+
+    @Test
+    public void should_listThePhotoIdMandatoryElementsInTableC1Order_when_read() {
+        assertEquals(List.of("family_name", "given_name", "birth_date", "portrait", "issue_date", "expiry_date",
+                "issuing_authority", "issuing_country", "age_over_18"), PhotoIdDataElements.MANDATORY);
+        assertEquals(List.of("portrait", "issuing_authority", "age_over_18"), PhotoIdDataElements.missingMandatory(
+                List.of("family_name", "given_name", "birth_date", "issue_date", "expiry_date", "issuing_country", "nationality")));
+        assertEquals(List.of(), PhotoIdDataElements.missingMandatory(PhotoIdDataElements.MANDATORY));
+    }
+
+    /** processTemplatedJson on a Photo ID whose org.iso.23220.1 namespace holds these elements, in this order. */
+    private Map<String, Object> processPhotoId(Map<String, Object> elements) throws Exception {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Map.Entry<String, Object> element : elements.entrySet()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("elementIdentifier", element.getKey());
+            item.put("elementValue", element.getValue());
+            items.add(item);
+        }
+        Map<String, Object> template = new LinkedHashMap<>();
+        template.put("docType", PhotoIdDataElements.DOC_TYPE);
+        template.put("validityInfo", Map.of("signed", "${_signed}", "validFrom", "${_validFrom}", "validUntil", "${_validUntil}"));
+        template.put("nameSpaces", Map.of(PhotoIdDataElements.NAMESPACE, items));
+        return mDocProcessor.processTemplatedJson(new ObjectMapper().writeValueAsString(template), new HashMap<>(), CERT_NOT_BEFORE);
     }
 
     @Test
@@ -1436,10 +1503,10 @@ public class MDocProcessorTest {
 
     @Test
     public void should_leaveOutElement_when_itsValueIsNull() throws Exception {
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                 + "\"nameSpaces\": {"
-                + "\"" + PhotoIdDTO.NAMESPACE + "\": ["
+                + "\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                 + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"},"
                 + "{\"elementIdentifier\": \"nationality\", \"elementValue\": null},"
                 + "{\"elementIdentifier\": \"portrait_capture_date\", \"elementValue\": null}],"
@@ -1449,7 +1516,7 @@ public class MDocProcessorTest {
         Map<String, Object> nameSpaces = (Map<String, Object>)
                 mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
 
-        List<Map<String, Object>> elements = (List<Map<String, Object>>) nameSpaces.get(PhotoIdDTO.NAMESPACE);
+        List<Map<String, Object>> elements = (List<Map<String, Object>>) nameSpaces.get(PhotoIdDataElements.NAMESPACE);
         assertEquals(List.of("family_name"), elements.stream().map(element -> element.get("elementIdentifier")).toList());
         // a namespace left without elements is left out
         assertFalse(nameSpaces.containsKey("org.iso.23220.photoid.1"));
@@ -1462,7 +1529,7 @@ public class MDocProcessorTest {
             assertEquals(identifier, identifier + " is a mandatory element and must not be null",
                     rejectionMessage(MdlDataElements.DOC_TYPE, MdlDataElements.NAMESPACE, identifier, null));
         }
-        for (String identifier : PhotoIdDTO.mandatoryElements()) {
+        for (String identifier : PhotoIdDataElements.MANDATORY) {
             assertEquals(identifier, identifier + " is a mandatory element and must not be null",
                     photoIdRejectionMessage(identifier, null));
         }
@@ -1471,7 +1538,7 @@ public class MDocProcessorTest {
     @Test
     public void should_leaveOutElement_when_aMandatoryIdentifierIsNullInAnotherDocument() throws Exception {
         // the mandatory lists belong to the mDL and Photo ID docTypes, not to their namespaces
-        for (String namespace : List.of(MdlDataElements.NAMESPACE, PhotoIdDTO.NAMESPACE)) {
+        for (String namespace : List.of(MdlDataElements.NAMESPACE, PhotoIdDataElements.NAMESPACE)) {
             String template = "{\"docType\": \"org.example.other.1\","
                     + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                     + "\"nameSpaces\": {\"" + namespace + "\": ["
@@ -1491,16 +1558,16 @@ public class MDocProcessorTest {
         BigInteger largest = new BigInteger("18446744073709551615"); // 2^64 - 1
         BigInteger smallest = new BigInteger("-18446744073709551616"); // -2^64
 
-        DataItem large = encodedElementValue(PhotoIdDTO.NAMESPACE, "age_in_years", largest);
-        DataItem small = encodedElementValue(PhotoIdDTO.NAMESPACE, "age_in_years", smallest);
+        DataItem large = encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_in_years", largest);
+        DataItem small = encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_in_years", smallest);
 
         // plain CBOR integers, not text and not tagged bignums
         assertEquals(largest, ((UnsignedInteger) large).getValue());
         assertFalse(large.hasTag());
         assertEquals(smallest, ((NegativeInteger) small).getValue());
         assertFalse(small.hasTag());
-        assertEquals(new UnsignedInteger(41), encodedElementValue(PhotoIdDTO.NAMESPACE, "age_in_years", (short) 41));
-        assertEquals(new UnsignedInteger(9), encodedElementValue(PhotoIdDTO.NAMESPACE, "sex", (byte) 9));
+        assertEquals(new UnsignedInteger(41), encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_in_years", (short) 41));
+        assertEquals(new UnsignedInteger(9), encodedElementValue(PhotoIdDataElements.NAMESPACE, "sex", (byte) 9));
     }
 
     @Test
@@ -1517,14 +1584,14 @@ public class MDocProcessorTest {
     @Test
     public void should_reject_when_numberHasNoExactCborEncoding() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> encodedElementValue(PhotoIdDTO.NAMESPACE, "age_in_years", new BigDecimal("41.5")));
+                () -> encodedElementValue(PhotoIdDataElements.NAMESPACE, "age_in_years", new BigDecimal("41.5")));
         assertEquals("Unsupported number type: BigDecimal", exception.getMessage());
     }
 
     @Test
     public void should_rejectNamingTheElement_when_templateElementLacksItsIdentifierOrValue() {
         String valid = "{\"elementIdentifier\": \"given_name\", \"elementValue\": \"John\"}";
-        String path = "nameSpaces." + PhotoIdDTO.NAMESPACE + "[1]";
+        String path = "nameSpaces." + PhotoIdDataElements.NAMESPACE + "[1]";
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("{\"elementValue\": \"Doe\"}", path + ": elementIdentifier is missing");
         expected.put("{\"elementIdentifier\": \" \", \"elementValue\": \"Doe\"}", path + ": elementIdentifier is missing");
@@ -1533,13 +1600,13 @@ public class MDocProcessorTest {
         expected.put("\"family_name\"", path + " must be an object with elementIdentifier and elementValue");
 
         expected.forEach((element, message) -> assertEquals(element, message, templateRejectionMessage(
-                "{\"" + PhotoIdDTO.NAMESPACE + "\": [" + valid + ", " + element + "]}")));
+                "{\"" + PhotoIdDataElements.NAMESPACE + "\": [" + valid + ", " + element + "]}")));
     }
 
     @Test
     public void should_rejectNamingTheNamespace_when_nameSpacesOrANamespaceHasTheWrongShape() {
-        assertEquals("nameSpaces." + PhotoIdDTO.NAMESPACE + " must be an array of elements",
-                templateRejectionMessage("{\"" + PhotoIdDTO.NAMESPACE + "\": {\"family_name\": \"Doe\"}}"));
+        assertEquals("nameSpaces." + PhotoIdDataElements.NAMESPACE + " must be an array of elements",
+                templateRejectionMessage("{\"" + PhotoIdDataElements.NAMESPACE + "\": {\"family_name\": \"Doe\"}}"));
         assertEquals("nameSpaces must be an object mapping each namespace to its elements",
                 templateRejectionMessage("[{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]"));
     }
@@ -1547,7 +1614,7 @@ public class MDocProcessorTest {
     @Test
     public void should_reject_when_namespaceDeclaresAnElementIdentifierTwice() {
         // e.g. a template that renders its elements through ${elements}, which Add and Update can't check
-        for (String namespace : List.of(PhotoIdDTO.NAMESPACE, MDL_NAMESPACE)) {
+        for (String namespace : List.of(PhotoIdDataElements.NAMESPACE, MDL_NAMESPACE)) {
             assertEquals(namespace, "nameSpaces." + namespace + "[2]: elementIdentifier family_name is declared more than once in nameSpaces." + namespace,
                     templateRejectionMessage("{\"" + namespace + "\": ["
                             + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"},"
@@ -1559,32 +1626,32 @@ public class MDocProcessorTest {
     @Test
     public void should_accept_when_anIdentifierRepeatsInAnotherNamespace() throws Exception {
         // the same identifier may appear once in each namespace
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                 + "\"nameSpaces\": {"
-                + "\"" + PhotoIdDTO.NAMESPACE + "\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}],"
+                + "\"" + PhotoIdDataElements.NAMESPACE + "\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}],"
                 + "\"org.iso.23220.photoid.1\": [{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}}";
 
         Map<String, Object> nameSpaces = (Map<String, Object>)
                 mDocProcessor.processTemplatedJson(template, new HashMap<>(), CERT_NOT_BEFORE).get("nameSpaces");
 
-        assertEquals(1, ((List<?>) nameSpaces.get(PhotoIdDTO.NAMESPACE)).size());
+        assertEquals(1, ((List<?>) nameSpaces.get(PhotoIdDataElements.NAMESPACE)).size());
         assertEquals(1, ((List<?>) nameSpaces.get("org.iso.23220.photoid.1")).size());
     }
 
     @Test
     public void should_reject_when_anIdentifierRepeatsAndOneCopyIsNull() {
         // as on Add and Update, a null element counts towards duplicates
-        assertEquals("nameSpaces." + PhotoIdDTO.NAMESPACE + "[1]: elementIdentifier family_name is declared more than once in nameSpaces."
-                        + PhotoIdDTO.NAMESPACE,
-                templateRejectionMessage("{\"" + PhotoIdDTO.NAMESPACE + "\": ["
+        assertEquals("nameSpaces." + PhotoIdDataElements.NAMESPACE + "[1]: elementIdentifier family_name is declared more than once in nameSpaces."
+                        + PhotoIdDataElements.NAMESPACE,
+                templateRejectionMessage("{\"" + PhotoIdDataElements.NAMESPACE + "\": ["
                         + "{\"elementIdentifier\": \"family_name\", \"elementValue\": null},"
                         + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"Doe\"}]}"));
     }
 
     /** The reason processTemplatedJson rejects a Photo ID template with these nameSpaces. */
     private String templateRejectionMessage(String nameSpaces) {
-        String template = "{\"docType\": \"" + PhotoIdDTO.DOC_TYPE + "\","
+        String template = "{\"docType\": \"" + PhotoIdDataElements.DOC_TYPE + "\","
                 + "\"validityInfo\": {\"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\", \"signed\": \"${_signed}\"},"
                 + "\"nameSpaces\": " + nameSpaces + "}";
         CertifyException exception = assertThrows(CertifyException.class,
@@ -1594,7 +1661,7 @@ public class MDocProcessorTest {
     }
 
     private String photoIdRejectionMessage(String identifier, Object value) {
-        return rejectionMessage(PhotoIdDTO.DOC_TYPE, PhotoIdDTO.NAMESPACE, identifier, value);
+        return rejectionMessage(PhotoIdDataElements.DOC_TYPE, PhotoIdDataElements.NAMESPACE, identifier, value);
     }
 
     @Test
@@ -2299,7 +2366,7 @@ public class MDocProcessorTest {
         MDocConfig sha384Config = new MDocConfig();
         sha384Config.setDigestAlgorithm("SHA-384");
         sha384Config.validate();
-        MDocProcessor processor = new MDocProcessor(objectMapper, sha384Config, coseSignatureService, keymanagerService, VALIDATOR);
+        MDocProcessor processor = new MDocProcessor(objectMapper, sha384Config, coseSignatureService, keymanagerService);
         List<Map<String, Object>> elements = List.of(
                 createSaltedElement(3, "family_name", "Doe"),
                 createSaltedElement(11, "birth_date", "1990-08-25"));
@@ -2439,7 +2506,7 @@ public class MDocProcessorTest {
 
     /** The encoded value of an element of this namespace, in an mDL, or in a Photo ID for org.iso.23220.1. */
     private DataItem encodedElementValue(String namespace, String identifier, Object value) throws Exception {
-        String docType = PhotoIdDTO.NAMESPACE.equals(namespace) ? PhotoIdDTO.DOC_TYPE : MdlDataElements.DOC_TYPE;
+        String docType = PhotoIdDataElements.NAMESPACE.equals(namespace) ? PhotoIdDataElements.DOC_TYPE : MdlDataElements.DOC_TYPE;
         return encodedElementValue(docType, namespace, identifier, value);
     }
 
