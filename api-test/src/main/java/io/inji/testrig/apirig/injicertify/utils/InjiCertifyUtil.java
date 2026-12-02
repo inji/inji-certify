@@ -2248,8 +2248,12 @@ public static void configureOtp() {
 		} else {
 			if (testCaseName.contains("_DPoP_Replay_")) {
 				// First presentation spends the proof; the response checked is the second one.
-				RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload, MediaType.APPLICATION_JSON,
-						MediaType.APPLICATION_JSON, headers);
+				Response firstResponse = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
+						MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
+				if (firstResponse == null || firstResponse.getStatusCode() != 200) {
+					throw new IllegalStateException(
+							"Replay setup failed: the first credential request must succeed");
+				}
 			}
 			response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
 					MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
