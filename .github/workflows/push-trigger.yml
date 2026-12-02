@@ -44,6 +44,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Check for -SNAPSHOT version in pom.xml files
         id: check_output
@@ -210,6 +212,8 @@ jobs:
       BUILD_ARTIFACT: apitest-inji-certify-local
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
@@ -238,6 +242,12 @@ jobs:
         with:
           name: ${{ env.BUILD_ARTIFACT }}
           path: ${{ env.BUILD_ARTIFACT }}.zip
+      - name: Build Slack failure message
+        if: failure()
+        env:
+          MESSAGE: "${{ github.repository }} | ${{ github.workflow }} / ${{ github.job }}: ${{ job.status }} | ref ${{ github.ref_name }} | actor ${{ github.actor }} | commit ${{ github.sha }} | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          jq -n --arg text "$MESSAGE" '{text: $text}' > "$RUNNER_TEMP/slack-payload.json"
       - name: Notify Slack on failure
         uses: slackapi/slack-github-action@v3
         if: failure()
@@ -245,8 +255,7 @@ jobs:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
           errors: false
-          payload: |
-            text: "${{ github.repository }} | ${{ github.workflow }} / ${{ github.job }}: ${{ job.status }} | ref ${{ github.ref_name }} | actor ${{ github.actor }} | commit ${{ github.sha }} | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          payload-file-path: ${{ runner.temp }}/slack-payload.json
 
   build-dockers_apitest_inji_certify:
     needs: build-apitest-inji-certify-local
