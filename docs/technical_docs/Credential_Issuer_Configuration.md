@@ -132,7 +132,7 @@ Every `mso_mdoc` template must have `validityInfo` with `signed`, `validFrom` an
   - `signed` is the start (00:00:00Z) of the UTC day of issuance, or the signing certificate's `notBefore` if that is later (on the day a signing key is generated or rotated). This reduces timestamp precision but does not guarantee unlinkability.
   - `validFrom` is the same time, or the start of the document's `issue_date` if that is later, so that it is not valid before it was issued: the mDL `issue_date`, or for a Photo ID (docType `org.iso.23220.photoid.1`) its `org.iso.23220.1` `issue_date`. For an mDL `issue_date` that is a date-time, it is the next 00:00:00Z at or after it.
   - `validUntil` is `mosip.certify.mdoc.validity-period-years` (at least 1) after `validFrom`.
-- An mDL whose `signed` is outside the validity of the certificate in the MSO header after signing (the key was rotated in between) fails issuance with `MDOC_PROOF_FAILED`.
+- An mdoc (an mDL or a Photo ID) whose `signed` is outside the validity of the certificate in the MSO header after signing (the key was rotated in between) fails issuance with `MDOC_PROOF_FAILED`.
 
 ### `digestID`
 
@@ -146,10 +146,10 @@ Every `mso_mdoc` template must have `validityInfo` with `signed`, `validFrom` an
 
 ### Mandatory mDL elements
 
-An `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` must declare every ISO/IEC 18013-5 (Table 5) mandatory data element in the `org.iso.18013.5.1` namespace of its template: `family_name`, `given_name`, `birth_date`, `issue_date`, `expiry_date`, `issuing_country`, `issuing_authority`, `document_number`, `portrait`, `driving_privileges` and `un_distinguishing_sign`. Otherwise Add and Update are rejected with `mdl_mandatory_fields_missing`, naming the missing elements.
+An `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` must declare every ISO/IEC 18013-5 (Table 5) mandatory data element in the `org.iso.18013.5.1` namespace of its template: `family_name`, `given_name`, `birth_date`, `issue_date`, `expiry_date`, `issuing_country`, `issuing_authority`, `document_number`, `portrait`, `driving_privileges` and `un_distinguishing_sign`. Otherwise Add and Update are rejected with `mdl_mandatory_fields_missing`, naming the missing elements. A configuration stored before this check is checked on its next Update.
 - Only the element identifiers are checked, not their values, so a value may be an unquoted reference such as `"elementValue": ${drivingPrivileges}`. The exception is an element whose `elementValue` is the literal `null`, which counts as missing. A reference that only renders as `null` can't be seen before issuance; it fails issuance with `mdoc_template_processing_failed` before signing. A template that can only be read once Velocity renders it is not checked: one with a directive such as `#if` or `#foreach`, or one where `nameSpaces`, the mDL namespace, its element list, an element or an element identifier is a reference such as `${nameSpaces}`, `${elements}` or `${element.id}`.
 - An element identifier declared twice in the `org.iso.18013.5.1` namespace is rejected with `mdoc_template_processing_failed`.
-- At issuance, the rendered mDL must still hold every mandatory element in the `org.iso.18013.5.1` namespace, none of them `null`, so a template Add and Update could not read, or one whose directive leaves an element out, is caught there. Issuance otherwise fails with `mdoc_template_processing_failed` before signing, naming the missing elements. A configuration stored before this check is checked on its next Update.
+- At issuance, the rendered mDL must still hold every mandatory element in the `org.iso.18013.5.1` namespace, none of them `null`, so a template Add and Update could not read, or one whose directive leaves an element out, is caught there. Issuance otherwise fails with `mdoc_template_processing_failed` before signing, naming the missing elements. This applies to every configuration, including one stored before these checks.
 
 ### Mandatory Photo ID elements
 
@@ -164,7 +164,7 @@ In the `org.iso.18013.5.1` namespace, `birth_date`, `issue_date`, `expiry_date` 
 
 ### Photo ID elements
 
-In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries, `issue_date` and `expiry_date` are encoded as full-dates (CBOR tag 1004) and `portrait_capture_date` as a tdate (CBOR tag 0) in UTC without fractions of seconds (ISO/IEC TS 23220-4, Annex C). No other element of this namespace is tagged as a date, whatever its value looks like. The rules in this section apply only when the docType is `org.iso.23220.photoid.1`: another document that uses the `org.iso.23220.1` namespace is neither checked nor encoded by them.
+In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries, `birth_date` (see below), `issue_date` and `expiry_date` are encoded as full-dates (CBOR tag 1004) and `portrait_capture_date` as a tdate (CBOR tag 0) in UTC without fractions of seconds (ISO/IEC TS 23220-4, Annex C). No other element of this namespace is tagged as a date, whatever its value looks like. The rules in this section apply only when the docType is `org.iso.23220.photoid.1`: another document that uses the `org.iso.23220.1` namespace is neither checked nor encoded by them.
 - `birth_date` is either a date, encoded as a full-date, or a map such as `{"birth_date": "1985-04-29", "approximate_mask": "00001111"}`, whose `birth_date` is encoded as a full-date (ISO/IEC TS 23220-2, 6.3.1.1.3). `approximate_mask` is optional: eight digits, each `0` or `1`, marking which of the YYYYMMDD digits are unknown. The map may have no other keys.
 - Unlike the mDL, `issue_date` and `expiry_date` must be a date (YYYY-MM-DD); a date-time is rejected.
 - `portrait_capture_date` must be an RFC 3339 date-time, for example `2026-01-10T09:30:00Z`.
