@@ -4,10 +4,10 @@ Each flow collection issues one sample credential, and its sample configuration 
 
 ## Run order
 
-For every flow:
+For each flow that issues a credential (the Credential Status And Ledger Search collection needs none of these steps; see its row below):
 
 1. **Add the credential configuration it issues**, from the [Credential Configuration collection](./credential_configuration/inji-certify-credential-configuration.postman_collection.json) with the environment `ENV Credential Configuration`. The table below names it, and so does the flow collection's description. A configuration is stored in Certify's database, so add it once per database.
-2. **Register an OIDC client**, only for a new client: the flow's OIDC Client Mgmt folder. In the mock identity, DPoP, mDL and Photo ID collections, set the client ID to register in `newClientId` (`newDpopClientId` in the DPoP environment) first; `clientId` (`dpopClientId`) changes to it, with the new key, once eSignet confirms the registration. The environments ship a registered client and its key, so skip this step while that client is registered on your eSignet.
+2. **Register an OIDC client**, only for a new client: the flow's OIDC Client Mgmt folder. In the mock identity, DPoP, mDL and Photo ID collections, set the client ID to register in `newClientId` (`newDpopClientId` in the DPoP environment) first; `clientId` (`dpopClientId`) changes to it, with the new key, once eSignet confirms the registration. The environments ship a registered client and its key, so skip this step while that client is registered on your eSignet. If you run the folder in the Collection Runner, turn on **Keep variable values** first, or send the requests one at a time: otherwise the Runner discards the new client ID and key when the run ends, and eSignet keeps a client you no longer have the key for. A client's key can't be changed, so you would have to register another one.
 3. **Create the holder**, only for a new holder: in the mock identity system, with the `Mock-Identity-System` folder of the Bearer collection; in Sunbird RC, with the `Sunbird RC Insurance Registry` folder of the Sunbird collection.
 4. **Run the flow**: its issuance folder, top to bottom.
 
