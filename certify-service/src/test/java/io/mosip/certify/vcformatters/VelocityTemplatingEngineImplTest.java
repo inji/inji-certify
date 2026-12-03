@@ -375,6 +375,17 @@ public class VelocityTemplatingEngineImplTest {
     }
 
     @Test
+    public void should_returnTheConfiguredDocType_when_formatIsMsoMdoc() {
+        // the stored configuration's doctype, which the rendered mdoc must carry
+        String key = VCFormats.MSO_MDOC + DELIMITER + "org.iso.23220.photoid.1";
+        CredentialConfig cc = new CredentialConfig();
+        cc.setDocType("org.iso.23220.photoid.1");
+        when(credentialConfigRepository.findByCredentialFormatAndDocType(VCFormats.MSO_MDOC, "org.iso.23220.photoid.1"))
+                .thenReturn(Optional.of(cc));
+        assertEquals("org.iso.23220.photoid.1", formatter.getDocType(key));
+    }
+
+    @Test
     public void should_lookupBySdJwtVct_when_formatIsSdJwt() {
         String key = VCFormats.DC_SD_JWT + DELIMITER + "MyVct";
         CredentialConfig cc = new CredentialConfig();

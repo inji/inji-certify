@@ -118,7 +118,11 @@ If you miss a required field or try to add a duplicate, Certify will return an e
 
 ## `mso_mdoc` templates
 
-In DataProvider plugin mode Certify builds and signs an `mso_mdoc` credential from the configuration's `vcTemplate`, following ISO/IEC 18013-5. Add and Update check the template itself; issuance checks the rendered values, before signing. These rules apply in DataProvider plugin mode only; in VCIssuance mode the plugin builds the credential.
+In DataProvider plugin mode Certify builds and signs an `mso_mdoc` credential from the configuration's `vcTemplate`, following ISO/IEC 18013-5, and for a Photo ID (`org.iso.23220.photoid.1`) ISO/IEC TS 23220. Add and Update check the template itself; issuance checks the rendered values, before signing. These rules apply in DataProvider plugin mode only; in VCIssuance mode the plugin builds the credential.
+
+### `docType`
+
+Write the template's `docType` as `"${_doctype}"`, which Certify sets to the configuration's `doctype` at issuance, or as that same `doctype`. Add and Update reject a template without a `docType`, which issuance could not sign, and any other written-out `docType`, with `mdoc_template_processing_failed`: the mdoc would be signed with a docType the issuer metadata does not advertise, and the mDL and Photo ID checks, which issuance selects by the template's `docType`, would not apply. A `docType` written as another reference, or in a template that can only be read once Velocity renders it, is not checked at Add and Update. Issuance compares the rendered `docType` with the configuration's `doctype` before signing and fails with the same error when they differ, for example when a reference such as `${docType}` renders another value or the data provider returns its own `_doctype`.
 
 ### `validityInfo`
 
@@ -126,35 +130,62 @@ Every `mso_mdoc` template must have `validityInfo` with `signed`, `validFrom` an
 - A template that can only be read once Velocity renders it (a directive such as `#if`) is not checked at Add and Update; it fails issuance with the same error instead. A configuration stored before this check is checked on its next Update.
 - Certify sets the three dates at issuance, as tdates in UTC without fractions of seconds (ISO/IEC 18013-5, 7.2.1 and 9.1.2.4):
   - `signed` is the start (00:00:00Z) of the UTC day of issuance, or the signing certificate's `notBefore` if that is later (on the day a signing key is generated or rotated). This reduces timestamp precision but does not guarantee unlinkability.
-  - `validFrom` is the same time, or the start of the mDL `issue_date` if that is later; for an `issue_date` that is a date-time, the next 00:00:00Z at or after it.
+  - `validFrom` is the same time, or the start of the document's `issue_date` if that is later, so that it is not valid before it was issued: the mDL `issue_date`, or for a Photo ID (docType `org.iso.23220.photoid.1`) its `org.iso.23220.1` `issue_date`. For an mDL `issue_date` that is a date-time, it is the next 00:00:00Z at or after it.
   - `validUntil` is `mosip.certify.mdoc.validity-period-years` (at least 1) after `validFrom`.
-- An mDL whose `signed` is outside the validity of the certificate in the MSO header after signing (the key was rotated in between) fails issuance with `MDOC_PROOF_FAILED`.
+- An mdoc (an mDL or a Photo ID) whose `signed` is outside the validity of the certificate in the MSO header after signing (the key was rotated in between) fails issuance with `MDOC_PROOF_FAILED`.
 
 ### `digestID`
 
 `digestID` is optional and ignored: each issued mdoc gets random digest IDs, unique within each namespace (ISO/IEC 18013-5, 9.1.2.4).
 
+### Elements
+
+`nameSpaces` maps each namespace to an array of elements, each an object with a text `elementIdentifier` and an `elementValue` (which may be `null`, see [Null values and numbers](#null-values-and-numbers)). Add and Update reject a template that breaks this with `mdoc_template_processing_failed`, naming the element by its namespace and position, for example `nameSpaces.org.iso.23220.1[3] (nationality): elementValue is missing.`
+- A part written as a Velocity reference (such as `"elementValue": ${drivingPrivileges}` or `"nameSpaces": ${nameSpaces}`), or a template that can only be read once Velocity renders it, is not checked at Add and Update; issuance checks it, before signing, with the same error. A configuration stored before this check is checked on its next Update.
+- An `elementIdentifier` that appears more than once in a namespace, counting elements whose value is `null`, is rejected with `mdoc_template_processing_failed` on Add and Update and at issuance, which runs the same check and also catches duplicates in elements rendered from a reference. The same identifier may appear once in each namespace.
+
 ### Mandatory mDL elements
 
-An `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` must declare every ISO/IEC 18013-5 (Table 5) mandatory data element in the `org.iso.18013.5.1` namespace of its template: `family_name`, `given_name`, `birth_date`, `issue_date`, `expiry_date`, `issuing_country`, `issuing_authority`, `document_number`, `portrait`, `driving_privileges` and `un_distinguishing_sign`. Otherwise Add and Update are rejected with `mdl_mandatory_fields_missing`, naming the missing elements.
-- Only the element identifiers are checked, not their values, so a value may be an unquoted reference such as `"elementValue": ${drivingPrivileges}`. A template that can only be read once Velocity renders it is not checked: one with a directive such as `#if` or `#foreach`, or one where `nameSpaces`, the mDL namespace, its element list, an element or an element identifier is a reference such as `${nameSpaces}`, `${elements}` or `${element.id}`.
+An `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` must declare every ISO/IEC 18013-5 (Table 5) mandatory data element in the `org.iso.18013.5.1` namespace of its template: `family_name`, `given_name`, `birth_date`, `issue_date`, `expiry_date`, `issuing_country`, `issuing_authority`, `document_number`, `portrait`, `driving_privileges` and `un_distinguishing_sign`. Otherwise Add and Update are rejected with `mdl_mandatory_fields_missing`, naming the missing elements. A configuration stored before this check is checked on its next Update.
+- Only the element identifiers are checked, not their values, so a value may be an unquoted reference such as `"elementValue": ${drivingPrivileges}`. The exception is an element whose `elementValue` is the literal `null`, which counts as missing. A reference that only renders as `null` can't be seen before issuance; it fails issuance with `mdoc_template_processing_failed` before signing. A template that can only be read once Velocity renders it is not checked: one with a directive such as `#if` or `#foreach`, or one where `nameSpaces`, the mDL namespace, its element list, an element or an element identifier is a reference such as `${nameSpaces}`, `${elements}` or `${element.id}`.
 - An element identifier declared twice in the `org.iso.18013.5.1` namespace is rejected with `mdoc_template_processing_failed`.
-- The check runs on Add and Update only; the rendered mDL is not checked at issuance. A configuration stored before this check is checked on its next Update.
+- At issuance, the rendered mDL must still hold every mandatory element in the `org.iso.18013.5.1` namespace, none of them `null`, so a template Add and Update could not read, or one whose directive leaves an element out, is caught there. Issuance otherwise fails with `mdoc_template_processing_failed` before signing, naming the missing elements. This applies to every configuration, including one stored before these checks.
+
+### Mandatory Photo ID elements
+
+An `mso_mdoc` configuration with docType `org.iso.23220.photoid.1` must declare every ISO/IEC TS 23220-4 (Annex C, Table C.1) mandatory data element in the `org.iso.23220.1` namespace of its template: `family_name`, `given_name`, `birth_date`, `portrait`, `issue_date`, `expiry_date`, `issuing_authority`, `issuing_country` and `age_over_18`. Otherwise Add and Update are rejected with `photo_id_mandatory_fields_missing`, naming the missing elements. The rules of the mDL check above apply too: only the identifiers are checked, a literal `null` value counts as missing, a template only known once rendered is not checked, an identifier declared twice in the `org.iso.23220.1` namespace is rejected with `mdoc_template_processing_failed`, and at issuance a mandatory element that is missing from the rendered template, or `null`, fails with `mdoc_template_processing_failed`.
 
 ### Dates in the mDL namespace
 
-In the `org.iso.18013.5.1` namespace, `birth_date`, `issue_date`, `expiry_date` and the `issue_date` and `expiry_date` inside each `driving_privileges` entry are encoded as full-dates (CBOR tag 1004) when their value is a date (YYYY-MM-DD) (ISO/IEC 18013-5, 7.2.1 and 7.2.4). No other value is tagged as a date, whatever it looks like.
+In the `org.iso.18013.5.1` namespace, `birth_date`, `issue_date`, `expiry_date` and the `issue_date` and `expiry_date` inside each `driving_privileges` entry are encoded as full-dates (CBOR tag 1004) when their value is a date (YYYY-MM-DD) (ISO/IEC 18013-5, 7.2.1 and 7.2.4). No other element of this namespace is automatically tagged as a date, whatever its value looks like; an explicit `__cbor_tag` can still tag one (see [Explicit CBOR tags](#explicit-cbor-tags)).
 - The top-level `issue_date` and `expiry_date` may instead be a date-time, encoded as a tdate (CBOR tag 0) in UTC without fractions of seconds.
 - `driving_privileges` must be an array of DrivingPrivilege entries (7.2.4): each a map with a text `vehicle_category_code`, an optional `issue_date` and `expiry_date`, and optional `codes`, a non-empty array of maps with a text `code` and an optional text `sign` and `value`. No other keys are allowed.
 - A value of one of these elements that is not a date (or, for the top-level `issue_date` and `expiry_date`, a date-time), whether as text, another type or a different tag, fails issuance with `mdoc_template_processing_failed` before signing, and so does a `driving_privileges` value that breaks the structure above.
 
+### Photo ID elements
+
+In the `org.iso.23220.1` namespace, the ISO/IEC TS 23220-2 data elements a Photo ID (`org.iso.23220.photoid.1`) carries, `birth_date` (see below), `issue_date` and `expiry_date` are encoded as full-dates (CBOR tag 1004) and `portrait_capture_date` as a tdate (CBOR tag 0) in UTC without fractions of seconds (ISO/IEC TS 23220-4, Annex C). No other element of this namespace is automatically tagged as a date, whatever its value looks like; an explicit `__cbor_tag` can still tag one (see [Explicit CBOR tags](#explicit-cbor-tags)). The rules in this section apply only when the docType is `org.iso.23220.photoid.1`: another document that uses the `org.iso.23220.1` namespace is neither checked nor encoded by them.
+- `birth_date` is either a date, encoded as a full-date, or a map such as `{"birth_date": "1985-04-29", "approximate_mask": "00001111"}`, whose `birth_date` is encoded as a full-date (ISO/IEC TS 23220-2, 6.3.1.1.3). `approximate_mask` is optional: eight digits, each `0` or `1`, marking which of the YYYYMMDD digits are unknown. The map may have no other keys.
+- Unlike the mDL, `issue_date` and `expiry_date` must be a date (YYYY-MM-DD); a date-time is rejected.
+- `portrait_capture_date` must be an RFC 3339 date-time, for example `2026-01-10T09:30:00Z`.
+- Each of these dates may also be given already tagged (`1004` for a date, `0` for a date-time). Any other value, type or tag fails issuance with `mdoc_template_processing_failed` before signing.
+- `age_in_years` and `age_birth_year` must be unsigned (non-negative) integers, written unquoted (`"elementValue": ${ageInYears}`); text such as `"41"` or a negative number fails issuance with `mdoc_template_processing_failed` before signing.
+- `sex` must be an ISO/IEC 5218 code, `0` (not known), `1` (male), `2` (female) or `9` (not applicable), written unquoted (`"elementValue": ${sex}`); any other number, or text such as `"1"`, fails issuance with `mdoc_template_processing_failed` before signing.
+- `family_name`, `given_name`, `issuing_authority` and `issuing_country` must be text (tstr, ISO/IEC TS 23220-2, Table 2). A number or any other non-text value, for example from an unquoted reference, is not converted: it fails issuance with `mdoc_template_processing_failed` before signing.
+- Every age attestation, `age_over_NN` such as `age_over_18`, must be a JSON boolean (ISO/IEC TS 23220-2, 6.3.2.2). Write the reference unquoted, `"elementValue": ${ageOver18}`: a quoted `"${ageOver18}"` renders as the text `"true"`, which fails issuance with `mdoc_template_processing_failed` before signing.
+
 ### Byte strings
 
-`portrait`, `signature_usual_mark` and every `biometric_template_xx` (for example `biometric_template_face`) in the `org.iso.18013.5.1` namespace carry base64 or base64url text (a data URI such as `data:image/jpeg;base64,...` is accepted too), which Certify encodes as a byte string (ISO/IEC 18013-5, 7.2.2 and 7.2.7). `portrait` must be a JPEG or JPEG2000 image. A value that is not base64 text, or a `portrait` that is not a JPEG or JPEG2000 image (for example a PNG or an empty value), fails issuance with `mdoc_template_processing_failed` before signing.
-- Byte strings are produced only in the `org.iso.18013.5.1` namespace. `__cbor_tag` can tag a date but cannot produce a byte string, so in any other namespace an image or other binary value is always encoded as text.
+`portrait`, `signature_usual_mark` and every `biometric_template_xx` (for example `biometric_template_face`) in the `org.iso.18013.5.1` namespace carry base64 or base64url text (a data URI such as `data:image/jpeg;base64,...` is accepted too), which Certify encodes as a byte string (ISO/IEC 18013-5, 7.2.2 and 7.2.7). So is `portrait` in the `org.iso.23220.1` namespace of a Photo ID (docType `org.iso.23220.photoid.1` only; ISO/IEC TS 23220-4, Annex C). `portrait` must be a JPEG or JPEG2000 image. A value that is not base64 text, or a `portrait` that is not a JPEG or JPEG2000 image (for example a PNG or an empty value), fails issuance with `mdoc_template_processing_failed` before signing.
+- Byte strings are produced only in the `org.iso.18013.5.1` namespace and in the `org.iso.23220.1` namespace of a Photo ID. `__cbor_tag` can tag a date but cannot produce a byte string, so in any other namespace an image or other binary value is always encoded as text.
+
+### Null values and numbers
+
+- An optional element whose `elementValue` is `null` is unset: it is left out of the issued mdoc, with no digest in the MSO, rather than written as a CBOR null. A namespace left without any element is left out too. A mandatory mDL or Photo ID element whose `elementValue` is the literal `null` is rejected on Add and Update as missing; one that only renders as `null` (an unquoted reference) fails issuance with `mdoc_template_processing_failed` before signing.
+- A JSON integer is encoded as a CBOR integer, which holds -2^64 to 2^64 - 1; a larger one, at any depth, fails issuance with `mdoc_template_processing_failed` before signing. A number with a fraction is encoded as a floating-point number.
 
 ### Explicit CBOR tags
 
-An `mso_mdoc` template may tag a value itself, for example `{"__cbor_tag": 1004, "__cbor_value": "2024-06-15"}`, which is how a full-date or tdate is written outside the `org.iso.18013.5.1` namespace. Add and Update reject a `__cbor_tag` that is not the integer `1004` (full-date) or `0` (tdate), with `mdoc_template_processing_failed`, naming where it is. At issuance, a value tagged `1004` must be a date (YYYY-MM-DD) and one tagged `0` an RFC 3339 date-time, or issuance fails with the same error.
+An `mso_mdoc` template may tag a value itself, for example `{"__cbor_tag": 1004, "__cbor_value": "2024-06-15"}`, which is how a full-date or tdate is written for an element Certify does not tag itself (see [Dates in the mDL namespace](#dates-in-the-mdl-namespace) and [Photo ID elements](#photo-id-elements)). Add and Update reject a `__cbor_tag` that is not the integer `1004` (full-date) or `0` (tdate), with `mdoc_template_processing_failed`, naming where it is. At issuance, in an element's value, any other tag is rejected, a value tagged `1004` must be a date (YYYY-MM-DD) and one tagged `0` an RFC 3339 date-time, or issuance fails with the same error; this also covers a template that Add and Update could not read before Velocity renders it.
 
 ---

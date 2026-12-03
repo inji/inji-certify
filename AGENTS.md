@@ -8,7 +8,7 @@ conventions that agents need to work effectively in this codebase.
 ## Project Identity
 
 Inji Certify is an **OpenID4VCI 1.0 compliant Verifiable Credential issuance service**. It signs and issues credentials
-in W3C JSON-LD (`ldp_vc`), SD-JWT (`dc+sd-jwt`), and ISO/IEC 18013-5 mDL (`mso_mdoc`, DataProvider mode) formats. It is a Spring Boot 3.2.3 / Java 21
+in W3C JSON-LD (`ldp_vc`), SD-JWT (`dc+sd-jwt`), and `mso_mdoc` (ISO/IEC 18013-5 mDL and ISO/IEC TS 23220 Photo ID, DataProvider mode) formats. It is a Spring Boot 3.2.3 / Java 21
 multi-module Maven project licensed under Apache 2.0.
 
 - **GitHub**: https://github.com/inji/inji-certify
@@ -58,7 +58,7 @@ Certify uses a **runtime plugin model**. Two plugin modes exist, set via `mosip.
 |---|---|---|
 | `ldp_vc` | `W3CJsonLD` | JSON-LD with linked-data proofs, supports revocation |
 | `dc+sd-jwt` | `SDJWT` | Selective Disclosure JWT (renamed from `vc+sd-jwt` in OpenID4VCI 1.0) |
-| `mso_mdoc` | `MDocCredential` | ISO/IEC 18013-5 mDL, issued in DataProvider mode; device key must be EC P-256 (`jwk` or `did:jwk`), `proofTypesSupported` only `ES256` |
+| `mso_mdoc` | `MDocCredential` | ISO/IEC 18013-5 mDL (`MdlDataElements`) and ISO/IEC TS 23220 Photo ID (`PhotoIdDataElements`), issued in DataProvider mode; device key must be EC P-256 (`jwk` or `did:jwk`), `proofTypesSupported` only `ES256` |
 
 `CredentialFactory` selects the right class based on `credentialFormat` in the `credential_config`.
 

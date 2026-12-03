@@ -3,15 +3,18 @@ package io.mosip.certify.validators.credentialconfigvalidators;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.dto.CredentialConfigurationDTO;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.core.util.MdocValueUtils;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
-import io.mosip.certify.utils.MDocProcessor;
 import io.mosip.certify.utils.MdlDataElements;
+import io.mosip.certify.utils.PhotoIdDataElements;
+import io.mosip.certify.utils.MdocTemplateStructure;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashSet;
@@ -55,24 +58,45 @@ public class MsoMdocCredentialConfigValidator {
 
     /**
      * An mDL template must declare every ISO/IEC 18013-5 Table 5 mandatory element in the
-     * org.iso.18013.5.1 namespace. Checked in DataProvider mode only, where Certify builds the mDL
+     * org.iso.18013.5.1 namespace, with an elementValue other than null: a null mandatory element fails
+     * issuance, so it counts as missing. Checked in DataProvider mode only, where Certify builds the mDL
      * from the template; in VCIssuance mode the plugin builds it. A value may be an unquoted reference
      * such as "elementValue": ${drivingPrivileges}. A template whose mDL identifiers are only known once
      * Velocity renders it (a directive such as #foreach, or nameSpaces, the mDL namespace, its element list,
-     * an element or an identifier that is a reference such as ${elements} or ${element.id}) is not checked.
+     * an element or an identifier that is a reference such as ${elements} or ${element.id}) is not checked
+     * here; issuance checks the rendered mDL.
      *
-     * @return the mandatory elements the template does not declare, empty when none are missing
-     * @throws CertifyException when the template declares an mDL element identifier twice
+     * @param template the configuration's template, as parseTemplate returns it
+     * @return the mandatory elements the template does not declare, or declares with a null elementValue,
+     *         empty when none are missing
      */
-    public static List<String> findMissingMdlElements(CredentialConfigurationDTO credentialConfig, String pluginMode) {
+    public static List<String> findMissingMdlElements(CredentialConfigurationDTO credentialConfig,
+                                                      Optional<JsonNode> template, String pluginMode) {
         if (!"DataProvider".equals(pluginMode) || !MdlDataElements.DOC_TYPE.equals(credentialConfig.getDocType())) {
             return List.of();
         }
-        Optional<Set<String>> declared = declaredMdlElements(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()));
-        if (declared.isEmpty()) {
+        return template.flatMap(parsed -> declaredElements(parsed, MdlDataElements.NAMESPACE))
+                .map(MdlDataElements::missingMandatory)
+                .orElse(List.of());
+    }
+
+    /**
+     * A Photo ID template must declare every ISO/IEC TS 23220-4 (Annex C, Table C.1) mandatory element in the
+     * org.iso.23220.1 namespace, as an mDL template must declare its own (see findMissingMdlElements, whose
+     * rules for DataProvider mode, unquoted references and templates only known once rendered apply here too).
+     *
+     * @param template the configuration's template, as parseTemplate returns it
+     * @return the mandatory elements the template does not declare, or declares with a null elementValue,
+     *         empty when none are missing
+     */
+    public static List<String> findMissingPhotoIdElements(CredentialConfigurationDTO credentialConfig,
+                                                          Optional<JsonNode> template, String pluginMode) {
+        if (!"DataProvider".equals(pluginMode) || !PhotoIdDataElements.DOC_TYPE.equals(credentialConfig.getDocType())) {
             return List.of();
         }
-        return MdlDataElements.missingMandatory(declared.get());
+        return template.flatMap(parsed -> declaredElements(parsed, PhotoIdDataElements.NAMESPACE))
+                .map(PhotoIdDataElements::missingMandatory)
+                .orElse(List.of());
     }
 
     /**
@@ -82,14 +106,11 @@ public class MsoMdocCredentialConfigValidator {
      * can't be parsed before Velocity renders it (a directive such as #if) is not checked here; issuance
      * checks it.
      *
+     * @param template the configuration's template, as parseTemplate returns it
      * @throws CertifyException naming the first validityInfo field that is missing or not its placeholder
      */
-    public static void requireValidityInfoPlaceholders(CredentialConfigurationDTO credentialConfig, String pluginMode) {
-        if (!"DataProvider".equals(pluginMode)) {
-            return;
-        }
-        Optional<JsonNode> template = parseTemplate(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()));
-        if (template.isEmpty()) {
+    public static void requireValidityInfoPlaceholders(Optional<JsonNode> template, String pluginMode) {
+        if (!"DataProvider".equals(pluginMode) || template.isEmpty() || template.get().isMissingNode()) {
             return;
         }
         JsonNode validityInfo = template.get().path(Constants.VALIDITY_INFO);
@@ -109,25 +130,85 @@ public class MsoMdocCredentialConfigValidator {
     }
 
     /**
+     * In DataProvider mode, the docType an mso_mdoc template writes out must be the configuration's doctype,
+     * so that the MSO is signed with the docType the issuer metadata advertises, and the mDL and Photo ID
+     * checks that issuance selects by the template's docType are the ones Add and Update selected by the
+     * configured doctype. A docType written as a reference, such as "${_doctype}" (which issuance sets to the
+     * configured doctype), or a template that can't be parsed before Velocity renders it, is not checked. A
+     * parsed template without docType is rejected, since issuance can't sign an mdoc without one.
+     *
+     * @param template the configuration's template, as parseTemplate returns it
+     * @throws CertifyException when the template has no docType, or one that differs from the configured doctype
+     */
+    public static void requireDocTypeMatches(CredentialConfigurationDTO credentialConfig, Optional<JsonNode> template,
+                                             String pluginMode) {
+        if (!"DataProvider".equals(pluginMode) || template.isEmpty() || template.get().isMissingNode()) {
+            return;
+        }
+        JsonNode docType = template.get().get(Constants.DOCTYPE);
+        if (docType == null) {
+            throw templateError("An mso_mdoc template must have a docType, \"${_doctype}\" or the configured doctype, "
+                    + credentialConfig.getDocType() + ".");
+        }
+        if (isUnquotedReference(docType) || (docType.isTextual() && docType.asText().contains("$"))) {
+            return;
+        }
+        if (!docType.isTextual() || !docType.asText().equals(credentialConfig.getDocType())) {
+            throw templateError("The template's docType must be \"${_doctype}\" or the configured doctype, "
+                    + credentialConfig.getDocType() + ".");
+        }
+    }
+
+    /**
+     * In DataProvider mode, nameSpaces in an mso_mdoc template maps each namespace to an array of elements,
+     * each an object with a text elementIdentifier, used once in its namespace, and an elementValue (which may
+     * be null, for an element left out when unset). A template that breaks this fails here rather than at
+     * issuance, naming the element by its namespace and position; issuance runs the same check
+     * (MdocTemplateStructure) on the rendered template. A part written as a Velocity reference, or a template
+     * that can't be parsed before Velocity renders it, is not checked here; issuance checks it.
+     *
+     * @param template the configuration's template, as parseTemplate returns it
+     * @throws CertifyException naming the first namespace or element that breaks this
+     */
+    public static void requireElementFields(Optional<JsonNode> template, String pluginMode) {
+        if (!"DataProvider".equals(pluginMode)) {
+            return;
+        }
+        JsonNode namespaces = template.map(node -> node.get(Constants.NAMESPACES)).orElse(null);
+        if (namespaces == null) {
+            return;
+        }
+        try {
+            MdocTemplateStructure.requireValid(namespaces, MsoMdocCredentialConfigValidator::isUnquotedReference);
+        } catch (IllegalArgumentException e) {
+            throw templateError(e.getMessage() + ".");
+        }
+    }
+
+    private static CertifyException templateError(String message) {
+        return new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, message);
+    }
+
+    /**
      * An mso_mdoc template may tag a value itself, as {"__cbor_tag": 1004, "__cbor_value": "2024-06-15"},
      * which is how a full-date or tdate is written outside the mDL namespace. In DataProvider mode, wherever
      * it appears, the tag must be the integer 1004 (full-date, RFC 8943) or 0 (tdate, RFC 8949); Certify
      * encodes no other. The tagged value is checked at issuance, once rendered. A template that can't be
      * parsed before Velocity renders it is not checked here; issuance checks it.
      *
+     * @param template the configuration's template, as parseTemplate returns it
      * @throws CertifyException naming where the first other tag is
      */
-    public static void requireSupportedCborTags(CredentialConfigurationDTO credentialConfig, String pluginMode) {
+    public static void requireSupportedCborTags(Optional<JsonNode> template, String pluginMode) {
         if ("DataProvider".equals(pluginMode)) {
-            parseTemplate(TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate()))
-                    .ifPresent(template -> requireSupportedCborTags(template, ""));
+            template.ifPresent(parsed -> requireSupportedCborTags(parsed, ""));
         }
     }
 
     private static void requireSupportedCborTags(JsonNode node, String path) {
         if (node.isObject()) {
             JsonNode tag = node.get(Constants.__CBOR_TAG);
-            if (tag != null && !(tag.isInt() && (tag.intValue() == MDocProcessor.FULL_DATE_TAG || tag.intValue() == MDocProcessor.TDATE_TAG))) {
+            if (tag != null && !(tag.isInt() && (tag.intValue() == MdocValueUtils.FULL_DATE_TAG || tag.intValue() == MdocValueUtils.TDATE_TAG))) {
                 throw new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED,
                         "The __cbor_tag at " + (path.isEmpty() ? "the top of the template" : path)
                                 + " must be the integer 0 (tdate) or 1004 (full-date).");
@@ -141,29 +222,28 @@ public class MsoMdocCredentialConfigValidator {
         }
     }
 
-    /** The identifiers in the mDL namespace, or empty when they are only known after rendering. */
-    private static Optional<Set<String>> declaredMdlElements(String template) {
+    /**
+     * The identifiers in the given namespace of the parsed template, or empty when they are only known after
+     * rendering. A template that is missing (a MissingNode) declares none. An element whose elementValue is
+     * the literal null is not counted as declared. A value that only renders as null, such as an unquoted
+     * ${portrait}, can't be seen here; issuance rejects it when the element is mandatory. Duplicates are
+     * rejected by requireElementFields.
+     */
+    private static Optional<Set<String>> declaredElements(JsonNode template, String namespace) {
         Set<String> declared = new HashSet<>();
-        if (template == null || template.isBlank()) {
-            return Optional.of(declared);
-        }
-        Optional<JsonNode> parsed = parseTemplate(template);
-        if (parsed.isEmpty()) {
-            return Optional.empty();
-        }
-        JsonNode namespaces = parsed.get().path(Constants.NAMESPACES);
+        JsonNode namespaces = template.path(Constants.NAMESPACES);
         if (isUnquotedReference(namespaces)) {
             return Optional.empty();
         }
-        if (!namespaces.has(MdlDataElements.NAMESPACE)) {
-            // A namespace written as a reference such as ${namespace} may render as the mDL one.
+        if (!namespaces.has(namespace)) {
+            // A namespace written as a reference such as ${namespace} may render as this one.
             for (Iterator<String> names = namespaces.fieldNames(); names.hasNext(); ) {
                 if (names.next().contains("$")) {
                     return Optional.empty();
                 }
             }
         }
-        JsonNode items = namespaces.path(MdlDataElements.NAMESPACE);
+        JsonNode items = namespaces.path(namespace);
         if (isUnquotedReference(items)) {
             return Optional.empty();
         }
@@ -175,10 +255,8 @@ public class MsoMdocCredentialConfigValidator {
             if (identifier.contains("$")) {
                 return Optional.empty();
             }
-            if (!declared.add(identifier)) {
-                // A verifier asking for this element could not tell which of the two values is the mDL's.
-                throw new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED,
-                        "Duplicate mDL element identifier: " + identifier + ".");
+            if (!item.path(Constants.ELEMENT_VALUE).isNull()) {
+                declared.add(identifier);
             }
         }
         return Optional.of(declared);
@@ -189,13 +267,15 @@ public class MsoMdocCredentialConfigValidator {
     }
 
     /**
-     * The template parsed as JSON, with unquoted references quoted (see quoteUnquotedReferences). Empty
-     * when there is no template or it is only JSON once Velocity renders it, for example because of a
-     * directive such as #if or #foreach.
+     * The configuration's vcTemplate, decoded and parsed as JSON once for every Add/Update check, with unquoted
+     * references quoted (see quoteUnquotedReferences). A missing or blank template is a MissingNode, in which
+     * an mDL or Photo ID declares no element. Empty when the template is only JSON once Velocity renders it,
+     * for example because of a directive such as #if or #foreach; the checks then leave it to issuance.
      */
-    private static Optional<JsonNode> parseTemplate(String template) {
+    public static Optional<JsonNode> parseTemplate(CredentialConfigurationDTO credentialConfig) {
+        String template = TemplateDecoder.decodeVcTemplate(credentialConfig.getVcTemplate());
         if (template == null || template.isBlank()) {
-            return Optional.empty();
+            return Optional.of(MissingNode.getInstance());
         }
         try {
             return Optional.of(OBJECT_MAPPER.readTree(quoteUnquotedReferences(template)));

@@ -73,6 +73,13 @@ public interface VCFormatter {
     String getSignatureCryptoSuite(String templateName);
 
     /**
+     * returns the doctype stored in the credential configuration, for an mso_mdoc template
+     * @param templateName
+     * @return the configured doctype, which a rendered template can't change
+     */
+    String getDocType(String templateName);
+
+    /**
      * returns the credential status purpose used for adding credentialStatus to the VC.
      * @param templateName
      * @return

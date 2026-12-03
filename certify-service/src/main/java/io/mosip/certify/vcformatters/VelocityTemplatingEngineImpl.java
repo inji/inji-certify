@@ -200,6 +200,11 @@ public class VelocityTemplatingEngineImpl implements VCFormatter {
     }
 
     @Override
+    public String getDocType(String templateName) {
+        return getCachedCredentialConfig(templateName).getDocType();
+    }
+
+    @Override
     public List<String> getCredentialStatusPurpose(String templateName) {
         return getCachedCredentialConfig(templateName).getCredentialStatusPurposes();
     }

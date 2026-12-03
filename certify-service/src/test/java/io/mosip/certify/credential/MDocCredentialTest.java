@@ -89,6 +89,7 @@ public class MDocCredentialTest {
 
         when(vcFormatter.format(templateParams)).thenReturn(templatedJSON);
         when(mDocProcessor.processTemplatedJson(eq(templatedJSON), eq(templateParams), any())).thenReturn(finalMDoc);
+        when(vcFormatter.getDocType(templateName)).thenReturn("org.iso.18013.5.1.mDL");
         when(objectMapper.writeValueAsString(finalMDoc)).thenReturn(expectedResult);
 
         String result = mDocCredential.createCredential(templateParams, templateName);
@@ -118,6 +119,7 @@ public class MDocCredentialTest {
 
         when(vcFormatter.format(templateParams)).thenReturn(templatedJSON);
         when(mDocProcessor.processTemplatedJson(eq(templatedJSON), eq(templateParams), any())).thenReturn(finalMDoc);
+        when(vcFormatter.getDocType(templateName)).thenReturn("org.iso.18013.5.1.mDL");
         when(objectMapper.writeValueAsString(finalMDoc)).thenReturn("{}");
 
         String result = mDocCredential.createCredential(templateParams, templateName);
@@ -185,6 +187,26 @@ public class MDocCredentialTest {
         verify(mDocProcessor).processTemplatedJson(templatedJSON, templateParams, certificateNotBefore);
     }
 
+    @Test
+    public void should_reject_when_renderedDocTypeIsNotTheConfiguredOne() throws Exception {
+        String templateName = "mDocTemplate";
+        Map<String, Object> templateParams = new HashMap<>();
+        String templatedJSON = "{\"docType\":\"org.example.custom.document\",\"nameSpaces\":{}}";
+        Map<String, Object> finalMDoc = new HashMap<>();
+        finalMDoc.put("_docType", "org.example.custom.document");
+
+        when(vcFormatter.format(templateParams)).thenReturn(templatedJSON);
+        when(mDocProcessor.processTemplatedJson(eq(templatedJSON), eq(templateParams), any())).thenReturn(finalMDoc);
+        when(vcFormatter.getDocType(templateName)).thenReturn("org.iso.18013.5.1.mDL");
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocCredential.createCredential(templateParams, templateName));
+
+        assertEquals("mdoc_template_processing_failed", exception.getErrorCode());
+        assertEquals("The rendered docType must be the configured doctype, org.iso.18013.5.1.mDL.", exception.getMessage());
+        verify(objectMapper, never()).writeValueAsString(any());
+    }
+
     @Test(expected = CertifyException.class)
     public void should_throwException_when_jsonSerializationFails() throws Exception {
         String templateName = "mDocTemplate";
@@ -222,7 +244,7 @@ public class MDocCredentialTest {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             when(mDocProcessor.getDigestAlgorithm()).thenReturn("SHA-384");
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(eq(mDocJson), any(), any()))
                     .thenReturn(mso);
@@ -245,7 +267,7 @@ public class MDocCredentialTest {
             verify(mDocProcessor).signMSO(mso, appID, refID, signAlgorithm);
             // The algorithm is read once, and both the value digests and the MSO get it
             verify(mDocProcessor, times(1)).getDigestAlgorithm();
-            mockedStatic.verify(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), eq("SHA-384")));
+            mockedStatic.verify(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), eq("SHA-384")));
             verify(mDocProcessor).createMobileSecurityObject(eq(mDocJson), any(), eq("SHA-384"));
             // Issuer signed is CBOR encoded and base64 url encoded
             mockedStatic.verify(() -> MDocProcessor.encodeToCBOR(issuerSigned));
@@ -266,7 +288,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(eq(mDocJson), any(), any())).thenReturn(mso);
             when(mDocProcessor.signMSO(mso, "appId", "refId", "ES256")).thenReturn(signedMSO);
@@ -295,7 +317,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(eq(mDocJson), any(), any())).thenReturn(mso);
             when(mDocProcessor.signMSO(eq(mso), anyString(), anyString(), anyString()))
@@ -335,7 +357,7 @@ public class MDocCredentialTest {
             try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
                 when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
                 mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-                mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+                mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                         .thenReturn(taggedNamespaces);
                 when(mDocProcessor.createMobileSecurityObject(eq(mDocJson), any(), any())).thenReturn(mso);
                 when(mDocProcessor.signMSO(eq(mso), anyString(), anyString(), eq(algorithm)))
@@ -368,7 +390,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(eq(mDocJson), any(), any())).thenReturn(mso);
             when(mDocProcessor.signMSO(eq(mso), anyString(), anyString(), anyString()))
@@ -427,7 +449,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenThrow(new RuntimeException("Digest calculation failed"));
 
             mDocCredential.addProof(
@@ -446,7 +468,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(any(), any(), any()))
                     .thenThrow(new RuntimeException("MSO creation failed"));
@@ -468,7 +490,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(any(), any(), any())).thenReturn(mso);
             when(mDocProcessor.signMSO(any(), anyString(), anyString(), anyString()))
@@ -493,7 +515,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(any(), any(), any())).thenReturn(mso);
             when(mDocProcessor.signMSO(any(), anyString(), anyString(), anyString()))
@@ -521,7 +543,7 @@ public class MDocCredentialTest {
         try (MockedStatic<MDocProcessor> mockedStatic = mockStatic(MDocProcessor.class)) {
             when(objectMapper.readValue(vcToSign, Map.class)).thenReturn(mDocJson);
             mockedStatic.when(() -> MDocProcessor.addRandomSalts(mDocJson)).thenReturn(saltedNamespaces);
-            mockedStatic.when(() -> MDocProcessor.calculateDigests(eq(saltedNamespaces), any(), any()))
+            mockedStatic.when(() -> MDocProcessor.calculateDigests(any(), eq(saltedNamespaces), any(), any()))
                     .thenReturn(taggedNamespaces);
             when(mDocProcessor.createMobileSecurityObject(any(), any(), any())).thenReturn(mso);
             when(mDocProcessor.signMSO(any(), anyString(), anyString(), anyString()))
