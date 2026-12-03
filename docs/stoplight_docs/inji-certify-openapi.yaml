@@ -134,7 +134,8 @@ paths:
       tags:
         - Credential Configuration
       summary: Update credential configuration
-      description: Updates an existing credential configuration. Performs similar validations as the creation endpoint.
+      description: |-
+        Updates a credential configuration. The updated configuration must meet the same rules as Add credential configuration, except the duplicate check.
       operationId: updateCredentialConfiguration
       parameters:
         - name: configurationId
@@ -700,9 +701,46 @@ paths:
         - Credential Configuration
       summary: Add credential configuration
       description: |-
-        Creates a new credential configuration. Requires a valid request body as per schema and has some additional validations too based on credential format and plugin configuration.
+        Adds a credential configuration. Update applies the same rules, except the duplicate check.
 
-        **Note** : Incase of VCIssuance plugin mode, only `ldp_vc` and `mso_mdoc` formats are supported by credential-configuration endpoints. `dc+sd-jwt` format is not yet supported currently.
+        The plugin mode comes from `mosip.certify.plugin-mode`, not from the request. In VCIssuance plugin mode the plugin signs the credential, and only `ldp_vc` and `mso_mdoc` are supported.
+
+        #### Fields by format
+
+        | Format | Mandatory | Not allowed | Error |
+        |---|---|---|---|
+        | `ldp_vc` | `contextURLs`, `credentialTypes`, `signatureCryptoSuite` | `doctype`, `sdJwtVct`, `msoMdocClaims`, `sdJwtClaims` | `ldp_vc_mandatory_fields_missing` |
+        | `mso_mdoc` | `doctype` | `contextURLs`, `credentialTypes`, `sdJwtVct`, `claims`, `sdJwtClaims` | `mso_mdoc_mandatory_fields_missing` |
+        | `dc+sd-jwt` | `sdJwtVct` | `contextURLs`, `credentialTypes`, `doctype`, `claims`, `msoMdocClaims`, `signatureCryptoSuite` | `dc_sd_jwt_mandatory_fields_missing` |
+
+        - Every format needs `cryptographicBindingMethodsSupported` and `proofTypesSupported`; a missing or empty value is rejected with `invalid_request`.
+        - In DataProvider plugin mode, `signatureAlgo` is mandatory too (the format's error above), and so is `vcTemplate` (`credential_template_required`).
+
+        #### Duplicates
+
+        Add rejects a configuration with the same `contextURLs` and `credentialTypes` as an existing one (`ldp_vc_config_exists`), the same `doctype` (`mso_mdoc_config_exists`) or the same `sdJwtVct` (`dc_sd_jwt_config_exists`).
+
+        #### Signing
+
+        - `ldp_vc`: `signatureCryptoSuite` must be declared in `mosip.certify.credential-config.credential-signing-alg-values-supported` (`unsupported_crypto_suite`), and `signatureAlgo` must be one of its algorithms (`unsupported_signature_algo`). Data Integrity suites: `eddsa-rdfc-2022` and `eddsa-jcs-2022` use `EdDSA`; `ecdsa-rdfc-2019` and `ecdsa-jcs-2019` use `ES256K` or `ES256`.
+        - `mso_mdoc` and `dc+sd-jwt`: `signatureAlgo` must have a key in `mosip.certify.signature-algo.key-alias-mapper` (`key_chooser_config_not_found`). `mso_mdoc` accepts only `ES256` (`unsupported_credential_signing_alg`), and ignores `signatureCryptoSuite`.
+        - `ldp_vc` and `mso_mdoc` in DataProvider plugin mode: `keyManagerAppId` and `keyManagerRefId` must be a pair the key-alias mapper gives for `signatureAlgo` (`key_chooser_app_ref_not_found`).
+        - The issuer metadata advertises `signatureAlgo` in `credential_signing_alg_values_supported` (as its COSE identifier for `mso_mdoc`), or `signatureCryptoSuite` for `ldp_vc`. The request doesn't accept `credentialSigningAlgValuesSupported` (`invalid_request`).
+
+        #### Binding methods and proof types
+
+        - Each binding method must be declared for the format in `mosip.certify.credential-config.cryptographic-binding-methods-supported` (`unsupported_cryptographic_binding_method`, or `cryptographic_binding_config_not_found` when the format has none).
+        - Each proof type must be declared in `mosip.certify.credential-config.proof-types-supported` (`unsupported_proof_type`), with algorithms from the ones declared for it (`unsupported_proof_signing_alg`). `mso_mdoc` accepts only `ES256`, because the proof key becomes the mDL device key.
+        - Nothing is filled in from the deployment configuration, and a repeated value is stored once. The errors for these two attributes and `signatureAlgo` are returned together.
+
+        #### Templates, QR codes and selective disclosure
+
+        - `mso_mdoc` in DataProvider plugin mode: the template must follow the [mso_mdoc template rules](https://github.com/inji/inji-certify/blob/develop/docs/technical_docs/Credential_Issuer_Configuration.md#mso_mdoc-templates) (`mdoc_template_processing_failed`), and contain every mandatory mDL or Photo ID element (`mdl_mandatory_fields_missing`, `photo_id_mandatory_fields_missing`). A template that uses Velocity directives such as `#if` is checked at issuance instead.
+        - `qrSettings`: each `${field}` must be a field of `vcTemplate` and appear once per item (`qr_invalid_field_reference`, `duplicate_fields_in_qr_settings`). `qrSignatureAlgo` needs `qrSettings` and `signatureAlgo` (`qr_signature_algo_not_allowed`) and a key in the key-alias mapper (`invalid_qr_signing_algorithm`).
+        - `sdClaim`: each path must be well formed and, in DataProvider plugin mode, declared in `vcTemplate` (`invalid_sd_claim`). A path missing from an issued credential fails issuance with `sd_claims_parse_error`.
+        - `credentialStatusPurposes`: at most one value (`multiple_status_purposes_not_supported`), from `mosip.certify.data-provider-plugin.credential-status.allowed-status-purposes` (`invalid_status_purpose`).
+
+        See [Credential Issuer Configuration](https://github.com/inji/inji-certify/blob/develop/docs/technical_docs/Credential_Issuer_Configuration.md) for the full rules.
       operationId: addCredentialConfiguration
       requestBody:
         required: true
@@ -1595,30 +1633,30 @@ components:
         vcTemplate:
           type: string
           description: |-
-            Base64 encoded template identifier for the Verifiable Credential. Mandatory if mosip.certify.plugin-mode is set to ‘DataProvider’ during creation.
-
-            For mso_mdoc in DataProvider plugin mode, Add and Update reject a template that has no docType or whose written-out docType is neither ${_doctype} nor the configured doctype, whose validityInfo dates are not the ${_signed}, ${_validFrom} and ${_validUntil} placeholders, whose explicit __cbor_tag is not 0 or 1004, whose nameSpaces is not an object mapping each namespace to an array of elements, each with an elementIdentifier, used once in its namespace, and an elementValue (the message names the element), or, for an mDL (org.iso.18013.5.1.mDL), that lacks an ISO/IEC 18013-5 mandatory element or sets one to null (mdl_mandatory_fields_missing), or, for a Photo ID (org.iso.23220.photoid.1), that lacks an ISO/IEC TS 23220-4 mandatory element or sets one to null (photo_id_mandatory_fields_missing). At issuance, before signing, mDL dates, driving_privileges and byte strings (portrait as JPEG or JPEG2000), and the Photo ID elements (docType org.iso.23220.photoid.1 only; org.iso.23220.1: family_name, given_name, issuing_authority and issuing_country as text, birth_date as a full-date or a map holding one, issue_date and expiry_date as full-dates, portrait_capture_date as a date-time, age_in_years and age_birth_year as unsigned integers, sex as 0, 1, 2 or 9 (ISO/IEC 5218), age_over_NN as a boolean, portrait as JPEG or JPEG2000) are checked, as are the value an explicit __cbor_tag wraps (1004 a full-date, 0 a date-time) and that every integer fits a CBOR integer; an invalid value fails with mdoc_template_processing_failed. An optional element whose value is null is left out; a null mDL or Photo ID mandatory element fails issuance with mdoc_template_processing_failed.
-            Add and Update do not check a template that cannot be parsed before Velocity rendering (for example one using #if), and some checks defer parts written as Velocity references; validityInfo still requires its three specified placeholders. Issuance runs the validityInfo, __cbor_tag and nameSpaces element rules on the rendered template and rejects a failing one with mdoc_template_processing_failed, as it does a rendered docType other than the configured doctype. At issuance, a mandatory mDL or Photo ID element that is missing from the rendered template, or null, is rejected with mdoc_template_processing_failed, naming the missing elements.
-
-            See the full rules in [Credential Issuer Configuration](https://github.com/inji/inji-certify/blob/develop/docs/technical_docs/Credential_Issuer_Configuration.md#mso_mdoc-templates).
+            The credential template: a Velocity JSON template, Base64-encoded. Mandatory in DataProvider plugin mode; for `mso_mdoc` it must follow the [mso_mdoc template rules](https://github.com/inji/inji-certify/blob/develop/docs/technical_docs/Credential_Issuer_Configuration.md#mso_mdoc-templates).
         credentialConfigKeyId:
           type: string
-          description: Unique key identifier for the credential configuration.
+          description: |-
+            Unique ID of the credential configuration, used as its `credential_configuration_id` in the credential issuer metadata.
         contextURLs:
           type: array
-          description: 'List of JSON-LD context URIs for the credential. It should be list of valid URI strings, will be mandatory for ldp_vc credential format.'
+          description: |-
+            JSON-LD context URIs of the credential. Mandatory for `ldp_vc`; not allowed for other formats.
           items:
             type: string
         credentialTypes:
           type: array
-          description: 'List of credential types (e.g., VerifiableCredential,FarmerCredential) as OpenID VCI specifications. Mandatory and applicable only for ldp_vc format.'
+          description: |-
+            Types of the credential, for example `VerifiableCredential`, `FarmerCredential`. Mandatory for `ldp_vc`; not allowed for other formats.
           items:
             type: string
         sdJwtVct:
           type: string
-          description: Represents the Verifiable Credential Type (VCT) used in Selective Disclosure JWT (SD-JWT) credentials. This field specifies the credential type identifier required for dc+sd-jwt format.
+          description: |-
+            The SD-JWT credential type (`vct`). Mandatory for `dc+sd-jwt`; not allowed for other formats.
         credentialFormat:
-          description: 'Format of the credential. Valid values are ldp_vc, mso_mdoc, dc+sd-jwt.'
+          description: |-
+            Format of the credential: `ldp_vc`, `mso_mdoc` or `dc+sd-jwt`.
           type: string
           enum:
             - ldp_vc
@@ -1626,34 +1664,19 @@ components:
             - dc+sd-jwt
         didUrl:
           type: string
-          description: URL of the Decentralized Identifier (DID) document. Mandatory for DataProvider plugin mode.
+          description: |-
+            DID URL of the issuer key that Certify references in the credential's proof, in DataProvider plugin mode.
         keyManagerAppId:
           type: string
-          description: Application ID for the key manager used in signing. Required for DataProvider plugin mode. For ldp_vc, and for mso_mdoc in DataProvider plugin mode, keyManagerAppId and keyManagerRefId must be one of the pairs mosip.certify.signature-algo.key-alias-mapper gives for signatureAlgo, otherwise rejected with key_chooser_app_ref_not_found; an mso_mdoc configuration has no default key.
+          description: |-
+            Key manager application ID of the signing key. With `keyManagerRefId`, it must be a pair that `mosip.certify.signature-algo.key-alias-mapper` gives for `signatureAlgo`.
         keyManagerRefId:
           type: string
-          description: Reference ID for the key manager. Applicable for DataProvider plugin mode. Checked together with keyManagerAppId; it may be empty when the key-alias-mapper pair's is.
+          description: |-
+            Key manager reference ID of the signing key, checked together with `keyManagerAppId`. Empty when the mapper's pair has no reference ID.
         signatureAlgo:
           description: |-
-            In DataProvider plugin mode, mandatory on Add and Update for every credential format; a missing or empty value is rejected, and nothing is filled in from the deployment configuration. It is the algorithm the credential is signed with, and the signing key is selected by it through mosip.certify.signature-algo.key-alias-mapper.
-
-            In VCIssuance plugin mode the plugin signs the credential, so signatureAlgo is optional for every format. A value that is sent is validated as below, in both modes. An mso_mdoc or dc+sd-jwt configuration without signatureAlgo leaves credential_signing_alg_values_supported out of the credential issuer metadata; an ldp_vc one still advertises its signatureCryptoSuite. The plugin mode comes from mosip.certify.plugin-mode, not from the request.
-
-            It is validated as follows:
-            - ldp_vc: declared for the configuration's signatureCryptoSuite in mosip.certify.credential-config.credential-signing-alg-values-supported. Otherwise rejected with unsupported_signature_algo.
-            - mso_mdoc: backed by a signing key in mosip.certify.signature-algo.key-alias-mapper, otherwise rejected with key_chooser_config_not_found; it must also be ES256, the only algorithm supported for an mdoc's issuerAuth, otherwise rejected with unsupported_credential_signing_alg.
-            - dc+sd-jwt: backed by a signing key in mosip.certify.signature-algo.key-alias-mapper, otherwise rejected with key_chooser_config_not_found.
-
-            In DataProvider plugin mode, a missing value is rejected with the format's mandatory-fields code: ldp_vc_mandatory_fields_missing, mso_mdoc_mandatory_fields_missing or dc_sd_jwt_mandatory_fields_missing.
-
-            For mso_mdoc and dc+sd-jwt this is the value advertised in credential_signing_alg_values_supported of the credential issuer metadata (as its COSE identifier for mso_mdoc). The request no longer accepts credentialSigningAlgValuesSupported; a request that still sends it is rejected with invalid_request as an unrecognised field, and nothing is stored.
-
-            Mapping of signatureCryptoSuite and signatureAlgo values for DataIntegrityProof suite scenario :
-
-            signatureCryptoSuite |  signatureAlgo
-            ---------|----------
-             eddsa-rdfc-2022, eddsa-jcs-2022 | EdDSA 
-             ecdsa-rdfc-2019, ecdsa-jcs-2019 | ES256K,ES256 
+            Algorithm the credential is signed with; it selects the signing key through `mosip.certify.signature-algo.key-alias-mapper`. Mandatory in DataProvider plugin mode; `mso_mdoc` accepts only `ES256`.
 
           enum:
             - EdDSA
@@ -1663,48 +1686,59 @@ components:
           type: string
         sdClaim:
           type: string
-          description: 'Comma-separated list of JSON paths (for example $.fullName, $.nationalities[*]) to issue as selectively disclosable claims. Applicable for dc+sd-jwt credential type. Each path is checked against the credential issued to the holder. A path missing from it is skipped for that holder when vcTemplate declares the same path, each field nested under the one before it, for example inside an #if block or as an empty array. A field of the same name under a different object does not count, and a * field matches any key at its level. Only data that is not there may be skipped: a path whose value is present with a different shape, for example $.name[*] when name is a string, fails issuance. Otherwise issuance fails with sd_claims_parse_error: SD-Claim path ''...'' not found in the issued credential.'
+          description: |-
+            Comma-separated JSON paths to issue as selectively disclosable claims, for example `$.fullName, $.nationalities[*]`. Applicable for `dc+sd-jwt` only.
         metaDataDisplay:
           type: array
-          description: 'To configure the display properties (e.g., logo, name, colors, and localization) for metadata associated with the Verifiable Credential type.'
+          description: |-
+            How wallets display the credential (name, logo, colours) in each locale, as advertised in the credential issuer metadata.
           items:
             $ref: '#/components/schemas/MetaDataDisplayDTO'
         displayOrder:
           type: array
-          description: 'List specifying the order of claims or fields in the credential that are defined in claims field, to be used while showing the credential in UI.'
+          description: |-
+            Order in which wallets show the claims defined in the configuration.
           items:
             type: string
         scope:
           type: string
-          description: Scope value for the credential configuration. This value is matched with the scope value in Auth Token while processing the credential issuance request.
+          description: |-
+            Scope of the credential. A credential request is accepted only with an access token for this scope.
         pluginConfigurations:
           type: array
-          description: 'Holds a list of plugin-specific configuration parameters as key-value pairs. Each entry in the list represents configuration settings required by external plugins or modules integrated with the credential issuance process. This allows dynamic extension and customization of credential behavior based on the needs of different plugins, such as data providers, signature providers, or custom validation logic.'
+          description: |-
+            Plugin-specific settings as key-value pairs, passed to the plugins used in issuance, such as the data provider.
           items:
             type: object
             additionalProperties:
               type: string
         claims:
           type: object
-          description: 'Represents the subject of the Verifiable Credential, containing the claims and attributes about the entity (such as a person, organization, or device) to whom the credential is issued. Applicable for ldp_vc credential type.'
+          description: |-
+            The credential's claims and how wallets display them. Applicable for `ldp_vc`; not allowed for `mso_mdoc` or `dc+sd-jwt`.
           additionalProperties:
             $ref: '#/components/schemas/CredentialSubjectParametersDTO'
         msoMdocClaims:
-          description: Claims included in the credential. Applicable for mso_mdoc and dc+sd-jwt credential formats.
+          description: |-
+            The credential's claims, by namespace, and how wallets display them. Applicable for `mso_mdoc`; not allowed for `ldp_vc` or `dc+sd-jwt`.
           type: object
           additionalProperties:
             type: object
             additionalProperties:
               $ref: '#/components/schemas/ClaimsDisplayFieldsConfigDTO'
         sdJwtClaims:
+          description: |-
+            The credential's claims and how wallets display them. Applicable for `dc+sd-jwt`; not allowed for `ldp_vc` or `mso_mdoc`.
           type: object
           additionalProperties:
             $ref: '#/components/schemas/ClaimsDisplayFieldsConfigDTO'
         doctype:
           type: string
-          description: Document type identifier for the credential. Mandatory for mso_mdoc credential format.
+          description: |-
+            Document type of the credential, for example `org.iso.18013.5.1.mDL`. Mandatory for `mso_mdoc`; not allowed for other formats.
         signatureCryptoSuite:
-          description: 'Holds value for signature crypto suites supported for key algorithms like Ed25519Signature2020,EcdsaSecp256k1Signature2019, etc. It will also be applicable for data integrity proof crypto suites, for e.g. ecds-rdfc-2019, eddsa-rdfc-2022, etc. Mandatory for the ldp_vc format, and must be declared in mosip.certify.credential-config.credential-signing-alg-values-supported. For ldp_vc it is the value advertised in credential_signing_alg_values_supported of the credential issuer metadata, per OpenID4VCI 1.0 Appendix A.1.2.2. Optional for the mso_mdoc format, because an mdoc is signed with signatureAlgo alone: for mso_mdoc any value sent is ignored and not stored, so the values listed here apply to ldp_vc only. Must not be sent for the dc+sd-jwt format.'
+          description: |-
+            Signature suite of an `ldp_vc` credential, for example `Ed25519Signature2020` or `ecdsa-rdfc-2019`. Mandatory for `ldp_vc`, ignored for `mso_mdoc` and not allowed for `dc+sd-jwt`.
           type: string
           enum:
             - RsaSignature2018
@@ -1718,41 +1752,50 @@ components:
             - eddsa-rdfc-2022
             - eddsa-jcs-2022
         credentialStatusPurposes:
-          type: string
-          description: 'List of purposes for which credential status is maintained, comma-separated values are supported here. Currently, the value for this field will be driven by following config - `mosip.certify.data-provider-plugin.credential-status.supported-purposes`. Value sent in the request will be ignored. '
+          type: array
+          items:
+            type: string
+          description: |-
+            Status purpose of the credential, for example `revocation`. At most one value, from `mosip.certify.data-provider-plugin.credential-status.allowed-status-purposes`.
         qrSettings:
           type: array
-          description: 'List of QR settings for credential configuration. Each item is a map of key-value pairs; values may be primitives or nested objects. Every field referenced as ${field} must exist in vcTemplate, and a field may appear only once per item. A composite reference such as ${address.pincode} or ${address#en.country} is accepted only when the whole path, or its last part (pincode, country), is in vcTemplate; the root alone (address) is not enough, and a reference with an empty part, such as ${address.} or ${address..city}, is rejected. A violation is rejected with qr_invalid_field_reference or duplicate_fields_in_qr_settings.'
+          description: |-
+            QR codes to add to the credential, each a map of settings. Every `${field}` it references must be a field of `vcTemplate`.
           items:
             type: object
             additionalProperties:
               type: string
         qrSignatureAlgo:
           type: string
-          description: Signature algorithm used for QR code signing.
+          description: |-
+            Algorithm the QR code is signed with. Allowed only together with `qrSettings` and `signatureAlgo`.
         cryptographicBindingMethodsSupported:
           type: array
           minItems: 1
-          description: 'Mandatory on Add and Update. Binding methods advertised for this credential configuration. Every value must already be declared for this credential format in mosip.certify.credential-config.cryptographic-binding-methods-supported; a value that is not declared there is rejected with unsupported_cryptographic_binding_method, and a credential format with no declared binding methods is rejected with cryptographic_binding_config_not_found. Nothing is filled in from that property: a missing, null or empty value is rejected with invalid_request. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent.'
+          description: |-
+            Mandatory. Binding methods advertised for this configuration, for example `did:jwk`; each must be declared for the format in `mosip.certify.credential-config.cryptographic-binding-methods-supported`.
           items:
             type: string
         proofTypesSupported:
           type: object
           minProperties: 1
-          description: 'Mandatory on Add and Update. Proof types advertised for this credential configuration. Each key must be a proof type declared in mosip.certify.credential-config.proof-types-supported, otherwise the request is rejected with unsupported_proof_type. Nothing is filled in from that property: a missing, null or empty value is rejected with invalid_request. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent.'
+          description: |-
+            Mandatory. Proof types advertised for this configuration, each with its `proof_signing_alg_values_supported`; each must be declared in `mosip.certify.credential-config.proof-types-supported`.
           additionalProperties:
             $ref: '#/components/schemas/ProofTypeSupportedDTO'
     ProofTypeSupportedDTO:
       type: object
       required:
         - proof_signing_alg_values_supported
-      description: 'The proof signing algorithms accepted for a single proof type. proof_signing_alg_values_supported is the only recognised attribute; any other attribute is rejected with invalid_request. A proof type sent as null or without proof_signing_alg_values_supported is rejected with invalid_request.'
+      description: |-
+        The proof signing algorithms accepted for one proof type.
       additionalProperties: false
       properties:
         proof_signing_alg_values_supported:
           type: array
           minItems: 1
-          description: 'Mandatory. Must be a subset of the algorithms declared for this proof type in mosip.certify.credential-config.proof-types-supported; a value outside that set is rejected with unsupported_proof_signing_alg. For mso_mdoc the proof key becomes the mDL device key, which must be an EC key on P-256, so only ES256 is accepted (ISO/IEC 18013-5, 9.1.3.4); any other declared algorithm is rejected with unsupported_proof_signing_alg. A missing, null or empty value is rejected with invalid_request. A value listed more than once is stored once.'
+          description: |-
+            Mandatory. A subset of the algorithms declared for this proof type; `mso_mdoc` accepts only `ES256`.
           items:
             type: string
     CredentialConfigResponse:
