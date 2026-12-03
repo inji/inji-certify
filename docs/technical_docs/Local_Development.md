@@ -146,7 +146,7 @@ mvn clean install -Dgpg.skip=true
 
 ## VC Issuance With Local Setup
 1. Add the configuration the flow issues from the [Credential Configuration collection](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json); the mock identity collection's description names it. The [Postman collections README](../postman_collections/README.md) gives the run order for every flow, and the plugin each sample is written for: the mock identity flow expects `MockIdaDataProviderPlugin`, not the `MockCSVDataProviderPlugin` that `application-local.properties` sets.
-2. Use the Postman collection and environment located at [Inji Certify Mock Collection](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity.postman_collection.json) and [Inji Certify Mock Environment](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity.postman_environment.json) to test the VC issuance flow.
+2. Use the Postman collection and environment located at [Inji Certify Mock Collection](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_collection.json) and [Inji Certify Mock Environment](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_environment.json) to test the VC issuance flow.
 3. Locate the `8. Get Credential` POST request inside the VCI folder
 4. Send the VC request and the response will be the `MockVerifiableCredential` (the environment's default `configId`) as `ldp_vc` json.
 5. Try verification with [Univerifier](https://univerifier.io)

@@ -4,10 +4,10 @@ Two collections, **one environment each**:
 
 | Postman name | File | What it does |
 |---|---|---|
-| `Inji Certify With Mock Identity` | `inji-certify-with-mock-identity.postman_collection.json` | Bearer credential issuance |
-| `ENV Mock Identity Bearer` | `inji-certify-with-mock-identity.postman_environment.json` | environment for the above (and for the mDoc collection) |
-| `Inji Certify With Mock Identity DPoP` | `inji-certify-with-mock-identity-dpop.postman_collection.json` | DPoP-constrained issuance (RFC 9449) |
-| `ENV Mock Identity DPoP` | `inji-certify-with-mock-identity-dpop.postman_environment.json` | environment for the above |
+| `Inji Certify With Mock Identity VCI` | `inji-certify-with-mock-identity-vci.postman_collection.json` | Bearer credential issuance |
+| `ENV Mock Identity Bearer` | `inji-certify-with-mock-identity-vci.postman_environment.json` | environment for the above (and for the mDL and Photo ID collections) |
+| `Inji Certify With Mock Identity DPoP VCI` | `inji-certify-with-mock-identity-dpop-vci.postman_collection.json` | DPoP-constrained issuance (RFC 9449) |
+| `ENV Mock Identity DPoP` | `inji-certify-with-mock-identity-dpop-vci.postman_environment.json` | environment for the above |
 
 They used to share one environment, and both wrote `csrf_token`, `access_token`, `transaction_id`, `oauth_details_key`, `oauth_details_hash` and `c_nonce` to it. Whichever collection ran last won, so a failure in one flow routinely came from the other flow's last run rather than from certify — most painfully via the client keys, which cannot be re-read or re-registered once lost. **Select the matching environment before running a collection.** Each collection checks this for itself: every environment carries `env_flavor` (`bearer` or `dpop`), and a collection-level pre-request script aborts the request if it does not match, naming the environment it found. Without that check a wrong-environment run would not fail at the first request — the two environments still share 20 variable names, so it would get some way in and write this flow's state into the wrong file. From **OIDC Client Mgmt** that costs a registered client: `pm.environment.set` *creates* `privateKey_jwk` in whichever environment is active, and eSignet can neither re-key a client nor hand the registered key back.
 
@@ -27,11 +27,11 @@ The scenario throws with those instructions if the variable is empty. Every othe
 
 ## Run order
 
-Clients first, if they are not registered yet: `Inji Certify With Mock Identity DPoP` → **OIDC Client Mgmt (DPoP)** for `dpop-wallet-demo`, and `Inji Certify With Mock Identity` → **OIDC Client Mgmt** for `wallet-demo`, once per deployment. Skip it against the local docker-compose stack — `setup-esignet.mjs` registers both clients there. See *Client registration*.
+Clients first, if they are not registered yet: `Inji Certify With Mock Identity DPoP VCI` → **OIDC Client Mgmt (DPoP)** for `dpop-wallet-demo`, and `Inji Certify With Mock Identity VCI` → **OIDC Client Mgmt** for `wallet-demo`, once per deployment. Skip it against the local docker-compose stack — `setup-esignet.mjs` registers both clients there. See *Client registration*.
 
-1. `Inji Certify With Mock Identity` with `ENV Mock Identity Bearer` selected → **VCI** folder, top to bottom. `2. Authorize / OAuthdetails request V2` must run before `3. Send OTP` — it sets `transaction_id`, `oauth_details_key` and `oauth_details_hash`.
-2. Switch to `ENV Mock Identity DPoP`. `Inji Certify With Mock Identity DPoP` → **VCI (DPoP)** folder (steps 1–8, in order).
-3. `Inji Certify With Mock Identity DPoP` → **DPoP scenarios**. These run on `access_token` (bound, from step 2) alone, except `unbound token with a valid proof` — see *The one value that still crosses over*.
+1. `Inji Certify With Mock Identity VCI` with `ENV Mock Identity Bearer` selected → **VCI** folder, top to bottom. `2. Authorize / OAuthdetails request V2` must run before `3. Send OTP` — it sets `transaction_id`, `oauth_details_key` and `oauth_details_hash`.
+2. Switch to `ENV Mock Identity DPoP`. `Inji Certify With Mock Identity DPoP VCI` → **VCI (DPoP)** folder (steps 1–8, in order).
+3. `Inji Certify With Mock Identity DPoP VCI` → **DPoP scenarios**. These run on `access_token` (bound, from step 2) alone, except `unbound token with a valid proof` — see *The one value that still crosses over*.
 
 Step 1 is needed only for that one scenario. Skip it and the other 25 still run.
 
