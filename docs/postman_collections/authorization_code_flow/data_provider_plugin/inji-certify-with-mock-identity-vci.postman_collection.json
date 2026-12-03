@@ -371,14 +371,13 @@
 							"listen": "prerequest",
 							"script": {
 								"exec": [
-									"// In a Collection Runner run, update only the client that 3. Create OIDC client just registered. When",
-									"// that request was skipped, rejected or got no answer, clientId still names the client registered before,",
-									"// and this full replacement would overwrite its configuration.",
-									"// Sent on its own, outside a run, this request updates clientId as before.",
+									"// Update only the client that 3. Create OIDC client registered earlier in this same Collection Runner run.",
+									"// Otherwise clientId may still name the client registered before, and this full replacement would overwrite",
+									"// its configuration. Sent on its own, outside such a run, this request is always skipped.",
 									"var createOutcome = pm.variables.get('createOidcClientOutcome');",
-									"if (createOutcome && createOutcome !== 'registered') {",
-									"    console.warn('Skipped: 3. Create OIDC client did not confirm a registration in this run (' + createOutcome + '), so ' +",
-									"        pm.environment.get('clientId') + ' is still the client registered before. Send this request on its own to update it.');",
+									"if (createOutcome !== 'registered') {",
+									"    console.warn('Skipped: 3. Create OIDC client did not confirm a registration earlier in this run (' +",
+									"        (createOutcome || 'not sent') + '). This request updates only a client registered in the same run.');",
 									"    pm.execution.skipRequest();",
 									"}"
 								],
