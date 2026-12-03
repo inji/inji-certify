@@ -176,6 +176,8 @@ It is a **full replacement, not a patch**. `logoUri`, `redirectUris`, `userClaim
 
 The request is optional; the VCI flow never needs it. Flipping `dpop_bound_access_tokens` to `false` through it is the cleanest way to watch every scenario fall back to `access token is not DPoP-bound`, and an easy thing to do by accident. The test script reports the value it sent to the Postman console rather than asserting it, so deliberately setting `false` does not show up as a failure.
 
+In a Collection Runner run it is skipped unless request 3 confirmed its registration in the same run. Otherwise `dpopClientId` still names the client registered before, and the shipped body would overwrite that client's configuration, setting `dpop_bound_access_tokens` back to `true`. Sent on its own, it updates `dpopClientId`.
+
 ## The committed keys are demo-only
 
 `privateKey_jwk`, `dpop_privateKey_jwk`, `wallet_private_key` and `other_private_key` are complete RSA private keys, including `d`, `p` and `q`. They are committed to a public repository, so they are public from the moment they merge and must be treated as compromised.

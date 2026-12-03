@@ -171,6 +171,7 @@
 									"var requestedClientId = pm.environment.get('newClientId');",
 									"if (!requestedClientId) {",
 									"    console.error('Set newClientId to the client ID to register. clientId stays the confirmed client.');",
+									"    pm.variables.set('createOidcClientOutcome', 'skipped');",
 									"    pm.execution.skipRequest();",
 									"} else {",
 									"    // The new key pair is a CANDIDATE until eSignet confirms it. privateKey_jwk and publicKey_jwk keep the",
@@ -226,6 +227,7 @@
 									"    pm.variables.set('privateKey_jwk_candidate', JSON.stringify(priv));",
 									"    pm.variables.set('publicKey_jwk_candidate', JSON.stringify(pub));",
 									"    pm.variables.set('clientId_candidate', requestedClientId);",
+									"    pm.variables.set('createOidcClientOutcome', 'unanswered');",
 									"}"
 								],
 								"type": "text/javascript"
@@ -252,6 +254,8 @@
 									"// errors. The client registered before is still the one whose key is in the environment.",
 									"var rejected = !registered && ((pm.response.code >= 400 && pm.response.code < 500) ||",
 									"                               (pm.response.code === 200 && errors.length > 0));",
+									"// For 4. Update OIDC, which runs in the same Collection Runner run only after a confirmed registration.",
+									"pm.variables.set('createOidcClientOutcome', registered ? 'registered' : (rejected ? 'rejected' : 'unconfirmed'));",
 									"",
 									"// Settle the candidate: promote it on a confirmed registration, drop it on a definite rejection.",
 									"// Anything else (a 5xx, a body that is not JSON) leaves the outcome unknown, so the candidate is",
@@ -263,8 +267,24 @@
 									"    pm.environment.set('clientId', candidateClientId);",
 									"}",
 									"// Clear only what still holds this key: a send made before this response arrived has put its own",
-									"// candidate in the environment, and may have set this one aside as unconfirmed, which is now settled.",
+									"// candidate in the environment, and may have set this one aside as unconfirmed or archived it, which",
+									"// is now settled. Archived records of sends still unanswered stay.",
 									"if (registered || rejected) {",
+									"    var archiveName = 'privateKey_jwk_unconfirmed_archive';",
+									"    var rawArchive = pm.environment.get(archiveName);",
+									"    if (rawArchive) {",
+									"        var entries = JSON.parse(rawArchive);",
+									"        var remaining = entries.filter(function (entry) {",
+									"            return entry.privateKey !== candidatePrivateKey;",
+									"        });",
+									"        if (remaining.length !== entries.length) {",
+									"            if (remaining.length) {",
+									"                pm.environment.set(archiveName, JSON.stringify(remaining));",
+									"            } else {",
+									"                pm.environment.unset(archiveName);",
+									"            }",
+									"        }",
+									"    }",
 									"    ['_candidate', '_unconfirmed'].forEach(function (suffix) {",
 									"        if (pm.environment.get('privateKey_jwk' + suffix) === candidatePrivateKey) {",
 									"            pm.environment.unset('privateKey_jwk' + suffix);",
@@ -351,7 +371,16 @@
 							"listen": "prerequest",
 							"script": {
 								"exec": [
-									""
+									"// In a Collection Runner run, update only the client that 3. Create OIDC client just registered. When",
+									"// that request was skipped, rejected or got no answer, clientId still names the client registered before,",
+									"// and this full replacement would overwrite its configuration.",
+									"// Sent on its own, outside a run, this request updates clientId as before.",
+									"var createOutcome = pm.variables.get('createOidcClientOutcome');",
+									"if (createOutcome && createOutcome !== 'registered') {",
+									"    console.warn('Skipped: 3. Create OIDC client did not confirm a registration in this run (' + createOutcome + '), so ' +",
+									"        pm.environment.get('clientId') + ' is still the client registered before. Send this request on its own to update it.');",
+									"    pm.execution.skipRequest();",
+									"}"
 								],
 								"type": "text/javascript"
 							}
