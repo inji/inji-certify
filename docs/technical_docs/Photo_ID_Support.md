@@ -126,7 +126,7 @@ Import these four files into Postman:
 - Collection: [inji-certify-credential-configuration.postman_collection.json](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json), which adds the configuration
 - Environment: [inji-certify-credential-configuration.postman_environment.json](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_environment.json) (it appears as **ENV Credential Configuration**)
 - Collection: [inji-certify-with-mdoc-photoid-vci.postman_collection.json](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mdoc-photoid-vci.postman_collection.json), which issues the Photo ID
-- Environment: [inji-certify-with-mock-identity.postman_environment.json](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity.postman_environment.json) (it appears as **ENV Mock Identity Bearer**)
+- Environment: [inji-certify-with-mock-identity-vci.postman_environment.json](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_environment.json) (it appears as **ENV Mock Identity Bearer**)
 
 ### Set the environments
 
@@ -138,8 +138,8 @@ Change these values in **ENV Mock Identity Bearer**. Leave everything else as it
 |---|---|---|
 | `certifyUrl` | `http://localhost:8090/v1/certify` | the docker-compose Certify |
 | `audUrl` | `http://certify-nginx:80` | Certify's `credential_issuer`; the proof JWT must be addressed to it |
-| `authServerUrl` | `https://esignet-mock.collab.mosip.net/v1/esignet` | the eSignet the stack trusts |
-| `aud` | `https://esignet-mock.collab.mosip.net/v1/esignet/oauth/v2/token` | eSignet's token endpoint, where the client proves itself |
+| `authServerUrl` | `https://esignet-mock.collab.mosip.net/v1/esignet` (already set) | the eSignet the stack trusts |
+| `aud` | `https://esignet-mock.collab.mosip.net/v1/esignet/oauth/v2/token` (already set) | eSignet's token endpoint, where the client proves itself |
 | `clientId` | `wallet-demo` (already set) | a client registered on collab, allowed `sample_vc_mdoc` |
 | `redirectionUrl` | `http://localhost:3004/redirect` (already set) | the redirect URI registered for that client |
 | `individual_id` | `2154189532` (already set) | a holder that exists both in eSignet and in the CSV |
@@ -161,7 +161,7 @@ Run the requests in this order. Steps 1 and 2 are in the **Inji Certify Credenti
 
 The tests on **8. Get Photo ID Credential** decode the credential and check the docType (`org.iso.23220.photoid.1`), the `validityInfo` dates, both namespaces, and that all 9 mandatory elements are present.
 
-To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials.
+To run folder **3. VCI** in one go, right-click it and choose **Run folder**, keeping the request order. Skip folder **2. OIDC Client Mgmt**: `wallet-demo` is already registered on collab, and registering a client needs partner credentials. To register another client, set `newClientId` to its client ID first; `clientId` and the key change to it only once eSignet confirms the registration.
 
 ### If something goes wrong
 

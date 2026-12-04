@@ -192,8 +192,8 @@ Any other access-token failure, such as an expired token or one with a bad signa
 A 26-scenario Postman conformance suite exercises every rule above — structure, algorithm, signature, `htm`/`htu`, freshness, `ath`, `cnf.jkt` binding, the Bearer/DPoP downgrade guard, and `jti` replay. See:
 
 - [README-mock-identity-dpop.md](../postman_collections/authorization_code_flow/data_provider_plugin/README-mock-identity-dpop.md)
-- Collection: `inji-certify-with-mock-identity-dpop.postman_collection.json`
-- Environment: `inji-certify-with-mock-identity-dpop.postman_environment.json` (`ENV Mock Identity DPoP`)
+- Collection: `inji-certify-with-mock-identity-dpop-vci.postman_collection.json`
+- Environment: `inji-certify-with-mock-identity-dpop-vci.postman_environment.json` (`ENV Mock Identity DPoP`)
 
 ---
 
