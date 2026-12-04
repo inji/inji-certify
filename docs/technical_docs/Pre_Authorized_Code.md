@@ -172,7 +172,7 @@ exchanged at the token endpoint. Two checks apply to it, and they answer with di
 |----------|-----------------------------|---------|
 | `mosip.certify.pre-auth.default-expiry-seconds` | `600` (code default `600`) | Code lifetime when the request carries no `expires_in`. |
 | `mosip.certify.pre-auth.min-expiry-seconds` | `60` (code default `60`) | Smallest `expires_in` accepted. |
-| `mosip.certify.pre-auth.max-expiry-seconds` | `3600` (when not set: `mosip.certify.pre-auth.cache-expire-seconds`) | Largest `expires_in` accepted. |
+| `mosip.certify.pre-auth.max-expiry-seconds` | `3600` (when not set: `mosip.certify.pre-auth.cache-expire-seconds`, or `86400` if both are unset) | Largest `expires_in` accepted. |
 | `mosip.certify.pre-auth.cache-expire-seconds` | `${mosip.certify.pre-auth.max-expiry-seconds}` | TTL of `preAuthCodeCache`, which holds the code and its claims until the code is exchanged. |
 | `mosip.certify.credential-offer.cache-expire-seconds` | `${mosip.certify.pre-auth.max-expiry-seconds}` | TTL of `credentialOfferCache`, which serves the `credential_offer_uri`. |
 
@@ -192,7 +192,8 @@ exchanged at the token endpoint. Two checks apply to it, and they answer with di
 >   the exchange. A code that is exchanged late can therefore occupy an entry for up to two TTLs.
 >
 > Size `credentialOfferCache` for the number of codes issued within one TTL, and `preAuthCodeCache` for the number
-> issued within two. The Redis cache has no size limit.
+> issued within two. Certify sets no size limit on the Redis cache, but Redis
+> can evict entries or reject writes when it reaches its own memory limit.
 
 ## Limitations
 1. Client Authentication is not supported. It means certify doesn't verify the client who is requesting the credential.
