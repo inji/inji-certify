@@ -168,6 +168,156 @@
         "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
         "TC_mockDependent_GenerateNonce_Mock_01"
     ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_MissingProof": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_EmptyProof": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_WrongKey": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_WrongAth": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_WrongMethod": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_WrongUrl": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_Expired": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_IatSkew": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_HtuQuery": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NotJwt": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_WrongTyp": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_AlgNone": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_AlgHs256": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoJwk": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_PrivateJwk": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoHtm": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoHtu": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_WrongPort": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_TamperedSig": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoJti": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoIat": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_FutureIat": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoAth": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_HalfAth": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_Replay": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_TwoProofs": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_NoAuth": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_BasicAuth": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_InvalidToken": [
+        "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
+        "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_UnboundToken": [
+        "TC_esignetDependent_CreateOidc_05",
+        "TC_esignetDependent_GenerateToken_23",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
     "TC_InjiCertify_GetCredentialForMockIDA_DPoP_Bearer_01": [
         "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
         "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
