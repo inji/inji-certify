@@ -37,7 +37,7 @@ Step 1 is needed only for that one scenario. Skip it and the other 25 still run.
 
 ## Switching deployments
 
-Both environments ship pointing at MOSIP's **collab** eSignet and mock identity system, with Certify local. Collab's eSignet is older than 1.8, so the DPoP collection fails there by construction (see below): point `ENV Mock Identity DPoP` at released or a local eSignet to run it. Both environments carry the variables below — change them in whichever one you are running, and change these and no others — in particular leave `certifyUrl` and `audUrl` alone, for the reason below:
+Both environments ship pointing at MOSIP's **collab** eSignet and mock identity system, with Certify local. Collab runs eSignet 1.8.0, so it issues DPoP-bound tokens (see *Which deployments can run the DPoP collection*). Both environments carry the variables below — change them in whichever one you are running, and change these and no others — in particular leave `certifyUrl` and `audUrl` alone, for the reason below:
 
 | Variable | Local | MOSIP released | MOSIP collab (as shipped) |
 |---|---|---|---|
@@ -96,23 +96,23 @@ DPoP arrived in eSignet **1.8**, so this depends on the host's build:
 | Deployment | eSignet | DPoP |
 |---|---|---|
 | `esignet-mock.released.mosip.net` | 1.8.0 | yes — `dpop_signing_alg_values_supported: ["RS256","PS256"]` |
-| `esignet-mock.collab.mosip.net` | pre-1.8 | no — issues tokens with no `cnf.jkt` |
+| `esignet-mock.collab.mosip.net` | 1.8.0 | yes — `dpop_signing_alg_values_supported: ["RS256","PS256"]` |
 | local eSignet 1.8+ | 1.8+ | yes |
 
-Against collab the **Bearer** collection works and every DPoP scenario fails by construction: without `cnf.jkt` certify can only ever answer "access token is not DPoP-bound".
+An eSignet older than 1.8 issues tokens with no `cnf.jkt`, and every DPoP scenario then fails by construction: certify can only ever answer "access token is not DPoP-bound".
 
 Note the advertised algorithms are RSA only. A wallet key on an EC curve is rejected at the token endpoint, and the error does not name the algorithm.
 
-### eSignet's issuer differs per deployment
+### eSignet's issuer has no `/v1/esignet` suffix from 1.8.0
 
-Certify's `mosip.certify.authn.issuer-uri` must equal the token's `iss` claim exactly (`JwtIssuerValidator`), and hosted eSignets disagree about what that is:
+Certify's `mosip.certify.authn.issuer-uri` must equal the token's `iss` claim exactly (`JwtIssuerValidator`). eSignet 1.8.0 dropped the `/v1/esignet` suffix from its issuer, and both hosted eSignets now run 1.8.0:
 
 | Deployment | `iss` in the access token |
 |---|---|
 | released | `https://esignet-mock.released.mosip.net` |
-| collab | `https://esignet-mock.collab.mosip.net/v1/esignet` |
+| collab | `https://esignet-mock.collab.mosip.net` |
 
-Collab's discovery document advertises the bare host while its tokens carry the `/v1/esignet` suffix; released's discovery and tokens agree. Neither rule generalises — decode a real token per environment and copy its `iss`. A mismatch gives `401 invalid_token` / "The access token is invalid."
+An eSignet older than 1.8.0 still mints `iss: <host>/v1/esignet`. When in doubt, decode a real token and copy its `iss`. A mismatch gives `401 invalid_token` / "The access token is invalid."
 
 ## Client registration
 
