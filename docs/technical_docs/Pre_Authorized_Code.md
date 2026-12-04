@@ -170,8 +170,8 @@ exchanged at the token endpoint. Two checks apply to it, and they answer with di
 
 | Property | Value in the sample configs | Purpose |
 |----------|-----------------------------|---------|
-| `mosip.certify.pre-auth.default-expiry-seconds` | not set (code default `600`) | Code lifetime when the request carries no `expires_in`. |
-| `mosip.certify.pre-auth.min-expiry-seconds` | not set (code default `60`) | Smallest `expires_in` accepted. |
+| `mosip.certify.pre-auth.default-expiry-seconds` | `600` (code default `600`) | Code lifetime when the request carries no `expires_in`. |
+| `mosip.certify.pre-auth.min-expiry-seconds` | `60` (code default `60`) | Smallest `expires_in` accepted. |
 | `mosip.certify.pre-auth.max-expiry-seconds` | `3600` (code default `86400`) | Largest `expires_in` accepted. |
 | `mosip.certify.pre-auth.cache-expire-seconds` | `${mosip.certify.pre-auth.max-expiry-seconds}` | TTL of `preAuthCodeCache`, which holds the code and its claims until the code is exchanged. |
 | `mosip.certify.credential-offer.cache-expire-seconds` | `${mosip.certify.pre-auth.max-expiry-seconds}` | TTL of `credentialOfferCache`, which serves the `credential_offer_uri`. |
