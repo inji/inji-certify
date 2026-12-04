@@ -145,10 +145,12 @@ mvn clean install -Dgpg.skip=true
   - Update the `didUrl` field of the `credentialConfig` to have the same value as the above property to verify the VC.
 
 ## VC Issuance With Local Setup
-1. Add the configuration the flow issues from the [Credential Configuration collection](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json); the mock identity collection's description names it. The [Postman collections README](../postman_collections/README.md) gives the run order for every flow, and the plugin each sample is written for: the mock identity flow expects `MockIdaDataProviderPlugin`, not the `MockCSVDataProviderPlugin` that `application-local.properties` sets.
-2. Use the Postman collection and environment located at [Inji Certify Mock Collection](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_collection.json) and [Inji Certify Mock Environment](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_environment.json) to test the VC issuance flow.
-3. Locate the `8. Get Credential` POST request inside the VCI folder
-4. Send the VC request and the response will be the `MockVerifiableCredential` (the environment's default `configId`) as `ldp_vc` json.
+The `local` profile replaces access token validation with fixed test claims (`sub: user@inji.io`, `scope: sample_vc_ldp`, `client_id: demo-certify`), so this flow checks Certify alone and skips the collection's eSignet requests.
+
+1. Add the sample configuration [farmer-local-config.json](../../certify-service/src/main/resources/credential-configurations/farmer-local-config.json) with the `/credential-configurations` POST api endpoint; its `scope` is `sample_vc_ldp`.
+2. Use the Postman collection and environment located at [Inji Certify Mock Collection](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_collection.json) and [Inji Certify Mock Environment](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_environment.json) to test the VC issuance flow. In the environment, set `certifyUrl` to `http://localhost:8090/v1/certify`, `audUrl` to `http://localhost:8090`, `configId` to `FarmerCredential` and `clientId` to `demo-certify`.
+3. Send `7. Nonce Endpoint`, then locate the `8. Get Credential` POST request inside the VCI folder and set its Authorization type to **No Auth**.
+4. Send the VC request and the response will be the `FarmerCredential` as `ldp_vc` json.
 5. Try verification with [Univerifier](https://univerifier.io)
 
 

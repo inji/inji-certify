@@ -53,7 +53,7 @@ Both environments ship pointing at MOSIP's **collab** eSignet and mock identity 
 
 Certify accepts tokens from one eSignet only: its `mosip.certify.authn.issuer-uri`, `jwk-set-uri` and `allowed-audiences` must name the eSignet in `authServerUrl`. A token from any other issuer answers `401 invalid_token`. The docker-compose stack ([certify-default.properties](../../../../docker-compose/docker-compose-injistack/config/certify-default.properties)) is set up for collab.
 
-Do not run these collections against the `local` Spring profile, the default when certify is started from source. It replaces token validation with `LocalAccessTokenValidationFilter`, which gives every request the same fixed claims (`scope: sample_vc_ldp`, `sub: user@inji.io`) and checks neither the issuer nor DPoP, so `8. Get Credential` answers `400 invalid_scope` whatever token is sent. See the Local setup warning in the [main README](../../../../README.md).
+As shipped, these collections do not run against the `local` Spring profile, the default when certify is started from source. It replaces token validation with `LocalAccessTokenValidationFilter`, which gives every request the same fixed claims (`scope: sample_vc_ldp`, `sub: user@inji.io`) and checks neither the issuer nor DPoP, so `8. Get Credential` answers `400 invalid_scope` whatever token is sent. [Local Development](../../../technical_docs/Local_Development.md#vc-issuance-with-local-setup) lists the values to change for that profile.
 
 ### `certifyUrl` and `audUrl` track certify, not eSignet
 
