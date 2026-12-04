@@ -234,6 +234,7 @@ The following services will be available:
 
 1. Open Postman
 2. Import the [Mock Collections & Environments](../../docs/postman_collections/) from here, make appropriate changes to the Credential Type and contexts as per your VerifiableCredential and the configured WellKnown.
+    - With the default Farmer profile, in `ENV Mock Identity Bearer` set `audUrl` to `http://certify-nginx:80`, the `credential_issuer` this stack advertises, and `configId` to `FarmerCredential`. With the shipped values `8. Get Credential` answers `400 invalid_proof`.
 3. You can
     - Download credentials
     - View credential status

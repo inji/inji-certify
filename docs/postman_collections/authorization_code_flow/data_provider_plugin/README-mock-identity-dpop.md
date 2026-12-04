@@ -27,7 +27,7 @@ The scenario throws with those instructions if the variable is empty. Every othe
 
 ## Run order
 
-Clients first, if they are not registered yet: `Inji Certify With Mock Identity DPoP VCI` → **OIDC Client Mgmt (DPoP)** for `dpop-wallet-demo`, and `Inji Certify With Mock Identity VCI` → **OIDC Client Mgmt** for `wallet-demo`, once per deployment. Skip it against the local docker-compose stack — `setup-esignet.mjs` registers both clients there. See *Client registration*.
+Clients first, if they are not registered yet: `Inji Certify With Mock Identity DPoP VCI` → **OIDC Client Mgmt (DPoP)** for `dpop-wallet-demo`, and `Inji Certify With Mock Identity VCI` → **OIDC Client Mgmt** for `wallet-demo`, once per deployment. See *Client registration*.
 
 1. `Inji Certify With Mock Identity VCI` with `ENV Mock Identity Bearer` selected → **VCI** folder, top to bottom. `2. Authorize / OAuthdetails request V2` must run before `3. Send OTP` — it sets `transaction_id`, `oauth_details_key` and `oauth_details_hash`.
 2. Switch to `ENV Mock Identity DPoP`. `Inji Certify With Mock Identity DPoP VCI` → **VCI (DPoP)** folder (steps 1–8, in order).
@@ -37,21 +37,27 @@ Step 1 is needed only for that one scenario. Skip it and the other 25 still run.
 
 ## Switching deployments
 
-Both environments ship pointing at MOSIP's **collab** eSignet and mock identity system, with Certify local. Collab runs eSignet 1.8.0, so it issues DPoP-bound tokens (see *Which deployments can run the DPoP collection*). Both environments carry the variables below — change them in whichever one you are running, and change these and no others — in particular leave `certifyUrl` and `audUrl` alone, for the reason below:
+Both environments ship pointing at MOSIP's **collab** eSignet and mock identity system, with Certify local. Collab runs eSignet 1.8.0, so it issues DPoP-bound tokens (see *Which deployments can run the DPoP collection*). Both environments carry the variables below — change them in whichever one you are running, and change these and no others — in particular do not change `certifyUrl` or `audUrl` when you switch eSignet, for the reason below:
 
 | Variable | Local | MOSIP released | MOSIP collab (as shipped) |
 |---|---|---|---|
-| `authServerUrl` | `http://localhost:8188/v1/esignet` | `https://esignet-mock.released.mosip.net/v1/esignet` | `https://esignet-mock.collab.mosip.net/v1/esignet` |
-| `aud` | `http://localhost:8188/v1/esignet/oauth/v2/token` | `https://esignet-mock.released.mosip.net/v1/esignet/oauth/v2/token` | `https://esignet-mock.collab.mosip.net/v1/esignet/oauth/v2/token` |
-| `mockIdentitySystemUrl` | `http://localhost:8182/v1/mock-identity-system` | `https://api.released.mosip.net/v1/mock-identity-system` | `https://api.collab.mosip.net/v1/mock-identity-system` |
+| `authServerUrl` | `http://localhost:8088/v1/esignet` | `https://esignet-mock.released.mosip.net/v1/esignet` | `https://esignet-mock.collab.mosip.net/v1/esignet` |
+| `aud` | `http://localhost:8088/v1/esignet/oauth/v2/token` | `https://esignet-mock.released.mosip.net/v1/esignet/oauth/v2/token` | `https://esignet-mock.collab.mosip.net/v1/esignet/oauth/v2/token` |
+| `mockIdentitySystemUrl` | `http://localhost:8082/v1/mock-identity-system` | `https://api.released.mosip.net/v1/mock-identity-system` | `https://api.collab.mosip.net/v1/mock-identity-system` |
 | `internalUrl` | *(unused)* | `https://api-internal.released.mosip.net` | `https://api-internal.collab.mosip.net` |
 | `relayingPartyId` | `mock-relying-party-id` | `mock-relying-party-id` | `mpartner-default-esignet` |
 
 `internalUrl` and `partnerSecret` are needed only to register clients, not to run the flow — see *Registering clients on a hosted deployment* below. Both published environments ship `internalUrl` empty, and `partnerSecret` empty because it is deployment-specific and must not be committed.
 
+### Certify must trust the eSignet you point at
+
+Certify accepts tokens from one eSignet only: its `mosip.certify.authn.issuer-uri`, `jwk-set-uri` and `allowed-audiences` must name the eSignet in `authServerUrl`. A token from any other issuer answers `401 invalid_token`. The docker-compose stack ([certify-default.properties](../../../../docker-compose/docker-compose-injistack/config/certify-default.properties)) is set up for collab.
+
+Do not run these collections against the `local` Spring profile, the default when certify is started from source. It replaces token validation with `LocalAccessTokenValidationFilter`, which gives every request the same fixed claims (`scope: sample_vc_ldp`, `sub: user@inji.io`) and checks neither the issuer nor DPoP, so `8. Get Credential` answers `400 invalid_scope` whatever token is sent. See the Local setup warning in the [main README](../../../../README.md).
+
 ### `certifyUrl` and `audUrl` track certify, not eSignet
 
-Both describe **certify**. While certify runs locally they stay on `http://localhost:8091` no matter which eSignet you point at. Switching `authServerUrl` to a hosted host and dragging `audUrl` along with it is the single most common way to break this suite.
+Both describe **certify**, so they do not change with the eSignet you point at. Switching `authServerUrl` to a hosted host and dragging `audUrl` along with it is the single most common way to break this suite.
 
 The Bearer collection's `8. Get Credential` signs the OpenID4VCI proof with `"aud": audUrl`, and `JwtProofValidator` compares it as an exact string against certify's `mosip.certify.identifier`. It must equal the `credential_issuer` value certify advertises:
 
@@ -62,7 +68,16 @@ curl -s $certifyUrl/.well-known/openid-credential-issuer \
 
 A wrong `audUrl` fails with `400 invalid_proof` — the same error as a wrong `iss`, a missing `iat`, or an unsupported `alg`, and indistinguishable from them without reading certify's log. A stale `c_nonce` is the one nearby failure that reports differently: `400 invalid_nonce`.
 
-`http://certify-nginx:80` is certify's identifier only when certify itself runs **inside** the docker-compose network. Running certify as a host JVM it is `http://localhost:8091`, and the compose-internal hostname resolves nowhere.
+The shipped values, `certifyUrl = http://localhost:8091/v1/certify` and `audUrl = http://localhost:8091`, assume a certify whose `mosip.certify.domain.url` is `http://localhost:8091`. The docker-compose stack does not have that as shipped:
+
+| Certify setup | `certifyUrl` | `credential_issuer` (what `audUrl` must be) |
+|---|---|---|
+| docker-compose stack, as shipped | `http://localhost:8091/v1/certify` | `http://certify-nginx:80` |
+| docker-compose stack with `mosip_certify_domain_url=http://localhost:8091` on the `certify` service | `http://localhost:8091/v1/certify` | `http://localhost:8091` |
+
+For the Bearer collection, set `audUrl` to match the row you run.
+
+The DPoP collection needs the second row. It derives the proof audience and the DPoP `htu` from `certifyUrl`, and certify checks `htu` against `mosip.certify.domain.url`, so against the docker-compose stack as shipped every request answers `401 invalid_dpop_proof` ("DPoP proof htu does not match the request URI"). The second row is for Postman only: Mimoto and Inji Web reach certify as `certify-nginx` inside the compose network.
 
 ### Pointing at a hosted certify
 
@@ -134,7 +149,7 @@ To register a client, put the client ID to register in `newClientId` (`newDpopCl
 - Each send settles its own candidate, so sending `3. Create OIDC client` again before the first response arrives can't promote the wrong key. A key set aside as unconfirmed is cleared once its own response confirms or rejects it.
 - The environments ship a confirmed pair, `wallet-demo` and `dpop-wallet-demo`, each with its key, so a flow that skips client registration still works.
 
-To recover a client, copy its private and public halves into `privateKey_jwk` and `publicKey_jwk` (or the `dpop_` ones) and set `clientId` (or `dpopClientId`) to its client id. Remove only the recovered client's key from `*_unconfirmed_archive` or `*_unconfirmed`. Keep other keys until their registration outcomes are resolved. Don't leave resolved keys behind: the archive collects private keys with no limit. An export may omit local values. Save unresolved keys securely before resetting or moving the environment. Writing the new key straight into the environment instead would leave it holding a key eSignet never saw, reported only as `invalid_client` at the token step. `1. Authenticate (partner)` likewise clears `authToken` when authentication fails: client-mgmt answers "Full authentication is required to access this resource" at HTTP 200 for a stale token exactly as for a missing one, so a leftover value would look correctly populated while every registration silently failed. Against the local docker-compose stack `local-dev/dpop-test/setup-esignet.mjs` has already registered both and neither folder is needed.
+To recover a client, copy its private and public halves into `privateKey_jwk` and `publicKey_jwk` (or the `dpop_` ones) and set `clientId` (or `dpopClientId`) to its client id. Remove only the recovered client's key from `*_unconfirmed_archive` or `*_unconfirmed`. Keep other keys until their registration outcomes are resolved. Don't leave resolved keys behind: the archive collects private keys with no limit. An export may omit local values. Save unresolved keys securely before resetting or moving the environment. Writing the new key straight into the environment instead would leave it holding a key eSignet never saw, reported only as `invalid_client` at the token step. `1. Authenticate (partner)` likewise clears `authToken` when authentication fails: client-mgmt answers "Full authentication is required to access this resource" at HTTP 200 for a stale token exactly as for a missing one, so a leftover value would look correctly populated while every registration silently failed.
 
 Note the two collections name these requests alike: `3. Create OIDC client` exists in both folders and they post to **different endpoints**. The DPoP one posts to `client-mgmt/client`, **not** `client-mgmt/oidc-client`. The v1 `oidc-client` endpoint drops `additionalConfig`, so a client registered through it is never DPoP-bound — and nothing says so: registration succeeds, the token comes back without `cnf.jkt`, and every scenario then fails with "access token is not DPoP-bound".
 
