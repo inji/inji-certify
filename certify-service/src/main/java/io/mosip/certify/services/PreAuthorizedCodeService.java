@@ -11,6 +11,7 @@ import io.mosip.certify.core.spi.CredentialConfigurationService;
 import io.mosip.certify.core.util.CommonUtil;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.AccessTokenJwtUtil;
+import jakarta.annotation.PostConstruct;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
@@ -50,8 +51,13 @@ public class PreAuthorizedCodeService {
     @Value("${mosip.certify.pre-auth.min-expiry-seconds:60}")
     private int minExpirySeconds;
 
-    @Value("${mosip.certify.pre-auth.max-expiry-seconds:86400}")
+    // When unset, a code may live as long as its cache entry, so configs without it still start.
+    @Value("${mosip.certify.pre-auth.max-expiry-seconds:${mosip.certify.pre-auth.cache-expire-seconds:86400}}")
     private int maxExpirySeconds;
+
+    // The map the caches are built from, so it is what checkCacheTtls has to look at.
+    @Value("#{${mosip.certify.cache.expire-in-seconds:{:}}}")
+    private Map<String, Integer> cacheExpireInSeconds;
 
     @Value("${mosip.certify.credential-offer-url:}")
     private String credentialOfferUrl;
@@ -80,6 +86,24 @@ public class PreAuthorizedCodeService {
     }
     private static final SecureRandom secureRandom = new SecureRandom();
     private static final String ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+    /**
+     * Refuses to start when a code or its offer could be evicted before the code expires.
+     *
+     * <p>A missing entry is not safe either: the simple cache falls back to a 60 second TTL.
+     */
+    @PostConstruct
+    public void checkCacheTtls() {
+        for (String cacheName : List.of("preAuthCodeCache", "credentialOfferCache")) {
+            Integer ttl = cacheExpireInSeconds == null ? null : cacheExpireInSeconds.get(cacheName);
+            if (ttl == null || ttl < maxExpirySeconds) {
+                throw new IllegalStateException("The '" + cacheName + "' TTL in mosip.certify.cache.expire-in-seconds is "
+                        + (ttl == null ? "not set" : ttl + " seconds") + ". It must be at least "
+                        + "mosip.certify.pre-auth.max-expiry-seconds = " + maxExpirySeconds
+                        + " seconds, or a pre-authorized code stops working before it expires.");
+            }
+        }
+    }
 
     public String generatePreAuthorizedCode(PreAuthorizedRequest request) {
         validatePreAuthorizedRequest(request);

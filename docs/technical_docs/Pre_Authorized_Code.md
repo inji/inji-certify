@@ -172,12 +172,12 @@ exchanged at the token endpoint. Two checks apply to it, and they answer with di
 |----------|-----------------------------|---------|
 | `mosip.certify.pre-auth.default-expiry-seconds` | `600` (code default `600`) | Code lifetime when the request carries no `expires_in`. |
 | `mosip.certify.pre-auth.min-expiry-seconds` | `60` (code default `60`) | Smallest `expires_in` accepted. |
-| `mosip.certify.pre-auth.max-expiry-seconds` | `3600` (code default `86400`) | Largest `expires_in` accepted. |
+| `mosip.certify.pre-auth.max-expiry-seconds` | `3600` (when not set: `mosip.certify.pre-auth.cache-expire-seconds`) | Largest `expires_in` accepted. |
 | `mosip.certify.pre-auth.cache-expire-seconds` | `${mosip.certify.pre-auth.max-expiry-seconds}` | TTL of `preAuthCodeCache`, which holds the code and its claims until the code is exchanged. |
 | `mosip.certify.credential-offer.cache-expire-seconds` | `${mosip.certify.pre-auth.max-expiry-seconds}` | TTL of `credentialOfferCache`, which serves the `credential_offer_uri`. |
 
-> **Note:** Both cache TTLs **must be at least** `mosip.certify.pre-auth.max-expiry-seconds`. Certify does not verify
-> this at startup. With a shorter `preAuthCodeCache` TTL a code that has not expired yet is evicted, and its exchange
+> **Note:** Both cache TTLs **must be at least** `mosip.certify.pre-auth.max-expiry-seconds`. Certify refuses
+> to start otherwise. With a shorter `preAuthCodeCache` TTL a code that has not expired yet is evicted, and its exchange
 > fails with `invalid_grant` ("Pre-authorized code has already been used or invalid"). With a shorter
 > `credentialOfferCache` TTL the `credential_offer_uri` stops resolving (`credential_offer_not_found`) while the code
 > is still valid. The two TTLs take effect through the `preAuthCodeCache` and `credentialOfferCache` entries of
