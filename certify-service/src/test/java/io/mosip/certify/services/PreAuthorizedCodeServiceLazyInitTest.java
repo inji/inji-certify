@@ -33,7 +33,7 @@ class PreAuthorizedCodeServiceLazyInitTest {
                     "mosip.certify.cache.names=preAuthCodeCache,credentialOfferCache");
 
     @Test
-    void should_failStartup_when_lazyInitializationIsEnabledAndCodeCacheTtlShorterThanMaxExpiry() {
+    void should_refuseToStart_when_lazyInitializationIsEnabledAndCodeCacheTtlShorterThanMaxExpiry() {
         lazyContextRunner
                 .withPropertyValues("mosip.certify.cache.expire-in-seconds={'preAuthCodeCache': 600, 'credentialOfferCache': 3600}")
                 .run(context -> assertThat(context).hasFailed()
