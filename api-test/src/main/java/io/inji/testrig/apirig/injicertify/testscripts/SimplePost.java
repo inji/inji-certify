@@ -3,6 +3,7 @@ package io.inji.testrig.apirig.injicertify.testscripts;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -157,6 +158,31 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 							response.getStatusCode());
 				}
 
+				boolean mdlSmoke = testCaseName.contains("_GetCredentialFormdl_")
+						&& (testCaseName.contains("_all_Valid_Smoke")
+								|| testCaseName.contains("_CustomMetadataConfig_Valid_Smoke"))
+						&& !testCaseDTO.getOutput().contains("\"error\"");
+				if (mdlSmoke && response.getStatusCode() == 200) {
+					byte[] issuedCredential = InjiCertifyUtil.validateMdocCredentialResponse(response, testCaseName);
+					String expectedDocType = new JSONObject(testCaseDTO.getInput()).getString("expected_mso_doctype");
+					Map<String, String> actual = InjiCertifyUtil.mdlCredentialValidationResults(issuedCredential);
+					Map<String, String> expected = InjiCertifyUtil.expectedMdlCredentialValidationResults(expectedDocType);
+					Map<String, List<OutputValidationDto>> mdlValidation = OutputValidationUtil.compareActuExpValue(
+							actual, expected, GlobalConstants.EXPECTED_VS_ACTUAL);
+					Map<String, List<OutputValidationDto>> combinedValidation = new LinkedHashMap<>();
+					for (Map.Entry<String, List<OutputValidationDto>> entry : ouputValid.entrySet()) {
+						combinedValidation.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+					}
+					for (Map.Entry<String, List<OutputValidationDto>> entry : mdlValidation.entrySet()) {
+						combinedValidation.computeIfAbsent(entry.getKey(), ignored -> new ArrayList<>())
+								.addAll(entry.getValue());
+					}
+					ouputValid = combinedValidation;
+				}
+
+				if (mdlSmoke && response.getStatusCode() == 200) {
+					Reporter.log("<h4>Issued mDL: required fields and value formats</h4>");
+				}
 				Reporter.log(ReportUtil.getOutputValidationReport(ouputValid));
 
 				if (!OutputValidationUtil.publishOutputResult(ouputValid)) {
@@ -167,7 +193,8 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 						throw new AdminTestException("Failed at otp output validation");
 				}
 				InjiCertifyUtil.cacheMosipIdentityVcFromCredentialResponse(response, testCaseName);
-				if ((testCaseName.contains("_GetCredentialFormdl_") || testCaseName.contains("_GetCredentialFormdocvp_"))
+				if ((!mdlSmoke || response.getStatusCode() != 200)
+						&& (testCaseName.contains("_GetCredentialFormdl_") || testCaseName.contains("_GetCredentialFormdocvp_"))
 						&& !testCaseDTO.getOutput().contains("\"error\"")) {
 					InjiCertifyUtil.validateMdocCredentialResponse(response, testCaseName);
 				}
