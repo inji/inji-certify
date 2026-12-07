@@ -62,7 +62,7 @@ public class PreAuthorizedCodeService {
     @Value("#{${mosip.certify.cache.expire-in-seconds:{:}}}")
     private Map<String, Integer> cacheExpireInSeconds;
 
-    // checkCacheTtls runs only when preAuthCodeCache is listed here.
+    // With the TTL map, tells checkCacheTtls whether the pre-auth caches are configured.
     @Value("${mosip.certify.cache.names:}")
     private List<String> cacheNames;
 
@@ -100,16 +100,22 @@ public class PreAuthorizedCodeService {
      * <p>A missing TTL entry is refused too: the simple cache would use 60 seconds, and Redis would keep entries
      * forever unless {@code spring.cache.redis.time-to-live} is set.
      *
-     * <p>Skipped when {@code preAuthCodeCache} is not in {@code mosip.certify.cache.names}. The simple cache then
-     * does not create it. Redis still does, so a short TTL is not caught there.
+     * <p>Skipped when neither cache is in {@code mosip.certify.cache.names} or {@code mosip.certify.cache.expire-in-seconds},
+     * as on a deployment without the pre-authorized code flow. Both properties count: Redis applies every TTL map
+     * entry and creates a cache on first use, even when it is not in the names.
      */
     @PostConstruct
     public void checkCacheTtls() {
-        if (cacheNames == null || !cacheNames.contains(Constants.PRE_AUTH_CODE_CACHE)) {
-            log.info("{} is not in mosip.certify.cache.names. Therefore, skipping the pre-auth cache TTL check.", Constants.PRE_AUTH_CODE_CACHE);
+        List<String> preAuthCaches = List.of(Constants.PRE_AUTH_CODE_CACHE, Constants.CREDENTIAL_OFFER_CACHE);
+        boolean configured = preAuthCaches.stream().anyMatch(cacheName ->
+                (cacheNames != null && cacheNames.contains(cacheName))
+                        || (cacheExpireInSeconds != null && cacheExpireInSeconds.containsKey(cacheName)));
+        if (!configured) {
+            log.info("None of {} is in mosip.certify.cache.names or mosip.certify.cache.expire-in-seconds. "
+                    + "Therefore, skipping the pre-auth cache TTL check.", preAuthCaches);
             return;
         }
-        for (String cacheName : List.of(Constants.PRE_AUTH_CODE_CACHE, Constants.CREDENTIAL_OFFER_CACHE)) {
+        for (String cacheName : preAuthCaches) {
             Integer ttl = cacheExpireInSeconds == null ? null : cacheExpireInSeconds.get(cacheName);
             if (ttl == null || ttl < maxExpirySeconds) {
                 throw new IllegalStateException("The '" + cacheName + "' TTL in mosip.certify.cache.expire-in-seconds is "
