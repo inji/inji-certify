@@ -59,6 +59,10 @@ public class PreAuthorizedCodeService {
     @Value("#{${mosip.certify.cache.expire-in-seconds:{:}}}")
     private Map<String, Integer> cacheExpireInSeconds;
 
+    // Tells checkCacheTtls whether this deployment uses the pre-authorized code flow at all.
+    @Value("${mosip.certify.cache.names:}")
+    private List<String> cacheNames;
+
     @Value("${mosip.certify.credential-offer-url:}")
     private String credentialOfferUrl;
 
@@ -91,9 +95,16 @@ public class PreAuthorizedCodeService {
      * Refuses to start when a code or its offer could be evicted before the code expires.
      *
      * <p>A missing entry is not safe either: the simple cache falls back to a 60 second TTL.
+     *
+     * <p>Skipped when {@code preAuthCodeCache} is not in {@code mosip.certify.cache.names}: the deployment does not
+     * use the pre-authorized code flow, and has no TTL to check.
      */
     @PostConstruct
     public void checkCacheTtls() {
+        if (cacheNames == null || !cacheNames.contains("preAuthCodeCache")) {
+            log.info("preAuthCodeCache is not in mosip.certify.cache.names. Therefore, skipping the pre-auth cache TTL check.");
+            return;
+        }
         for (String cacheName : List.of("preAuthCodeCache", "credentialOfferCache")) {
             Integer ttl = cacheExpireInSeconds == null ? null : cacheExpireInSeconds.get(cacheName);
             if (ttl == null || ttl < maxExpirySeconds) {

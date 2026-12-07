@@ -222,7 +222,16 @@ public class PreAuthorizedCodeServiceTest {
         Assert.assertTrue(exception.getMessage().contains("not set"));
     }
 
+    @Test
+    public void should_skipCheck_when_preAuthCodeCacheNotInCacheNames() {
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheNames", List.of("userinfo", "vcissuance"));
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheExpireInSeconds", Map.of());
+
+        preAuthorizedCodeService.checkCacheTtls();
+    }
+
     private void setCacheTtls(Map<String, Integer> ttls) {
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheNames", List.of("preAuthCodeCache", "credentialOfferCache"));
         ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheExpireInSeconds", ttls);
     }
 
