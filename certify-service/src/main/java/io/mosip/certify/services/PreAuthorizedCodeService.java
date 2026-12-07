@@ -51,7 +51,7 @@ public class PreAuthorizedCodeService {
     @Value("${mosip.certify.pre-auth.min-expiry-seconds:60}")
     private int minExpirySeconds;
 
-    // When unset, a code may live as long as its cache entry, so configs without it still start.
+    // When unset, uses the pre-auth cache TTL, so configs without a max still start.
     @Value("${mosip.certify.pre-auth.max-expiry-seconds:${mosip.certify.pre-auth.cache-expire-seconds:86400}}")
     private int maxExpirySeconds;
 
@@ -59,7 +59,7 @@ public class PreAuthorizedCodeService {
     @Value("#{${mosip.certify.cache.expire-in-seconds:{:}}}")
     private Map<String, Integer> cacheExpireInSeconds;
 
-    // Tells checkCacheTtls whether this deployment uses the pre-authorized code flow at all.
+    // checkCacheTtls runs only when preAuthCodeCache is listed here.
     @Value("${mosip.certify.cache.names:}")
     private List<String> cacheNames;
 
@@ -94,12 +94,11 @@ public class PreAuthorizedCodeService {
     /**
      * Refuses to start when a code or its offer could be evicted before the code expires.
      *
-     * <p>A missing entry is refused too. With {@code spring.cache.type=simple} the cache falls back to a 60 second
-     * TTL, shorter than a code can live. With Redis the entries never expire, which keeps codes valid but leaves every
-     * code and used marker in Redis for good, so an explicit TTL is required for both cache types.
+     * <p>A missing TTL entry is refused too: the simple cache would use 60 seconds, and Redis would keep entries
+     * forever unless {@code spring.cache.redis.time-to-live} is set.
      *
-     * <p>Skipped when {@code preAuthCodeCache} is not in {@code mosip.certify.cache.names}: the deployment does not
-     * use the pre-authorized code flow, and has no TTL to check.
+     * <p>Skipped when {@code preAuthCodeCache} is not in {@code mosip.certify.cache.names}. The simple cache then
+     * does not create it. Redis still does, so a short TTL is not caught there.
      */
     @PostConstruct
     public void checkCacheTtls() {
