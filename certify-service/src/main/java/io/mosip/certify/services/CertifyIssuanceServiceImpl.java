@@ -29,7 +29,9 @@ import io.mosip.certify.utils.MDocProcessor;
 import io.mosip.certify.utils.VCIssuanceUtil;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.pixelpass.PixelPass;
+import io.mosip.pixelpass.shared.CompressionType;
 import io.mosip.pixelpass.shared.ConstantsKt;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
@@ -117,6 +119,9 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     @Value("#{${mosip.certify.signature-algo.key-alias-mapper}}")
     private Map<String, List<List<String>>> keyAliasMapper;
 
+    @Value("${mosip.certify.claim169.qr-compression:zlib}")
+    private String qrCompression;
+
     private final VelocityEnvConfig velocityEnvConfig;
 
     public CertifyIssuanceServiceImpl(ParsedAccessToken parsedAccessToken,
@@ -147,6 +152,11 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         this.ledgerUtils = ledgerUtils;
         this.credentialLedgerService = credentialLedgerService;
         this.velocityEnvConfig = velocityEnvConfig;
+    }
+
+    @PostConstruct
+    void validateQrCompression() {
+        CompressionType.Companion.fromString(qrCompression);
     }
 
     @Override
@@ -448,7 +458,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                 if (qrSignedResult != null && !qrSignedResult.isEmpty()) {
                     try {
                         log.info("Generating QR code for signed QR entry index {}.", i);
-                        signedQrCodes.add(pixelPass.generateQRData(qrSignedResult, ""));
+                        signedQrCodes.add(pixelPass.generateQRData(qrSignedResult, "", qrCompression));
                         log.info("QR code generation successful for entry {}", i);
                     } catch (Exception e) {
                         log.error("Failed to generate QR code for signed QR entry index {}: {}", i, e.getMessage());

@@ -146,6 +146,7 @@ public class CertifyIssuanceServiceImplTest {
         ReflectionTestUtils.setField(issuanceService, "domainUrl", "did:example:ldp");
         ReflectionTestUtils.setField(issuanceService, "servletPath", "/v1/certify");
         ReflectionTestUtils.setField(issuanceService, "defaultExpiryDuration", "P730D");
+        ReflectionTestUtils.setField(issuanceService, "qrCompression", "zlib");
 
         when(parsedAccessToken.getAccessTokenHash()).thenReturn(TEST_ACCESS_TOKEN_HASH);
 
@@ -1124,6 +1125,42 @@ public class CertifyIssuanceServiceImplTest {
         verify(mockW3CJsonLD).signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL));
     }
 
+    @Test
+    public void getCredential_QRDataPresent_CompressesWithZlibByDefault() throws Exception {
+        issueCredentialWithClaim169Qr();
+
+        verify(pixelPass).generateQRData("signedQR1", "", "zlib");
+        verify(pixelPass).generateQRData("signedQR2", "", "zlib");
+    }
+
+    @Test
+    public void getCredential_QRCompressionBrotli_CompressesWithBrotli() throws Exception {
+        ReflectionTestUtils.setField(issuanceService, "qrCompression", "brotli");
+
+        issueCredentialWithClaim169Qr();
+
+        verify(pixelPass).generateQRData("signedQR1", "", "brotli");
+        verify(pixelPass).generateQRData("signedQR2", "", "brotli");
+    }
+
+    @Test
+    public void validateQrCompression_UnsupportedValue_FailsStartup() {
+        ReflectionTestUtils.setField(issuanceService, "qrCompression", "gzip");
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> issuanceService.validateQrCompression());
+
+        assertTrue(e.getMessage().contains("gzip"));
+    }
+
+    @Test
+    public void validateQrCompression_SupportedValuesInAnyCase_Accepted() {
+        for (String value : List.of("zlib", "brotli", "BROTLI")) {
+            ReflectionTestUtils.setField(issuanceService, "qrCompression", value);
+
+            issuanceService.validateQrCompression();
+        }
+    }
+
     // Shared flow for the Claim 169 QR tests: issues one credential with two QR entries
     // and returns the credential mock so each test can verify how signQRData was called.
     private W3CJsonLD issueCredentialWithClaim169Qr() throws Exception {
@@ -1159,8 +1196,9 @@ public class CertifyIssuanceServiceImplTest {
                 .thenReturn("signedQR1");
         when(mockW3CJsonLD.signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn("signedQR2");
-        when(pixelPass.generateQRData(eq("signedQR1"), eq(""))).thenReturn("qrCodeData1");
-        when(pixelPass.generateQRData(eq("signedQR2"), eq(""))).thenReturn("qrCodeData2");
+        String compression = (String) ReflectionTestUtils.getField(issuanceService, "qrCompression");
+        when(pixelPass.generateQRData(eq("signedQR1"), eq(""), eq(compression))).thenReturn("qrCodeData1");
+        when(pixelPass.generateQRData(eq("signedQR2"), eq(""), eq(compression))).thenReturn("qrCodeData2");
         // Usual formatter mocks
         when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("EdDSA");
         when(vcFormatter.getAppID(anyString())).thenReturn("testAppIdLdp");
