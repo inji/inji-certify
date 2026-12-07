@@ -105,11 +105,11 @@ public class PreAuthorizedCodeService {
      */
     @PostConstruct
     public void checkCacheTtls() {
-        if (cacheNames == null || !cacheNames.contains("preAuthCodeCache")) {
-            log.info("preAuthCodeCache is not in mosip.certify.cache.names. Therefore, skipping the pre-auth cache TTL check.");
+        if (cacheNames == null || !cacheNames.contains(Constants.PRE_AUTH_CODE_CACHE)) {
+            log.info("{} is not in mosip.certify.cache.names. Therefore, skipping the pre-auth cache TTL check.", Constants.PRE_AUTH_CODE_CACHE);
             return;
         }
-        for (String cacheName : List.of("preAuthCodeCache", "credentialOfferCache")) {
+        for (String cacheName : List.of(Constants.PRE_AUTH_CODE_CACHE, Constants.CREDENTIAL_OFFER_CACHE)) {
             Integer ttl = cacheExpireInSeconds == null ? null : cacheExpireInSeconds.get(cacheName);
             if (ttl == null || ttl < maxExpirySeconds) {
                 throw new IllegalStateException("The '" + cacheName + "' TTL in mosip.certify.cache.expire-in-seconds is "
