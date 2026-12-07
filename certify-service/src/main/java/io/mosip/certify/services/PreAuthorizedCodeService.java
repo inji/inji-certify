@@ -94,7 +94,9 @@ public class PreAuthorizedCodeService {
     /**
      * Refuses to start when a code or its offer could be evicted before the code expires.
      *
-     * <p>A missing entry is not safe either: the simple cache falls back to a 60 second TTL.
+     * <p>A missing entry is refused too. With {@code spring.cache.type=simple} the cache falls back to a 60 second
+     * TTL, shorter than a code can live. With Redis the entries never expire, which keeps codes valid but leaves every
+     * code and used marker in Redis for good, so an explicit TTL is required for both cache types.
      *
      * <p>Skipped when {@code preAuthCodeCache} is not in {@code mosip.certify.cache.names}: the deployment does not
      * use the pre-authorized code flow, and has no TTL to check.
