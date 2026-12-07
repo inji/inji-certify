@@ -181,7 +181,7 @@ So the moment a clientId exists it is welded to the key it was created with. If 
 
 Both `Create …` requests generate a **fresh keypair on every run**, so the only copy of a registered client's private half is the one written into your environment. Two consequences: do not re-run them casually against a deployment where the client already exists, and do not click **Reset All** afterwards — that restores the committed demo keys over the working one. To keep a registered Bearer client, copy `privateKey_jwk` and `publicKey_jwk` into secure storage. For a DPoP client, copy `dpop_privateKey_jwk` and `dpop_publicKey_jwk` instead. Don't rely on exporting the environment: the scripts write these keys as local current values, and an export may omit local values.
 
-`additionalConfig` *is* updatable, so `dpop_bound_access_tokens` can be flipped in place on an existing client without touching its key. **`4. Update OIDC`** does that for the client request 3 has just registered; for a client registered earlier, send `PATCH /client-mgmt/client/{client_id}` yourself.
+`additionalConfig` *is* updatable, so `dpop_bound_access_tokens` can be flipped in place on an existing client without touching its key. **`4. Update OIDC`** does that for the client named by `dpopClientId`.
 
 ### `4. Update OIDC`
 
@@ -191,7 +191,7 @@ It is a **full replacement, not a patch**. `logoUri`, `redirectUris`, `userClaim
 
 The request is optional; the VCI flow never needs it. Flipping `dpop_bound_access_tokens` to `false` through it is the cleanest way to watch every scenario fall back to `access token is not DPoP-bound`, and an easy thing to do by accident. The test script reports the value it sent to the Postman console rather than asserting it, so deliberately setting `false` does not show up as a failure.
 
-It runs only in a Collection Runner run in which request 3 confirmed its registration, and is skipped otherwise, sent on its own included. Without that confirmation `dpopClientId` may still name the client registered before, and the shipped body would overwrite that client's configuration, setting `dpop_bound_access_tokens` back to `true`.
+`dpopClientId` only ever names a client whose registration was confirmed, so sent on its own the request updates that client. In a Collection Runner run it is skipped if request 3 was sent and did not confirm its registration: `dpopClientId` then still names the client registered before, and the run meant to update the new one.
 
 ## The committed keys are demo-only
 

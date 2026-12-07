@@ -283,7 +283,7 @@
 									"// errors. The client registered before is still the one whose key is in the environment.",
 									"var rejected = !registered && ((pm.response.code >= 400 && pm.response.code < 500) ||",
 									"                               (pm.response.code === 200 && errors.length > 0));",
-									"// For 4. Update OIDC, which runs in the same Collection Runner run only after a confirmed registration.",
+									"// For 4. Update OIDC, which this run skips unless the registration was confirmed.",
 									"pm.variables.set('createOidcClientOutcome', registered ? 'registered' : (rejected ? 'rejected' : 'unconfirmed'));",
 									"",
 									"// Settle the candidate: promote it on a confirmed registration, drop it on a definite rejection.",
@@ -387,13 +387,13 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"// Update only the client that 3. Create OIDC client registered earlier in this same Collection Runner run.",
-									"// Otherwise dpopClientId may still name the client registered before, and this full replacement would overwrite",
-									"// its configuration (dpop_bound_access_tokens included). Sent on its own, outside such a run, this request is always skipped.",
+									"// dpopClientId only ever names a confirmed client, so sent on its own this request updates that client.",
+									"// In a Collection Runner run where 3. Create OIDC client was sent but did not confirm a registration, skip:",
+									"// the run meant to update the new client, and dpopClientId still names the one registered before.",
 									"var createOutcome = pm.variables.get('createOidcClientOutcome');",
-									"if (createOutcome !== 'registered') {",
+									"if (createOutcome && createOutcome !== 'registered') {",
 									"    console.warn('Skipped: 3. Create OIDC client did not confirm a registration earlier in this run (' +",
-									"        (createOutcome || 'not sent') + '). This request updates only a client registered in the same run.');",
+									"        createOutcome + '). Send this request on its own to update the client already in the environment.');",
 									"    pm.execution.skipRequest();",
 									"}"
 								]
@@ -471,7 +471,7 @@
 							},
 							"raw": "{\n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"clientName\": \"DPoP wallet demo\",\n        \"status\": \"ACTIVE\",\n        \"logoUri\": \"https://avatars.githubusercontent.com/u/60199888\",\n        \"redirectUris\": [\n            \"{{redirectionUrl}}\",\n            \"io.mosip.residentapp.inji://oauthredirect\"\n        ],\n        \"userClaims\": [\n            \"name\",\n            \"email\",\n            \"gender\",\n            \"phone_number\",\n            \"picture\",\n            \"birthdate\"\n        ],\n        \"authContextRefs\": [\n            \"mosip:idp:acr:generated-code\"\n        ],\n        \"grantTypes\": [\n            \"authorization_code\"\n        ],\n        \"clientAuthMethods\": [\n            \"private_key_jwt\"\n        ],\n        \"additionalConfig\": {\n            \"userinfo_response_type\": \"JWS\",\n            \"dpop_bound_access_tokens\": true,\n            \"require_pushed_authorization_requests\": false\n        }\n    }\n}"
 						},
-						"description": "Updates {{dpopClientId}} in place, right after 3. Create OIDC client registers it. Optional - the flow does not need it. It is here for the one thing worth changing on a registered client: additionalConfig, and with it dpop_bound_access_tokens.\n\nPUT client-mgmt/client/{client_id}, NOT client-mgmt/oidc-client/{client_id}. Those are different endpoints with different bodies - updateClientV2 takes ClientDetailUpdateRequestV3, the only update DTO that carries additionalConfig. Sent to the oidc-client path instead, the field is dropped exactly as it is on create, and the client silently stops being DPoP-bound.\n\nThis is a full replacement, not a patch: logoUri, redirectUris, userClaims, authContextRefs, status, grantTypes, clientName and clientAuthMethods are all required, and omitting one fails validation rather than leaving the stored value alone. The body below therefore repeats request 3's values verbatim - change the one field you mean to change. PATCH /client-mgmt/client/{client_id} exists for partial updates if you would rather not restate everything.\n\nThere is no publicKey field, by design: the registered key cannot be rotated and cannot be read back. A client whose private half is lost has to be replaced under a new clientId - re-registering the same one answers duplicate_client_id. So this request cannot repair a key mismatch, only configuration.\n\nIt runs only in a Collection Runner run in which 3. Create OIDC client confirmed its registration, and is skipped otherwise, sent on its own included: without that confirmation dpopClientId may still name the client registered before, and this body would overwrite its configuration. To change a client registered earlier, send PATCH client-mgmt/client/{client_id} yourself.\n\nFlip dpop_bound_access_tokens to false and eSignet stops stamping cnf.jkt on the token: every scenario in this collection then fails with 'access token is not DPoP-bound'. That is a useful thing to prove deliberately, and easy to cause by accident."
+						"description": "Updates {{dpopClientId}} in place. Optional - the flow does not need it. It is here for the one thing worth changing on a registered client: additionalConfig, and with it dpop_bound_access_tokens.\n\nPUT client-mgmt/client/{client_id}, NOT client-mgmt/oidc-client/{client_id}. Those are different endpoints with different bodies - updateClientV2 takes ClientDetailUpdateRequestV3, the only update DTO that carries additionalConfig. Sent to the oidc-client path instead, the field is dropped exactly as it is on create, and the client silently stops being DPoP-bound.\n\nThis is a full replacement, not a patch: logoUri, redirectUris, userClaims, authContextRefs, status, grantTypes, clientName and clientAuthMethods are all required, and omitting one fails validation rather than leaving the stored value alone. The body below therefore repeats request 3's values verbatim - change the one field you mean to change. PATCH /client-mgmt/client/{client_id} exists for partial updates if you would rather not restate everything.\n\nThere is no publicKey field, by design: the registered key cannot be rotated and cannot be read back. A client whose private half is lost has to be replaced under a new clientId - re-registering the same one answers duplicate_client_id. So this request cannot repair a key mismatch, only configuration.\n\ndpopClientId only ever names a client whose registration was confirmed, so sent on its own this request updates that client. In a Collection Runner run it is skipped if 3. Create OIDC client was sent and did not confirm its registration, since dpopClientId then still names the client registered before.\n\nFlip dpop_bound_access_tokens to false and eSignet stops stamping cnf.jkt on the token: every scenario in this collection then fails with 'access token is not DPoP-bound'. That is a useful thing to prove deliberately, and easy to cause by accident."
 					},
 					"response": []
 				}

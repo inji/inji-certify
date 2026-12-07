@@ -254,7 +254,7 @@
 									"// errors. The client registered before is still the one whose key is in the environment.",
 									"var rejected = !registered && ((pm.response.code >= 400 && pm.response.code < 500) ||",
 									"                               (pm.response.code === 200 && errors.length > 0));",
-									"// For 4. Update OIDC, which runs in the same Collection Runner run only after a confirmed registration.",
+									"// For 4. Update OIDC, which this run skips unless the registration was confirmed.",
 									"pm.variables.set('createOidcClientOutcome', registered ? 'registered' : (rejected ? 'rejected' : 'unconfirmed'));",
 									"",
 									"// Settle the candidate: promote it on a confirmed registration, drop it on a definite rejection.",
@@ -371,13 +371,13 @@
 							"listen": "prerequest",
 							"script": {
 								"exec": [
-									"// Update only the client that 3. Create OIDC client registered earlier in this same Collection Runner run.",
-									"// Otherwise clientId may still name the client registered before, and this full replacement would overwrite",
-									"// its configuration. Sent on its own, outside such a run, this request is always skipped.",
+									"// clientId only ever names a confirmed client, so sent on its own this request updates that client.",
+									"// In a Collection Runner run where 3. Create OIDC client was sent but did not confirm a registration, skip:",
+									"// the run meant to update the new client, and clientId still names the one registered before.",
 									"var createOutcome = pm.variables.get('createOidcClientOutcome');",
-									"if (createOutcome !== 'registered') {",
+									"if (createOutcome && createOutcome !== 'registered') {",
 									"    console.warn('Skipped: 3. Create OIDC client did not confirm a registration earlier in this run (' +",
-									"        (createOutcome || 'not sent') + '). This request updates only a client registered in the same run.');",
+									"        createOutcome + '). Send this request on its own to update the client already in the environment.');",
 									"    pm.execution.skipRequest();",
 									"}"
 								],
@@ -390,7 +390,7 @@
 								"exec": [
 									"pm.test(\"Validate clientId\", function () {",
 									"    var jsonData = pm.response.json();",
-									"    pm.expect(jsonData.response.clientId).to.eql(pm.collectionVariables.get(\"clientId\"));",
+									"    pm.expect(jsonData.response.clientId).to.eql(pm.environment.get(\"clientId\"));",
 									"});",
 									"",
 									"pm.test(\"Validate status\", function () {",
