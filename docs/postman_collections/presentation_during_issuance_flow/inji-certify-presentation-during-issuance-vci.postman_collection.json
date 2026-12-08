@@ -75,8 +75,8 @@
 									"    pm.expect(jsonData).to.have.property('token_endpoint');",
 									"    pm.expect(jsonData).to.have.property('interactive_authorization_endpoint');",
 									"",
-									"    pm.collectionVariables.set('token_endpoint', jsonData.token_endpoint);",
-									"    pm.collectionVariables.set('iar_endpoint', jsonData.interactive_authorization_endpoint);",
+									"    pm.environment.set('token_endpoint', jsonData.token_endpoint);",
+									"    pm.environment.set('iar_endpoint', jsonData.interactive_authorization_endpoint);",
 									"});"
 								],
 								"type": "text/javascript"
