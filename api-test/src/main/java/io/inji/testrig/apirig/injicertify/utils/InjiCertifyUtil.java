@@ -3543,6 +3543,9 @@ public static void configureOtp() {
         private static final Set<String> PRIVILEGE_KEYS = Set.of(
                 "vehicle_category_code", "issue_date", "expiry_date", "codes");
         private static final Set<String> CODE_KEYS = Set.of("code", "sign", "value");
+        private static final Pattern FULL_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+        private static final Pattern RFC_3339_DATE_TIME = Pattern.compile(
+                "\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})");
 
         private MdlCredentialValidator() {
         }
@@ -3640,7 +3643,7 @@ public static void configureOtp() {
                 return "JPEG or JPEG2000 image";
             }
             if ("driving_privileges".equals(field)) {
-                return "Non-empty driving privileges list with valid entries";
+                return "Driving privileges list (empty allowed; supplied entries valid)";
             }
             if ("issuing_country".equals(field)) return "Two-letter country code matching certificate C";
             if ("issuing_authority".equals(field) || "un_distinguishing_sign".equals(field)) {
@@ -3665,9 +3668,6 @@ public static void configureOtp() {
                 }
             } else if ("driving_privileges".equals(identifier)) {
                 Array privileges = requireArray(value, identifier);
-                if (privileges.getDataItems().isEmpty()) {
-                    throw invalid("driving_privileges must not be empty");
-                }
                 for (DataItem privilege : privileges.getDataItems()) {
                     co.nstant.in.cbor.model.Map fields = requireMap(privilege, "driving_privileges entry");
                     for (DataItem key : fields.getKeys()) {
@@ -3710,6 +3710,9 @@ public static void configureOtp() {
                     || value.getTag().getValue() != 1004) {
                 throw invalid(field + " must be a valid date (YYYY-MM-DD)");
             }
+            if (!FULL_DATE.matcher(text.getString()).matches()) {
+                throw invalid(field + " must use YYYY-MM-DD");
+            }
             try {
                 LocalDate.parse(text.getString());
             } catch (DateTimeParseException e) {
@@ -3720,6 +3723,9 @@ public static void configureOtp() {
         private static void requireFullDateOrTdate(DataItem value, String field) {
             if (value instanceof UnicodeString text && value.hasTag()
                     && value.getTag().getValue() == 0) {
+                if (!RFC_3339_DATE_TIME.matcher(text.getString()).matches()) {
+                    throw invalid(field + " must use an RFC 3339 date-time");
+                }
                 try {
                     OffsetDateTime.parse(text.getString());
                     return;
@@ -3768,6 +3774,9 @@ public static void configureOtp() {
         private static Instant requireTdate(DataItem value, String path) {
             if (!(value instanceof UnicodeString text) || !value.hasTag() || value.getTag().getValue() != 0) {
                 throw invalid(path + " must be a tagged date-time");
+            }
+            if (!RFC_3339_DATE_TIME.matcher(text.getString()).matches()) {
+                throw invalid(path + " must use an RFC 3339 date-time");
             }
             try { return OffsetDateTime.parse(text.getString()).toInstant(); }
             catch (DateTimeParseException e) { throw invalid(path + " is invalid"); }
