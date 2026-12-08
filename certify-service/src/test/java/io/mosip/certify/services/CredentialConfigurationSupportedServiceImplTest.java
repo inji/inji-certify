@@ -111,9 +111,16 @@ public class CredentialConfigurationSupportedServiceImplTest {
         credentialSigningMap.put("Ed25519Signature2020", List.of("EdDSA"));
         credentialSigningMap.put("RsaSignature2018", List.of("RS256"));
         credentialSigningMap.put("EcdsaSecp256r1Signature2019", List.of("ES256"));
-        ReflectionTestUtils.setField(service, "cryptographicBindingMethodsSupportedMap", new LinkedHashMap<>());
+        // Declared as a deployment declares them, so stored rows without these attributes resolve their defaults
+        Map<String, List<String>> bindingMethods = new LinkedHashMap<>();
+        bindingMethods.put("ldp_vc", List.of("did:jwk", "did:key"));
+        bindingMethods.put("mso_mdoc", List.of("cose_key"));
+        bindingMethods.put("dc+sd-jwt", List.of("did:jwk", "did:key"));
+        Map<String, Object> proofTypes = new LinkedHashMap<>();
+        proofTypes.put("jwt", Map.of("proof_signing_alg_values_supported", List.of("RS256", "ES256", "EdDSA")));
+        ReflectionTestUtils.setField(service, "cryptographicBindingMethodsSupportedMap", bindingMethods);
         ReflectionTestUtils.setField(service, "credentialSigningAlgValuesSupportedMap", credentialSigningMap);
-        ReflectionTestUtils.setField(service, "proofTypesSupported", new LinkedHashMap<>());
+        ReflectionTestUtils.setField(service, "proofTypesSupported", proofTypes);
         ReflectionTestUtils.setField(service, "keyAliasMapper", keyAliasMapper);
         Map<String, String> authServerMapping = new HashMap<>();
         authServerMapping.put("default", "http://auth.com");

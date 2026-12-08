@@ -144,3 +144,15 @@ CREATE INDEX IF NOT EXISTS idx_vp_submission_response_code ON certify.vp_submiss
 UPDATE certify.credential_config
 SET cryptographic_binding_methods_supported = ARRAY['jwk']
 WHERE credential_format = 'dc+sd-jwt';
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 5: Make holder binding optional per credential configuration
+-- Introduced in: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+-- NULL in both columns means the configuration is issued without holder binding and no proof is
+-- required.
+ALTER TABLE certify.credential_config
+    ALTER COLUMN cryptographic_binding_methods_supported DROP NOT NULL;
+
+ALTER TABLE certify.credential_config
+    ALTER COLUMN proof_types_supported DROP NOT NULL;

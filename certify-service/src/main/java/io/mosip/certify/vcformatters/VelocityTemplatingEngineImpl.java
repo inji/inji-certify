@@ -262,20 +262,54 @@ public class VelocityTemplatingEngineImpl implements VCFormatter {
         VelocityContext context = new VelocityContext(updatedTemplateParams);
         engine.evaluate(context, writer, /*logTag */ templateName, vcTemplateString); // use vcTemplateString
         JSONObject jsonObject = new JSONObject(writer.toString());
+        removeUnresolvedHolderId(jsonObject, updatedTemplateParams);
         if (updatedTemplateParams.containsKey(VCDMConstants.CREDENTIAL_ID)) {
             jsonObject.put(VCDMConstants.ID, updatedTemplateParams.get(VCDMConstants.CREDENTIAL_ID));
         }
         if(updatedTemplateParams.containsKey(VCDM2Constants.CREDENTIAL_STATUS) && templateName.contains(VCDM2Constants.URL)) {
             jsonObject.put(VCDM2Constants.CREDENTIAL_STATUS, updatedTemplateParams.get(VCDM2Constants.CREDENTIAL_STATUS));
         }
-        if( updatedTemplateParams.containsKey(VCTYPE) && updatedTemplateParams.containsKey(CONFIRMATION)
-                && updatedTemplateParams.containsKey(ISSUER)) {
+        if (updatedTemplateParams.containsKey(VCTYPE) && updatedTemplateParams.containsKey(ISSUER)) {
             jsonObject.put(VCTYPE, updatedTemplateParams.get(VCTYPE));
-            jsonObject.put(CONFIRMATION, updatedTemplateParams.get(CONFIRMATION));
             jsonObject.put(ISSUER, updatedTemplateParams.get(ISSUER));
+        }
+        // cnf is only present when holder binding is required
+        if (updatedTemplateParams.containsKey(CONFIRMATION)) {
+            jsonObject.put(CONFIRMATION, updatedTemplateParams.get(CONFIRMATION));
         }
 
         return jsonObject.toString();
+    }
+
+    /**
+     * A Bearer Credential has no _holderId. Velocity renders an unguarded
+     * ${_holderId} reference as literal text, so an unresolved or blank credentialSubject.id is
+     * removed instead of being signed into the credential.
+     */
+    private void removeUnresolvedHolderId(JSONObject jsonObject, Map<String, Object> templateParams) {
+        if (templateParams.get(Constants._HOLDER_ID) != null) {
+            return;
+        }
+        // credentialSubject is one object, or an array of them (VCDM 2.0 allows several subjects)
+        Object credentialSubject = jsonObject.opt("credentialSubject");
+        if (credentialSubject instanceof JSONObject subject) {
+            removeUnresolvedSubjectId(subject);
+        } else if (credentialSubject instanceof JSONArray subjects) {
+            for (int i = 0; i < subjects.length(); i++) {
+                JSONObject subject = subjects.optJSONObject(i);
+                if (subject != null) {
+                    removeUnresolvedSubjectId(subject);
+                }
+            }
+        }
+    }
+
+    private void removeUnresolvedSubjectId(JSONObject credentialSubject) {
+        Object subjectId = credentialSubject.opt(VCDMConstants.ID);
+        if (subjectId instanceof String id
+                && (id.isBlank() || id.contains("${" + Constants._HOLDER_ID + "}") || id.contains("$" + Constants._HOLDER_ID))) {
+            credentialSubject.remove(VCDMConstants.ID);
+        }
     }
 
     /**

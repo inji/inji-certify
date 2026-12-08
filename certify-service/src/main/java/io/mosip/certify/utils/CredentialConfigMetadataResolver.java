@@ -33,6 +33,24 @@ public class CredentialConfigMetadataResolver {
     }
 
     /**
+     * False only for a Bearer Credential configuration, which stores NULL for both
+     * cryptographic_binding_methods_supported and proof_types_supported. Such a configuration advertises
+     * neither and gets no derived defaults.
+     */
+    public static boolean hasHolderBinding(CredentialConfig credentialConfig) {
+        return credentialConfig.getCryptographicBindingMethodsSupported() != null
+                || credentialConfig.getProofTypesSupported() != null;
+    }
+
+    /**
+     * mso_mdoc cannot be a Bearer Credential: ISO/IEC 18013-5 requires deviceKeyInfo in the
+     * mobile security object.
+     */
+    public static boolean isAlwaysHolderBound(String credentialFormat) {
+        return VCFormats.MSO_MDOC.equals(credentialFormat);
+    }
+
+    /**
      * The binding methods declared for a credential format, empty when the deployment declares none.
      */
     public static List<String> deriveBindingMethods(String credentialFormat,

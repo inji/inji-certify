@@ -24,6 +24,7 @@ import io.mosip.certify.utils.VCIssuanceUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -67,6 +68,11 @@ public class VCIssuanceServiceImpl implements VCIssuanceService {
             throw new NotAuthenticatedException();
 
         VCIssuanceUtil.validateCredentialRequestIds(credentialRequest);
+        // The VC issuance plugin always requires holder binding, so proofs are required
+        if (CollectionUtils.isEmpty(credentialRequest.getProofs())) {
+            throw new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required: holder binding is required for every credential in the VCIssuance plugin mode.");
+        }
+
         String scopeClaim = (String) parsedAccessToken.getClaims().getOrDefault("scope", "");
         CredentialConfigurationSupported credentialConfigurationSupported = null;
         CredentialIssuerMetadataDTO credentialIssuerMetadataDTO = credentialConfigurationService.fetchCredentialIssuerMetadata();

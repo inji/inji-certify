@@ -40,6 +40,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -52,6 +53,7 @@ import java.util.stream.Collectors;
 
 import static io.mosip.certify.utils.CredentialUtils.toJsonMap;
 import static io.mosip.certify.utils.VCIssuanceUtil.getScopeCredentialMapping;
+import static io.mosip.certify.utils.VCIssuanceUtil.requiresProof;
 
 @Slf4j
 @Service
@@ -174,6 +176,33 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         // 3. Proof Validation
         String clientId = (String) parsedAccessToken.getClaims().get(Constants.CLIENT_ID);
         String accessTokenHash = parsedAccessToken.getAccessTokenHash();
+        if (requiresProof(credentialConfigurationSupported)) {
+            List<HolderKey> holderKeys = validateProofsAndExtractHolderKeys(credentialRequest, credentialConfigurationSupported,
+                    credentialIssuerMetadataDTO, clientId, accessTokenHash);
+            for (HolderKey holderKey : holderKeys) {
+                vcResults.add(getVerifiableCredential(credentialConfigurationSupported, holderKey));
+            }
+        } else {
+            log.info("Proof not required for credential_configuration_id {}, issuing as a Bearer Credential{}",
+                    credentialRequest.getCredentialConfigId(),
+                    CollectionUtils.isEmpty(credentialRequest.getProofs()) ? "" : "; the submitted proof is ignored");
+            auditWrapper.logAudit(Action.PROOF_VALIDATION_SKIPPED, ActionStatus.SUCCESS,
+                    AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), null);
+            vcResults.add(getVerifiableCredential(credentialConfigurationSupported, null));
+        }
+
+        auditWrapper.logAudit(Action.VC_ISSUANCE, ActionStatus.SUCCESS,
+                AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), null);
+        return VCIssuanceUtil.getCredentialResponse(credentialConfigurationSupported.getFormat(), vcResults);
+    }
+
+    private List<HolderKey> validateProofsAndExtractHolderKeys(CredentialRequest credentialRequest,
+                                                               CredentialConfigurationSupported credentialConfigurationSupported,
+                                                               CredentialIssuerMetadataDTO credentialIssuerMetadataDTO,
+                                                               String clientId, String accessTokenHash) {
+        if (CollectionUtils.isEmpty(credentialRequest.getProofs())) {
+            throw new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required for this credential configuration.");
+        }
         Map<String, Object> supportedProofTypes = credentialConfigurationSupported.getProofTypesSupported();
         Map<ProofType, Set<String>> proofs = credentialRequest.getProofs()
                 .entrySet()
@@ -232,14 +261,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
 
         auditWrapper.logAudit(Action.PROOF_VALIDATION, ActionStatus.SUCCESS,
                 AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), null);
-
-        for (HolderKey holderKey : holderKeys) {
-            vcResults.add(getVerifiableCredential(credentialConfigurationSupported, holderKey));
-        }
-
-        auditWrapper.logAudit(Action.VC_ISSUANCE, ActionStatus.SUCCESS,
-                AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), null);
-        return VCIssuanceUtil.getCredentialResponse(credentialConfigurationSupported.getFormat(), vcResults);
+        return holderKeys;
     }
 
     @Override
@@ -286,7 +308,13 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                     templateName = CredentialUtils.getTemplateName(vcRequestDto);
                     templateParams.put(Constants.VCTYPE, vcRequestDto.getVct());
                     // cnf carries the holder's key itself, as SD-JWT VC recommends (RFC 7800 §3.2).
-                    templateParams.put(Constants.CONFIRMATION, Map.of("jwk", holderKey.publicJwk()));
+                    // No holder key means a Bearer Credential, so no cnf. A cnf in the data provider's response is
+                    // dropped first: it is merged into the template parameters below, and would otherwise put
+                    // holder binding into a Bearer Credential, or replace the holder key of a bound one.
+                    jsonObject.remove(Constants.CONFIRMATION);
+                    if (holderKey != null) {
+                        templateParams.put(Constants.CONFIRMATION, Map.of("jwk", holderKey.publicJwk()));
+                    }
                     templateParams.put(Constants.ISSUER, certifyIssuer);
                     jsonObject.put(Constants.TYPE, vcRequestDto.getVct());
                     break;
@@ -308,7 +336,8 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             if (!StringUtils.isEmpty(renderTemplateId)) {
                 templateParams.put(Constants.RENDERING_TEMPLATE_ID, renderTemplateId);
             }
-            jsonObject.put("_holderId", holderKey.did());
+            // a null value removes the key, so Bearer Credential templates see no _holderId
+            jsonObject.put(Constants._HOLDER_ID, holderKey == null ? null : holderKey.did());
             templateParams.putAll(jsonObject.toMap());
             if(!StringUtils.isEmpty(idPrefix)) {
                 templateParams.put(VCDMConstants.CREDENTIAL_ID, idPrefix + UUID.randomUUID());
