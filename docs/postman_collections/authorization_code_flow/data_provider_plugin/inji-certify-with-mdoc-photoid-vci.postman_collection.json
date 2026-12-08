@@ -930,10 +930,6 @@
   ],
   "variable": [
     {
-      "key": "clientId",
-      "value": "mock-oidc-client"
-    },
-    {
       "key": "redirectionUrl",
       "value": "https://mosip.io/index.php"
     },
