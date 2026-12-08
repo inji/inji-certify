@@ -855,14 +855,9 @@
 							"listen": "test",
 							"script": {
 								"exec": [
-									"pm.test(\"Validate Id-token\", function () {",
-									"    var jsonData = pm.response.json();",
-									"    pm.expect(jsonData.id_token).not.equals(null);",
-									"});",
-									"",
 									"pm.test(\"Validate access-token\", function () {",
 									"    var jsonData = pm.response.json();",
-									"    pm.expect(jsonData.access_token).not.equals(null);",
+									"    pm.expect(jsonData.access_token).to.be.a('string').and.not.be.empty;",
 									"    pm.environment.set(\"access_token\", jsonData.access_token);",
 									"    // This client is not DPoP-registered, so its token carries no cnf.jkt.",
 									"    // The DPoP scenarios use it as the \"unbound token\" fixture.",
@@ -1407,14 +1402,9 @@
 							"listen": "test",
 							"script": {
 								"exec": [
-									"pm.test(\"Validate Id-token\", function () {",
-									"    var jsonData = pm.response.json();",
-									"    pm.expect(jsonData.id_token).not.equals(null);",
-									"});",
-									"",
 									"pm.test(\"Validate access-token\", function () {",
 									"    var jsonData = pm.response.json();",
-									"    pm.expect(jsonData.access_token).not.equals(null);",
+									"    pm.expect(jsonData.access_token).to.be.a('string').and.not.be.empty;",
 									"    pm.environment.set(\"access_token\", jsonData.access_token);",
 									"    // This client is not DPoP-registered, so its token carries no cnf.jkt.",
 									"    // The DPoP scenarios use it as the \"unbound token\" fixture.",

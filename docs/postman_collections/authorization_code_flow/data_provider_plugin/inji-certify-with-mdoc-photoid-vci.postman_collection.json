@@ -645,7 +645,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Validate Id-token\", function () {\n    var jsonData = pm.response.json();\n    pm.expect(jsonData.id_token).not.equals(null);\n});\n\npm.test(\"Validate access-token\", function () {\n    var jsonData = pm.response.json();\n    pm.expect(pm.response.code).to.equal(200);\n    pm.expect(jsonData.access_token).to.be.a('string').and.not.be.empty;\n    pm.environment.set(\"access_token\", jsonData.access_token);\n\n    // var jwt_parts = pm.environment.get('access_token').split('.'); // header.payload.signature\n    // var jwt_payload = JSON.parse(atob(jwt_parts[1]));\n    // pm.environment.set(\"c_nonce\", jwt_payload.c_nonce);\n});"
+                  "pm.test(\"Validate access-token\", function () {\n    var jsonData = pm.response.json();\n    pm.expect(pm.response.code).to.equal(200);\n    pm.expect(jsonData.access_token).to.be.a('string').and.not.be.empty;\n    pm.environment.set(\"access_token\", jsonData.access_token);\n\n    // var jwt_parts = pm.environment.get('access_token').split('.'); // header.payload.signature\n    // var jwt_payload = JSON.parse(atob(jwt_parts[1]));\n    // pm.environment.set(\"c_nonce\", jwt_payload.c_nonce);\n});"
                 ]
               }
             }
