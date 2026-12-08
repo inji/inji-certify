@@ -62,6 +62,18 @@
 					"name": "1.2 OAuth Authorization Server Metadata",
 					"event": [
 						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"// Reset to the Certify fallbacks so a failed discovery never reuses another deployment's endpoints.",
+									"var certifyurl = pm.variables.get('certifyurl');",
+									"pm.environment.set('iar_endpoint', certifyurl + '/oauth/iae');",
+									"pm.environment.set('token_endpoint', certifyurl + '/oauth/token');"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
 							"listen": "test",
 							"script": {
 								"exec": [
