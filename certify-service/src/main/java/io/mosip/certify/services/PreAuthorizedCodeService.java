@@ -11,11 +11,13 @@ import io.mosip.certify.core.spi.CredentialConfigurationService;
 import io.mosip.certify.core.util.CommonUtil;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.AccessTokenJwtUtil;
+import jakarta.annotation.PostConstruct;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -25,6 +27,8 @@ import java.security.SecureRandom;
 import java.util.*;
 import java.util.stream.Collectors;
 
+// Created at startup even with spring.main.lazy-initialization=true, so checkCacheTtls fails startup, not a request.
+@Lazy(false)
 @Service
 @Slf4j
 public class PreAuthorizedCodeService {
@@ -50,8 +54,17 @@ public class PreAuthorizedCodeService {
     @Value("${mosip.certify.pre-auth.min-expiry-seconds:60}")
     private int minExpirySeconds;
 
-    @Value("${mosip.certify.pre-auth.max-expiry-seconds:86400}")
+    // When unset, uses the pre-auth cache TTL, so configs without a max still start.
+    @Value("${mosip.certify.pre-auth.max-expiry-seconds:${mosip.certify.pre-auth.cache-expire-seconds:86400}}")
     private int maxExpirySeconds;
+
+    // The map the caches are built from, so it is what checkCacheTtls has to look at.
+    @Value("#{${mosip.certify.cache.expire-in-seconds:{:}}}")
+    private Map<String, Integer> cacheExpireInSeconds;
+
+    // With the TTL map, tells checkCacheTtls whether the pre-auth caches are configured.
+    @Value("${mosip.certify.cache.names:}")
+    private List<String> cacheNames;
 
     @Value("${mosip.certify.credential-offer-url:}")
     private String credentialOfferUrl;
@@ -80,6 +93,38 @@ public class PreAuthorizedCodeService {
     }
     private static final SecureRandom secureRandom = new SecureRandom();
     private static final String ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+    /**
+     * Refuses to start when a code or its offer could be evicted before the code expires.
+     *
+     * <p>A missing TTL entry is refused too: the simple cache would use 60 seconds, and Redis would keep entries
+     * forever unless {@code spring.cache.redis.time-to-live} is set.
+     *
+     * <p>Skipped when neither cache is in {@code mosip.certify.cache.names} or {@code mosip.certify.cache.expire-in-seconds},
+     * as on a deployment without the pre-authorized code flow. Both properties count: Redis applies every TTL map
+     * entry and creates a cache on first use, even when it is not in the names.
+     */
+    @PostConstruct
+    public void checkCacheTtls() {
+        List<String> preAuthCaches = List.of(Constants.PRE_AUTH_CODE_CACHE, Constants.CREDENTIAL_OFFER_CACHE);
+        boolean configured = preAuthCaches.stream().anyMatch(cacheName ->
+                (cacheNames != null && cacheNames.contains(cacheName))
+                        || (cacheExpireInSeconds != null && cacheExpireInSeconds.containsKey(cacheName)));
+        if (!configured) {
+            log.info("None of {} is in mosip.certify.cache.names or mosip.certify.cache.expire-in-seconds. "
+                    + "Therefore, skipping the pre-auth cache TTL check.", preAuthCaches);
+            return;
+        }
+        for (String cacheName : preAuthCaches) {
+            Integer ttl = cacheExpireInSeconds == null ? null : cacheExpireInSeconds.get(cacheName);
+            if (ttl == null || ttl < maxExpirySeconds) {
+                throw new IllegalStateException("The '" + cacheName + "' TTL in mosip.certify.cache.expire-in-seconds is "
+                        + (ttl == null ? "not set" : ttl + " seconds") + ". It must be at least "
+                        + "mosip.certify.pre-auth.max-expiry-seconds = " + maxExpirySeconds
+                        + " seconds, or a pre-authorized code stops working before it expires.");
+            }
+        }
+    }
 
     public String generatePreAuthorizedCode(PreAuthorizedRequest request) {
         validatePreAuthorizedRequest(request);

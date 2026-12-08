@@ -28,7 +28,6 @@ public class VCICacheService {
 
     private static final String VCISSUANCE_CACHE = "vcissuance";
     private static final String PRE_AUTH_TXN_CACHE = "preAuthCacheTxn";
-    private static final String PRE_AUTH_CODE_CACHE = "preAuthCodeCache";
     private static final String NONCE_CACHE = "nonce";
 
     public VCICacheService(CacheManager cacheManager) {
@@ -108,22 +107,22 @@ public class VCICacheService {
     }
 
     private Cache getPreAuthCodeCache() {
-        Cache cache = cacheManager.getCache(PRE_AUTH_CODE_CACHE);
+        Cache cache = cacheManager.getCache(Constants.PRE_AUTH_CODE_CACHE);
         if (cache == null) {
             log.error("Cache {} not available. Add it to "
-                    + "mosip.certify.cache.names and mosip.certify.cache.expire-in-seconds.", PRE_AUTH_CODE_CACHE);
+                    + "mosip.certify.cache.names and mosip.certify.cache.expire-in-seconds.", Constants.PRE_AUTH_CODE_CACHE);
             throw new CertifyException(ErrorConstants.SERVER_ERROR,
-                    PRE_AUTH_CODE_CACHE + " is not configured. Please verify cache configuration.");
+                    Constants.PRE_AUTH_CODE_CACHE + " is not configured. Please verify cache configuration.");
         }
         return cache;
     }
 
     public CredentialOfferResponse getCredentialOffer(String offerId) {
         String key = Constants.CREDENTIAL_OFFER_PREFIX + offerId;
-        Cache cache = cacheManager.getCache("credentialOfferCache");
+        Cache cache = cacheManager.getCache(Constants.CREDENTIAL_OFFER_CACHE);
 
         if (cache == null) {
-            throw new IllegalStateException("credentialOfferCache not available");
+            throw new IllegalStateException(Constants.CREDENTIAL_OFFER_CACHE + " not available");
         }
 
         Cache.ValueWrapper wrapper = cache.get(key);
@@ -132,10 +131,10 @@ public class VCICacheService {
 
     public void setCredentialOffer(String offerId, CredentialOfferResponse offer) {
         String key = Constants.CREDENTIAL_OFFER_PREFIX + offerId;
-        Cache cache = cacheManager.getCache("credentialOfferCache");
+        Cache cache = cacheManager.getCache(Constants.CREDENTIAL_OFFER_CACHE);
 
         if (cache == null) {
-            throw new IllegalStateException("credentialOfferCache not available");
+            throw new IllegalStateException(Constants.CREDENTIAL_OFFER_CACHE + " not available");
         }
 
         // For Redis, use RedisCache.put with Duration

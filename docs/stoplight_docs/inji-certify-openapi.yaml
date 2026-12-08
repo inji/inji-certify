@@ -2887,6 +2887,12 @@ components:
           additionalProperties: true
         expires_in:
           type: integer
+          description: >-
+            Lifetime of the pre-authorized code in seconds. Defaults to 600 when omitted. Must be at least 60 and
+            at most the issuer's `mosip.certify.pre-auth.max-expiry-seconds` (3600 in the sample configurations,
+            never more than 86400); a value outside that range is rejected.
+          minimum: 60
+          maximum: 86400
           example: 600
         tx_code:
           type: string
