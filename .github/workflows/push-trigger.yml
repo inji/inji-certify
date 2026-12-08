@@ -43,7 +43,9 @@ jobs:
       is_condition: ${{ steps.check_output.outputs.is_condition }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Check for -SNAPSHOT version in pom.xml files
         id: check_output
@@ -90,7 +92,7 @@ jobs:
           echo "Final condition_met value: $condition_met"
           
           # Set the output for the next step
-          echo "::set-output name=is_condition::$condition_met"
+          echo "is_condition=$condition_met" >> "$GITHUB_OUTPUT"
 
       - name: Debug Condition Output
         run: |
@@ -209,9 +211,11 @@ jobs:
       SERVICE_LOCATION: api-test
       BUILD_ARTIFACT: apitest-inji-certify-local
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Set up JDK 21
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: 21
@@ -234,17 +238,24 @@ jobs:
           find ${{ env.SERVICE_LOCATION }} -path '*/target/*' -exec zip ${{ env.BUILD_ARTIFACT }}.zip {} +
       - name: Upload the springboot jars
         if: ${{ !contains(github.ref, 'master') || !contains(github.ref, 'main') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ env.BUILD_ARTIFACT }}
           path: ${{ env.BUILD_ARTIFACT }}.zip
-      - uses: 8398a7/action-slack@v3
-        with:
-          status: ${{ job.status }}
-          fields: repo,message,author,commit,workflow,job # selectable (default: repo,message)
+      - name: Build Slack failure message
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }} # required
-        if: failure() # Pick up events even if the job fails or is canceled.
+          MESSAGE: "${{ github.repository }} | ${{ github.workflow }} / ${{ github.job }}: ${{ job.status }} | ref ${{ github.ref_name }} | actor ${{ github.actor }} | commit ${{ github.sha }} | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          jq -n --arg text "$MESSAGE" '{text: $text}' > "$RUNNER_TEMP/slack-payload.json"
+      - name: Notify Slack on failure
+        uses: slackapi/slack-github-action@v3
+        if: failure()
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          errors: false
+          payload-file-path: ${{ runner.temp }}/slack-payload.json
 
   build-dockers_apitest_inji_certify:
     needs: build-apitest-inji-certify-local
@@ -269,3 +280,16 @@ jobs:
       RELEASE_DOCKER_HUB: ${{ secrets.RELEASE_DOCKER_HUB }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
 
+  pr-gate:
+    if: github.event_name != 'release'
+    uses: mosip/kattu/.github/workflows/pr-gate.yml@develop
+    permissions:
+      contents: write
+      pull-requests: write
+      security-events: write
+      checks: write
+    with:
+      SERVICE_LOCATION: ./
+      JAVA_VERSION: 21
+    secrets:
+      CODECOV_LICENSE: ${{ secrets.CODECOV_LICENSE }}
