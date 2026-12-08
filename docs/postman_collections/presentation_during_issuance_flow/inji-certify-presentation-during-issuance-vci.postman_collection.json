@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "acff4e4d-2fad-4f4e-98fe-86f452e747db",
 		"name": "Inji Certify Presentation During Issuance VCI",
-		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues the mDL, DrivingLicenseCredential.\n\nBefore running it, add the configuration it issues from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): mso_mdoc > Mobile Driving Licence. The environment's credentialConfigurationId and authorization_details both name DrivingLicenseCredential.",
+		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues FarmerCredential.\n\nBefore running it, add certify-service/src/main/resources/credential-configurations/farmer-local-config.json (scope sample_vc_ldp) with the /credential-configurations POST API. On the local profile, Certify ignores the access token and always uses scope sample_vc_ldp, so only FarmerCredential can be issued. The environment's credentialConfigurationId and authorization_details both name FarmerCredential. Run the requests in order, 1.1 to 6.1.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "41350892"
 	},
