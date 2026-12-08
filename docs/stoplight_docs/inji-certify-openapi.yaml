@@ -731,13 +731,13 @@ paths:
 
         - Each binding method must be declared for the format in `mosip.certify.credential-config.cryptographic-binding-methods-supported` (`unsupported_cryptographic_binding_method`, or `cryptographic_binding_config_not_found` when the format has none).
         - Each proof type must be declared in `mosip.certify.credential-config.proof-types-supported` (`unsupported_proof_type`), with algorithms from the ones declared for it (`unsupported_proof_signing_alg`). `mso_mdoc` accepts only `ES256`, because the proof key becomes the mDL device key.
-        - Nothing is filled in from the deployment configuration, and a repeated value is stored once. The errors for these two attributes and `signatureAlgo` are returned together.
+        - Nothing is filled in from the deployment configuration, and a repeated value is stored once. Once the checks above pass, the errors for these two attributes and `signatureAlgo` are returned together. An earlier failure, such as `unsupported_signature_algo`, is returned on its own.
 
         #### Templates, QR codes and selective disclosure
 
         - `mso_mdoc` in DataProvider plugin mode: the template must follow the [mso_mdoc template rules](https://github.com/inji/inji-certify/blob/develop/docs/technical_docs/Credential_Issuer_Configuration.md#mso_mdoc-templates) (`mdoc_template_processing_failed`), and contain every mandatory mDL or Photo ID element (`mdl_mandatory_fields_missing`, `photo_id_mandatory_fields_missing`). A template that uses Velocity directives such as `#if` is checked at issuance instead.
         - `qrSettings`: each `${field}` must be a field of `vcTemplate` and appear once per item (`qr_invalid_field_reference`, `duplicate_fields_in_qr_settings`). `qrSignatureAlgo` needs `qrSettings` and `signatureAlgo` (`qr_signature_algo_not_allowed`) and a key in the key-alias mapper (`invalid_qr_signing_algorithm`).
-        - `sdClaim`: each path must be well formed and, in DataProvider plugin mode, declared in `vcTemplate` (`invalid_sd_claim`). A path missing from an issued credential fails issuance with `sd_claims_parse_error`.
+        - `sdClaim`: each path must be well formed and, in DataProvider plugin mode, declared in `vcTemplate` (`invalid_sd_claim`). At issuance, a path missing from the holder's credential is skipped when `vcTemplate` declares the same path, for example inside an `#if` block. Otherwise, or when the value there has a different shape, issuance fails with `sd_claims_parse_error`.
         - `credentialStatusPurposes`: at most one value (`multiple_status_purposes_not_supported`), from `mosip.certify.data-provider-plugin.credential-status.allowed-status-purposes` (`invalid_status_purpose`).
 
         See [Credential Issuer Configuration](https://github.com/inji/inji-certify/blob/develop/docs/technical_docs/Credential_Issuer_Configuration.md) for the full rules.
