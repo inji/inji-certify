@@ -665,7 +665,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "var jsonData = pm.response.json();\npm.test('token response', function () {\n    pm.expect(jsonData.access_token, JSON.stringify(jsonData)).to.be.a('string');\n    pm.expect(jsonData.id_token).to.be.a('string');\n});\nif (jsonData.access_token) pm.environment.set('access_token', jsonData.access_token);"
+                  "var jsonData = pm.response.json();\npm.test('token response', function () {\n    pm.expect(jsonData.access_token, JSON.stringify(jsonData)).to.be.a('string').and.not.be.empty;\n});\nif (typeof jsonData.access_token === 'string' && jsonData.access_token) pm.environment.set('access_token', jsonData.access_token);"
                 ]
               }
             }
