@@ -156,13 +156,16 @@ public class CredentialConfigMetadataAttributesTest {
         return entity;
     }
 
+    /** The docType an mso_mdoc template writes, which issuance sets to the configured doctype. */
+    private static final String DOC_TYPE_REFERENCE = "\"docType\": \"${_doctype}\"";
+
     /** The validityInfo an mso_mdoc template must leave for Certify to fill in. */
     private static final String VALIDITY_INFO_PLACEHOLDERS =
             "\"validityInfo\": {\"signed\": \"${_signed}\", \"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\"}";
 
     /** An mDL template declaring every mandatory element and the validityInfo placeholders, so the template checks pass. */
     private static final String MDL_TEMPLATE = java.util.Base64.getEncoder().encodeToString(
-            ("{" + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
+            ("{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
                     + MdlDataElements.MANDATORY.stream()
                     .map(element -> "{\"elementIdentifier\": \"" + element + "\", \"elementValue\": \"x\"}")
                     .collect(java.util.stream.Collectors.joining(", "))
@@ -626,7 +629,7 @@ public class CredentialConfigMetadataAttributesTest {
     public void should_rejectMdl_when_templateLacksMandatoryElements() {
         CredentialConfigurationDTO request = msoMdocRequest();
         request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
-                ("{\"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
+                ("{" + DOC_TYPE_REFERENCE + ", \"nameSpaces\": {\"" + MdlDataElements.NAMESPACE + "\": ["
                         + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"x\"}]}}")
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
 
@@ -648,6 +651,59 @@ public class CredentialConfigMetadataAttributesTest {
 
         Assert.assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
         Assert.assertTrue(exception.getMessage(), exception.getMessage().startsWith("validityInfo.validFrom must be"));
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectPhotoId_when_templateLacksMandatoryElements() {
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setDocType("org.iso.23220.photoid.1");
+        request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
+                ("{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"org.iso.23220.1\": ["
+                        + "{\"elementIdentifier\": \"family_name\", \"elementValue\": \"x\"}]}}")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING, exception.getErrorCode());
+        Assert.assertEquals("A Photo ID template must contain every ISO/IEC TS 23220-4 (Annex C) mandatory element in the "
+                        + "org.iso.23220.1 namespace, with a value other than null. Missing: given_name, birth_date, portrait, issue_date, expiry_date, "
+                        + "issuing_authority, issuing_country, age_over_18.", exception.getMessage());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectMsoMdoc_when_templateElementLacksItsValue() {
+        CredentialConfigurationDTO request = msoMdocRequest();
+        String template = "{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"org.iso.23220.1\": "
+                + "[{\"elementIdentifier\": \"family_name\"}]}}";
+        request.setDocType("org.iso.23220.photoid.1");
+        request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(template.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        Assert.assertEquals("nameSpaces.org.iso.23220.1[0] (family_name): elementValue is missing.", exception.getMessage());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectPhotoId_when_templateDocTypeDiffersFromTheConfiguredDocType() {
+        // otherwise the MSO would be signed with this docType and issuance would skip the Photo ID checks
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setDocType("org.iso.23220.photoid.1");
+        request.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
+                ("{\"docType\": \"org.example.custom.document\", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {}}")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED, exception.getErrorCode());
+        Assert.assertEquals("The template's docType must be \"${_doctype}\" or the configured doctype, org.iso.23220.photoid.1.",
+                exception.getMessage());
         verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 
@@ -730,7 +786,7 @@ public class CredentialConfigMetadataAttributesTest {
         // An update is validated as it would be saved, so a stored template missing elements is caught.
         CredentialConfigurationDTO merged = msoMdocConfig();
         merged.setVcTemplate(java.util.Base64.getEncoder().encodeToString(
-                "{\"nameSpaces\": {}}".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                ("{" + DOC_TYPE_REFERENCE + ", \"nameSpaces\": {}}").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         when(credentialConfigRepository.findByCredentialConfigKeyId("test-mso-mdoc")).thenReturn(Optional.of(msoMdocEntity()));
         when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(merged);
         doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));

@@ -323,6 +323,10 @@ The [docker-compose setup](./docker-compose/docker-compose-injistack/README.md) 
 (`mock-mdl` profile), and [Credential Issuer Configuration](./docs/technical_docs/Credential_Issuer_Configuration.md)
 describes the `mso_mdoc` credential configuration.
 
+Certify issues other `mso_mdoc` documents the same way, such as an ISO/IEC TS 23220 Photo ID
+(docType `org.iso.23220.photoid.1`), whose portrait, dates and mandatory elements Certify encodes and checks as the
+specification requires. [Photo ID Support](./docs/technical_docs/Photo_ID_Support.md) describes how to set it up.
+
 ```properties
 # Digest algorithm of the MSO value digests: SHA-256, SHA-384 or SHA-512; any other value stops startup
 mosip.certify.mdoc.digest-algorithm=SHA-256

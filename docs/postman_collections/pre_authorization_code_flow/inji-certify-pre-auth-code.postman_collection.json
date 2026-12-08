@@ -371,7 +371,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"credential_configuration_id\":\"FarmerCredential\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}"
+							"raw": "{\n    \"credential_configuration_id\":\"{{credential_config_id}}\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}"
 						},
 						"url": {
 							"raw": "{{certifyurl}}/issuance/credential",

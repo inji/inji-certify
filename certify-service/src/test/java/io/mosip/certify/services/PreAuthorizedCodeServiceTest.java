@@ -185,6 +185,84 @@ public class PreAuthorizedCodeServiceTest {
     }
 
     @Test
+    public void should_start_when_cacheTtlsEqualMaxExpiry() {
+        setCacheTtls(Map.of("preAuthCodeCache", 86400, "credentialOfferCache", 86400));
+
+        preAuthorizedCodeService.checkCacheTtls();
+    }
+
+    @Test
+    public void should_refuseToStart_when_codeCacheTtlShorterThanMaxExpiry() {
+        setCacheTtls(Map.of("preAuthCodeCache", 86399, "credentialOfferCache", 86400));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> preAuthorizedCodeService.checkCacheTtls());
+
+        Assert.assertTrue(exception.getMessage().contains("'preAuthCodeCache' TTL"));
+        Assert.assertTrue(exception.getMessage().contains("86399 seconds"));
+    }
+
+    @Test
+    public void should_refuseToStart_when_offerCacheTtlShorterThanMaxExpiry() {
+        setCacheTtls(Map.of("preAuthCodeCache", 86400, "credentialOfferCache", 86399));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> preAuthorizedCodeService.checkCacheTtls());
+
+        Assert.assertTrue(exception.getMessage().contains("'credentialOfferCache' TTL"));
+    }
+
+    @Test
+    public void should_refuseToStart_when_cacheTtlEntryMissing() {
+        setCacheTtls(Map.of("preAuthCodeCache", 86400));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> preAuthorizedCodeService.checkCacheTtls());
+
+        Assert.assertTrue(exception.getMessage().contains("not set"));
+    }
+
+    @Test
+    public void should_skipCheck_when_preAuthCodeCacheNotInCacheNamesNorTtlMap() {
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheNames", List.of("userinfo", "vcissuance"));
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheExpireInSeconds", Map.of());
+
+        preAuthorizedCodeService.checkCacheTtls();
+    }
+
+    @Test
+    public void should_refuseToStart_when_codeCacheTtlShorterThanMaxExpiryAndNotInCacheNames() {
+        // Redis applies every TTL map entry and creates the cache on first use, even when it is not in cache.names.
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheNames", List.of("userinfo", "vcissuance"));
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheExpireInSeconds",
+                Map.of("preAuthCodeCache", 600, "credentialOfferCache", 86400));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> preAuthorizedCodeService.checkCacheTtls());
+
+        Assert.assertTrue(exception.getMessage().contains("'preAuthCodeCache' TTL"));
+        Assert.assertTrue(exception.getMessage().contains("600 seconds"));
+    }
+
+    @Test
+    public void should_refuseToStart_when_onlyOfferCacheConfigured() {
+        // The offer cache alone turns the check on, and the code cache then has no TTL entry.
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheNames", List.of("userinfo", "vcissuance"));
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheExpireInSeconds", Map.of("credentialOfferCache", 600));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> preAuthorizedCodeService.checkCacheTtls());
+
+        Assert.assertTrue(exception.getMessage().contains("'preAuthCodeCache' TTL"));
+        Assert.assertTrue(exception.getMessage().contains("not set"));
+    }
+
+    private void setCacheTtls(Map<String, Integer> ttls) {
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheNames", List.of("preAuthCodeCache", "credentialOfferCache"));
+        ReflectionTestUtils.setField(preAuthorizedCodeService, "cacheExpireInSeconds", ttls);
+    }
+
+    @Test
     public void generatePreAuthorizedCode_ExpiryTooLow() {
         request.setExpiresIn(10);
 

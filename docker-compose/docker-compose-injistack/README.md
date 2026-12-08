@@ -133,6 +133,8 @@ Reference Implementation: [CSVDataProviderPlugin](https://github.com/inji/digita
 | Farmer credential   (default) | `default,csvdp-farmer` | ./config/certify-csvdp-farmer.properties |
 | Mobile driving license        | `default,mock-mdl`     | ./config/certify-mock-mdl.properties     |
 
+For an ISO/IEC TS 23220 Photo ID (`default,mdoc-photoid`), see [Photo ID Support](../../docs/technical_docs/Photo_ID_Support.md).
+
 - Each profile points the CSV plugin at its own data file, so only the active profile's credential can be issued. [certify_init.sql](./certify_init.sql) seeds both credential configurations, so the issuer metadata lists `FarmerCredential` and `DrivingLicenseCredential` whichever profile is active; requesting the other profile's credential fails. To switch, change `active_profile_env` and run `docker-compose up -d --no-deps certify` to recreate the service.
 
 - If the database was created before this seed changed, restart the stack with a fresh database to load the new configuration. This removes the Compose volumes and their data:

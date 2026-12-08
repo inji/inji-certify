@@ -1,5 +1,6 @@
 package io.mosip.certify.services;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
@@ -132,14 +133,24 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
                 if(shouldCheckDuplicate && MsoMdocCredentialConfigValidator.isConfigAlreadyPresent(credentialConfig, credentialConfigRepository)) {
                     throw new CertifyException(ErrorConstants.MSO_MDOC_CONFIG_EXISTS, "Configuration already exists for the specified doctype.");
                 }
-                List<String> missingMdlElements = MsoMdocCredentialConfigValidator.findMissingMdlElements(credentialConfig, pluginMode);
+                // decoded and parsed once for every template check below
+                Optional<JsonNode> template = MsoMdocCredentialConfigValidator.parseTemplate(credentialConfig);
+                MsoMdocCredentialConfigValidator.requireElementFields(template, pluginMode);
+                MsoMdocCredentialConfigValidator.requireDocTypeMatches(credentialConfig, template, pluginMode);
+                List<String> missingMdlElements = MsoMdocCredentialConfigValidator.findMissingMdlElements(credentialConfig, template, pluginMode);
                 if (!missingMdlElements.isEmpty()) {
                     throw new CertifyException(ErrorConstants.MDL_MANDATORY_FIELDS_MISSING,
-                            "An mDL template must contain every ISO/IEC 18013-5 mandatory element in the org.iso.18013.5.1 namespace. Missing: "
+                            "An mDL template must contain every ISO/IEC 18013-5 mandatory element in the org.iso.18013.5.1 namespace, with a value other than null. Missing: "
                                     + String.join(", ", missingMdlElements) + ".");
                 }
-                MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(credentialConfig, pluginMode);
-                MsoMdocCredentialConfigValidator.requireSupportedCborTags(credentialConfig, pluginMode);
+                List<String> missingPhotoIdElements = MsoMdocCredentialConfigValidator.findMissingPhotoIdElements(credentialConfig, template, pluginMode);
+                if (!missingPhotoIdElements.isEmpty()) {
+                    throw new CertifyException(ErrorConstants.PHOTO_ID_MANDATORY_FIELDS_MISSING,
+                            "A Photo ID template must contain every ISO/IEC TS 23220-4 (Annex C) mandatory element in the org.iso.23220.1 namespace, with a value other than null. Missing: "
+                                    + String.join(", ", missingPhotoIdElements) + ".");
+                }
+                MsoMdocCredentialConfigValidator.requireValidityInfoPlaceholders(template, pluginMode);
+                MsoMdocCredentialConfigValidator.requireSupportedCborTags(template, pluginMode);
                 // Certify signs the MSO with this key in DataProvider mode. signatureCryptoSuite plays no part
                 // in an mdoc (see MsoMdocCredentialConfigValidator.isValidCheck), so only the key is checked.
                 // An algorithm with no key at all is reported by CredentialConfigMetadataValidator instead.

@@ -2198,20 +2198,66 @@ public static void configureOtp() {
 	@Override
 	protected Response postRequestWithCookieAuthHeaderAndXsrfToken(String url, String jsonInput, String cookieName,
 			String testCaseName) throws SecurityXSSException {
-		if (!isDpopCase(testCaseName) || !testCaseName.contains("_GetCredential")) {
+		if (!isDpopCase(testCaseName)
+				|| (!testCaseName.contains("_GetCredential") && !isDpopBearerCase(testCaseName))) {
 			return super.postRequestWithCookieAuthHeaderAndXsrfToken(url, jsonInput, cookieName, testCaseName);
 		}
 		JSONObject body = new JSONObject(jsonInput);
 		String accessToken = body.getString("idpAccessToken");
 		body.remove("idpAccessToken");
 		body.remove("client_id");
+		if (testCaseName.contains("_DPoP_InvalidToken_")) {
+			accessToken = tamperSignature(accessToken);
+		}
 		Map<String, String> headers = new HashMap<>();
-		headers.put("Authorization", "DPoP " + accessToken);
-		headers.put("DPoP", dpopProof(url, accessToken, null));
+		if (isDpopBearerCase(testCaseName)) {
+			// A DPoP-bound token presented as Bearer must not carry a DPoP proof.
+			headers.put("Authorization", "Bearer " + accessToken);
+		} else {
+			if (testCaseName.contains("_DPoP_BasicAuth_")) {
+				headers.put("Authorization", "Basic abc");
+			} else if (!testCaseName.contains("_DPoP_NoAuth_")) {
+				headers.put("Authorization", "DPoP " + accessToken);
+			}
+			if (testCaseName.contains("_DPoP_NotJwt_")) {
+				headers.put("DPoP", "not-a-jwt");
+			} else if (testCaseName.contains("_DPoP_EmptyProof_")) {
+				headers.put("DPoP", "");
+			} else if (!testCaseName.contains("_DPoP_MissingProof_") && !testCaseName.contains("_DPoP_NoAuth_")
+					&& !testCaseName.contains("_DPoP_BasicAuth_")) {
+				headers.put("DPoP", dpopProof(url, accessToken, null, testCaseName));
+			}
+		}
 		String payload = body.toString();
 		GlobalMethods.reportRequest(headers.toString(), payload, url);
-		Response response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
-				MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
+		Response response;
+		if (testCaseName.contains("_DPoP_TwoProofs_")) {
+			// The shared helper takes a Map, which cannot carry the same header name twice.
+			response = io.restassured.RestAssured.given().relaxedHTTPSValidation()
+					.contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+					.header("Authorization", headers.get("Authorization"))
+					.header("DPoP", dpopProof(url, accessToken, null, testCaseName))
+					.header("DPoP", dpopProof(url, accessToken, null, testCaseName))
+					.body(payload).post(url);
+		} else if (testCaseName.contains("_DPoP_EmptyProof_")) {
+			response = io.restassured.RestAssured.given().relaxedHTTPSValidation()
+					.contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+					.header("Authorization", headers.get("Authorization"))
+					.header("DPoP", "")
+					.body(payload).post(url);
+		} else {
+			if (testCaseName.contains("_DPoP_Replay_")) {
+				// First presentation spends the proof; the response checked is the second one.
+				Response firstResponse = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
+						MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
+				if (firstResponse == null || firstResponse.getStatusCode() != 200) {
+					throw new IllegalStateException(
+							"Replay setup failed: the first credential request must succeed");
+				}
+			}
+			response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
+					MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
+		}
 		GlobalMethods.checkXSSProtectionHeader(response, url);
 		GlobalMethods.reportResponse(response.getHeaders().asList().toString(), url, response);
 		return response;
@@ -2219,6 +2265,10 @@ public static void configureOtp() {
 
 	private static boolean isDpopCase(String testCaseName) {
 		return testCaseName != null && testCaseName.contains(DPOP_CASE_MARKER);
+	}
+
+	private static boolean isDpopBearerCase(String testCaseName) {
+		return isDpopCase(testCaseName) && testCaseName.contains("_Bearer_");
 	}
 
 	private static boolean isUseDpop() {
@@ -2244,24 +2294,95 @@ public static void configureOtp() {
 	}
 
 	private static String dpopProof(String htu, String accessToken, String nonce) {
+		return dpopProof(htu, accessToken, nonce, null);
+	}
+
+	private static String dpopProof(String htu, String accessToken, String nonce, String testCaseName) {
 		try {
-			RSAKey key = dpopWalletKey();
-			JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder().jwtID(UUID.randomUUID().toString())
-					.issueTime(new Date()).claim("htm", "POST").claim("htu", htu);
-			if (accessToken != null) {
-				claims.claim("ath", Base64URL.encode(MessageDigest.getInstance("SHA-256")
-						.digest(accessToken.getBytes(StandardCharsets.US_ASCII))).toString());
+			String name = testCaseName == null ? "" : testCaseName;
+			RSAKey key = name.contains("_DPoP_WrongKey_")
+					? RSAKey.parse(generateUniqueOidcJwkKey("dpopInvalidWalletJwk")) : dpopWalletKey();
+
+			long issuedAtOffsetMillis = 0;
+			if (name.contains("_DPoP_Expired_")) {
+				issuedAtOffsetMillis = -24 * 60 * 60 * 1000L;
+			} else if (name.contains("_DPoP_FutureIat_")) {
+				issuedAtOffsetMillis = 5 * 60 * 1000L;
+			} else if (name.contains("_DPoP_IatSkew_")) {
+				issuedAtOffsetMillis = 5 * 1000L;
+			}
+
+			// Header and claims are written as raw JSON, not through the Nimbus builders: the
+			// builders refuse a private jwk or an unsigned alg, which are cases under test.
+			JSONObject header = new JSONObject()
+					.put("alg", name.contains("_DPoP_AlgNone_") ? "none"
+							: name.contains("_DPoP_AlgHs256_") ? "HS256" : "RS256")
+					.put("typ", name.contains("_DPoP_WrongTyp_") ? "JWT" : "dpop+jwt");
+			if (!name.contains("_DPoP_NoJwk_")) {
+				JSONObject jwk = new JSONObject(key.toPublicJWK().toJSONString());
+				if (name.contains("_DPoP_PrivateJwk_")) {
+					jwk.put("d", "secret-private-value");
+				}
+				header.put("jwk", jwk);
+			}
+
+			JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder();
+			if (!name.contains("_DPoP_NoJti_")) {
+				claims.jwtID(UUID.randomUUID().toString());
+			}
+			if (!name.contains("_DPoP_NoIat_")) {
+				claims.issueTime(new Date(System.currentTimeMillis() + issuedAtOffsetMillis));
+			}
+			if (!name.contains("_DPoP_NoHtm_")) {
+				claims.claim("htm", name.contains("_DPoP_WrongMethod_") ? "GET" : "POST");
+			}
+			if (!name.contains("_DPoP_NoHtu_")) {
+				claims.claim("htu", name.contains("_DPoP_WrongUrl_") ? htu + "/wrong-endpoint"
+						: name.contains("_DPoP_WrongPort_") ? withDifferentPort(htu)
+						: name.contains("_DPoP_HtuQuery_") ? htu + "?x=1#part" : htu);
+			}
+			if (accessToken != null && !name.contains("_DPoP_NoAth_")) {
+				String tokenForAth = name.contains("_DPoP_WrongAth_") ? "another-access-token" : accessToken;
+				byte[] digest = MessageDigest.getInstance("SHA-256")
+						.digest(tokenForAth.getBytes(StandardCharsets.US_ASCII));
+				if (name.contains("_DPoP_HalfAth_")) {
+					digest = Arrays.copyOf(digest, digest.length / 2);
+				}
+				claims.claim("ath", Base64URL.encode(digest).toString());
 			}
 			if (nonce != null && !nonce.isBlank()) {
 				claims.claim("nonce", nonce);
 			}
-			SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256)
-					.type(new JOSEObjectType("dpop+jwt")).jwk(key.toPublicJWK()).build(), claims.build());
-			jwt.sign(new RSASSASigner(key));
-			return jwt.serialize();
+
+			String signingInput = Base64URL.encode(header.toString().getBytes(StandardCharsets.UTF_8)) + "."
+					+ Base64URL.encode(claims.build().toString().getBytes(StandardCharsets.UTF_8));
+			String signature = new RSASSASigner(key)
+					.sign(new JWSHeader(JWSAlgorithm.RS256), signingInput.getBytes(StandardCharsets.US_ASCII))
+					.toString();
+			String proof = signingInput + "." + signature;
+			return name.contains("_DPoP_TamperedSig_") ? tamperSignature(proof) : proof;
 		} catch (Exception e) {
 			throw new IllegalStateException("Failed to build DPoP proof", e);
 		}
+	}
+
+	/** Changes the signature of a compact JWT so it no longer verifies, leaving header and payload intact. */
+	private static String tamperSignature(String jwt) {
+		int signatureStart = jwt.lastIndexOf('.') + 1;
+		String signature = jwt.substring(signatureStart);
+		// The middle is changed rather than the end: the last base64url character of a signature
+		// can carry unused padding bits, so altering it might decode to the same bytes.
+		int index = signature.length() / 2;
+		char replacement = signature.charAt(index) == 'A' ? 'B' : 'A';
+		return jwt.substring(0, signatureStart) + signature.substring(0, index) + replacement
+				+ signature.substring(index + 1);
+	}
+
+	private static String withDifferentPort(String url) throws java.net.URISyntaxException {
+		URI uri = new URI(url);
+		int port = uri.getPort() == 8443 ? 8444 : 8443;
+		return new URI(uri.getScheme(), uri.getUserInfo(), uri.getHost(), port, uri.getPath(), null, null)
+				.toString();
 	}
 
 	private static RSAKey dpopWalletKey() throws java.text.ParseException {

@@ -89,7 +89,7 @@
       ]
     },
     {
-      "name": "2. OIDC Client Mgmt Copy",
+      "name": "2. OIDC Client Mgmt",
       "item": [
         {
           "name": "1. Authenticate (partner)",
@@ -783,7 +783,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"credential_configuration_id\":\"DrivingLicenseCredential\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}",
+              "raw": "{\n    \"credential_configuration_id\":\"{{mdlMdocConfigId}}\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -862,6 +862,10 @@
     {
       "key": "scope",
       "value": "openid profile"
+    },
+    {
+      "key": "mdlMdocConfigId",
+      "value": "DrivingLicenseCredential"
     },
     {
       "key": "claims_request_param",

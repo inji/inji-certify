@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.*;
 
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.utils.MDocProcessor;
@@ -51,6 +52,7 @@ public class MDocCredential extends Credential {
                     vcFormatter.getAppID(templateName), vcFormatter.getRefID(templateName));
             Map<String, Object> finalMDoc = mDocProcessor.processTemplatedJson(
                     templatedJSON, updatedTemplateParams, certificateNotBefore);
+            requireConfiguredDocType(finalMDoc, vcFormatter.getDocType(templateName));
             return objectMapper.writeValueAsString(finalMDoc);
 
         } catch (CertifyException e) {
@@ -59,6 +61,19 @@ public class MDocCredential extends Credential {
         } catch (Exception e) {
             log.error("Error creating mDoc credential: {}", e.getMessage(), e);
             throw new CertifyException("MDOC_CREATION_FAILED", "Failed to create mDoc credential", e);
+        }
+    }
+
+    /**
+     * The rendered docType must be the configuration's doctype: a template reference such as ${docType}, or a
+     * data provider value that replaces ${_doctype}, could otherwise sign the mdoc with a docType the issuer
+     * metadata does not advertise and skip the mDL and Photo ID checks. The message names only the configured
+     * doctype, not the rendered value, which may be the holder's data.
+     */
+    private static void requireConfiguredDocType(Map<String, Object> finalMDoc, String configuredDocType) {
+        if (!Objects.equals(configuredDocType, finalMDoc.get("_docType"))) {
+            throw new CertifyException(ErrorConstants.MDOC_TEMPLATE_PROCESSING_FAILED,
+                    "The rendered docType must be the configured doctype, " + configuredDocType + ".");
         }
     }
 
@@ -74,7 +89,7 @@ public class MDocCredential extends Credential {
             // Read once, so that the MSO declares the algorithm its value digests are calculated with
             String digestAlgorithm = mDocProcessor.getDigestAlgorithm();
             Map<String, Object> taggedNamespaces = MDocProcessor.calculateDigests(
-                    saltedNamespaces, namespaceDigests, digestAlgorithm);
+                    (String) mDocJson.get("_docType"), saltedNamespaces, namespaceDigests, digestAlgorithm);
 
             // Create Mobile Security Object (MSO)
             Map<String, Object> mso = mDocProcessor.createMobileSecurityObject(mDocJson, namespaceDigests, digestAlgorithm);

@@ -13,6 +13,7 @@ import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.core.util.MdocValueUtils;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CoseSignRequestDto;
 import io.mosip.kernel.signature.service.CoseSignatureService;
@@ -29,23 +30,32 @@ import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.KeyType;
 
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import static io.mosip.certify.core.util.MdocValueUtils.FULL_DATE_TAG;
+import static io.mosip.certify.core.util.MdocValueUtils.TDATE_TAG;
+import static io.mosip.certify.core.util.MdocValueUtils.isDateOnly;
+import static io.mosip.certify.core.util.MdocValueUtils.isFullDate;
+import static io.mosip.certify.core.util.MdocValueUtils.isJpegOrJpeg2000;
+import static io.mosip.certify.core.util.MdocValueUtils.parseDateTime;
+import static io.mosip.certify.core.util.MdocValueUtils.tdate;
 
 /**
  * Utility class for mDoc (Mobile Document) specific operations.
@@ -64,20 +74,10 @@ public class MDocProcessor {
     private static final DateTimeFormatter VALIDITY_INFO_DATETIME_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'");
 
-    /** The CBOR tag of a full-date (RFC 8943). */
-    public static final int FULL_DATE_TAG = 1004;
+    /** The range a CBOR integer (major types 0 and 1) holds: -2^64 to 2^64 - 1 (RFC 8949, 3.1). */
+    private static final BigInteger CBOR_INTEGER_MIN = BigInteger.ONE.shiftLeft(64).negate();
 
-    /** The CBOR tag of a tdate, an RFC 3339 date-time (RFC 8949). */
-    public static final int TDATE_TAG = 0;
-
-    /** The leading bytes of a JPEG (SOI marker). */
-    private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
-
-    /** The leading bytes of a JPEG2000 codestream (SOC and SIZ markers). */
-    private static final byte[] JPEG2000_CODESTREAM_SIGNATURE = {(byte) 0xFF, 0x4F, (byte) 0xFF, 0x51};
-
-    /** The leading bytes of a JP2 file (the JPEG2000 signature box). */
-    private static final byte[] JP2_SIGNATURE = {0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20};
+    private static final BigInteger CBOR_INTEGER_MAX = BigInteger.ONE.shiftLeft(64).subtract(BigInteger.ONE);
 
     private final ObjectMapper objectMapper;
 
@@ -175,14 +175,21 @@ public class MDocProcessor {
 
             if (templateNode.has(Constants.NAMESPACES)) {
                 JsonNode nameSpacesNode = templateNode.get(Constants.NAMESPACES);
+                // The same structure check as Add and Update, on the rendered template
+                MdocTemplateStructure.requireValid(nameSpacesNode, node -> false);
                 nameSpacesNode.fieldNames().forEachRemaining(namespaceName -> {
                     JsonNode namespaceItems = nameSpacesNode.get(namespaceName);
-                    List<Map<String, Object>> processedItems = processNamespaceItems(namespaceItems);
-                    nameSpaces.put(namespaceName, processedItems);
+                    List<Map<String, Object>> processedItems = processNamespaceItems(docType, namespaceName, namespaceItems);
+                    // ISO/IEC 18013-5 IssuerNameSpaces: a namespace holds at least one element, so one left
+                    // without any is left out.
+                    if (!processedItems.isEmpty()) {
+                        nameSpaces.put(namespaceName, processedItems);
+                    }
                 });
             }
             finalMDoc.put(Constants.NAMESPACES, nameSpaces);
-            requireValidMdlElements(nameSpaces);
+            requireValidElements(docType, nameSpaces);
+            requireMandatoryElements(docType, nameSpaces);
 
             // ISO/IEC 18013-5, 9.1.2.4: the timestamps "should" have a precision that limits
             // linkability, so they are the start of the UTC day of issuance rather than the exact
@@ -190,14 +197,15 @@ public class MDocProcessor {
             // within the validity of the certificate in the MSO header (9.3.1), and on the day a
             // signing key is generated or rotated its certificate starts after 00:00:00Z. Every mDL
             // signed with that certificate on that day still gets the same value. validFrom is not
-            // before signed or the mDL issue_date (7.2.1) and validUntil is validityPeriodYears
-            // (at least 1) after validFrom, so signed <= validFrom < validUntil.
+            // before signed or the document's issue_date (the mDL's, 7.2.1, or the Photo ID's), and
+            // validUntil is validityPeriodYears (at least 1) after validFrom, so
+            // signed <= validFrom < validUntil.
             ZonedDateTime signed = ZonedDateTime.now(clock.withZone(ZoneOffset.UTC)).truncatedTo(ChronoUnit.DAYS);
             if (signingCertificateNotBefore.isAfter(signed)) {
                 signed = signingCertificateNotBefore.withZoneSameInstant(ZoneOffset.UTC);
             }
             ZonedDateTime validFrom = signed;
-            ZonedDateTime issueDateStart = mdlIssueDateStart(nameSpaces);
+            ZonedDateTime issueDateStart = issueDateStart(docType, nameSpaces);
             if (issueDateStart != null && issueDateStart.isAfter(validFrom)) {
                 validFrom = issueDateStart;
             }
@@ -220,19 +228,25 @@ public class MDocProcessor {
     }
 
     /**
-     * The earliest validFrom the mDL issue_date allows (7.2.1), or null when there is none. Table 5
-     * allows a full-date or a tdate: a full-date gives the start of that day, and a date-time gives
-     * the next 00:00:00Z at or after it, so validFrom keeps the precision of a day. The value may be
-     * plain or already tagged by the template (1004 or 0).
+     * The earliest validFrom the document's issue_date allows, or null when there is none, so that a document
+     * is not valid before it was issued: for a Photo ID (docType org.iso.23220.photoid.1) its org.iso.23220.1
+     * issue_date, otherwise the mDL issue_date (ISO/IEC 18013-5, 7.2.1). A full-date gives the start of that
+     * day; a date-time, which only the mDL allows, gives the next 00:00:00Z at or after it, so validFrom keeps
+     * the precision of a day. The value may be plain or already tagged by the template (1004 or 0).
      */
-    private static ZonedDateTime mdlIssueDateStart(Map<String, Object> nameSpaces) {
-        Object items = nameSpaces.get(MdlDataElements.NAMESPACE);
-        if (!(items instanceof List<?> elements)) {
+    private static ZonedDateTime issueDateStart(String docType, Map<String, Object> nameSpaces) {
+        if (PhotoIdDataElements.DOC_TYPE.equals(docType)) {
+            return issueDateStart(nameSpaces, PhotoIdDataElements.NAMESPACE, PhotoIdDataElements.ISSUE_DATE);
+        }
+        return issueDateStart(nameSpaces, MdlDataElements.NAMESPACE, MdlDataElements.ISSUE_DATE);
+    }
+
+    private static ZonedDateTime issueDateStart(Map<String, Object> nameSpaces, String namespace, String issueDate) {
+        if (!(nameSpaces.get(namespace) instanceof List<?> elements)) {
             return null;
         }
         for (Object element : elements) {
-            if (element instanceof Map<?, ?> item
-                    && MdlDataElements.ISSUE_DATE.equals(item.get(Constants.ELEMENT_IDENTIFIER))) {
+            if (element instanceof Map<?, ?> item && issueDate.equals(item.get(Constants.ELEMENT_IDENTIFIER))) {
                 return startOfDayAtOrAfter(untagDate(item.get(Constants.ELEMENT_VALUE)));
             }
         }
@@ -258,7 +272,7 @@ public class MDocProcessor {
         if (!(value instanceof String text)) {
             return null;
         }
-        if (isDateOnlyString(text)) {
+        if (isDateOnly(text)) {
             return LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE).atStartOfDay(ZoneOffset.UTC);
         }
         ZonedDateTime dateTime = parseDateTime(text);
@@ -267,19 +281,6 @@ public class MDocProcessor {
         }
         ZonedDateTime startOfDay = dateTime.truncatedTo(ChronoUnit.DAYS);
         return startOfDay.equals(dateTime) ? startOfDay : startOfDay.plusDays(1);
-    }
-
-    /** An RFC 3339 date-time in UTC, preserving precision for boundary calculations, or null. */
-    private static ZonedDateTime parseDateTime(String text) {
-        try {
-            if (!text.matches("\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})")) {
-                return null;
-            }
-            return OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                    .atZoneSameInstant(ZoneOffset.UTC);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
     }
 
     /** A validityInfo date written out in the template is refused: only its placeholder is accepted. */
@@ -291,9 +292,12 @@ public class MDocProcessor {
     }
 
     /**
-     * Process items within a namespace
+     * Process items within a namespace, whose structure MdocTemplateStructure has checked: each is an object
+     * with a text elementIdentifier, used once in the namespace, and an elementValue. An optional element
+     * whose value is null is unset, so it is left out rather than written as a CBOR null; a mandatory one
+     * fails issuance.
      */
-    private List<Map<String, Object>> processNamespaceItems(JsonNode namespaceItems) {
+    private List<Map<String, Object>> processNamespaceItems(String docType, String namespaceName, JsonNode namespaceItems) {
         List<Map<String, Object>> processedItems = new ArrayList<>();
         // ISO/IEC 18013-5, 9.1.2.4: digestIDs are unique within a namespace and are drawn at random,
         // so the same element cannot be recognised by its ID across credentials. Any digestID in the
@@ -302,22 +306,32 @@ public class MDocProcessor {
 
         // First, add all items from template
         for (JsonNode item : namespaceItems) {
+            JsonNode identifier = item.get(Constants.ELEMENT_IDENTIFIER);
+            JsonNode elementValue = item.get(Constants.ELEMENT_VALUE);
+            if (elementValue.isNull()) {
+                // Add and Update reject a template whose mandatory element is the literal null; a value that
+                // only renders as null, such as an unquoted ${portrait}, is caught here.
+                if (isMandatory(docType, namespaceName, identifier.asText())) {
+                    throw new IllegalArgumentException(identifier.asText() + " is a mandatory element and must not be null");
+                }
+                continue;
+            }
             Map<String, Object> itemMap = new HashMap<>();
             int digestId;
             do {
                 digestId = SECURE_RANDOM.nextInt(Integer.MAX_VALUE);
             } while (!usedDigestIds.add(digestId));
             itemMap.put(Constants.DIGEST_ID, digestId);
-            itemMap.put(Constants.ELEMENT_IDENTIFIER, item.get(Constants.ELEMENT_IDENTIFIER).asText());
+            itemMap.put(Constants.ELEMENT_IDENTIFIER, identifier.asText());
 
             // Handle elementValue which could be string or complex object
-            JsonNode elementValue = item.get(Constants.ELEMENT_VALUE);
             if (elementValue.isTextual()) {
                 itemMap.put(Constants.ELEMENT_VALUE, elementValue.asText());
             } else {
                 // Convert complex objects (like driving_privileges)
                 Object value = objectMapper.convertValue(elementValue, Object.class);
                 requireSupportedCborTags((String) itemMap.get(Constants.ELEMENT_IDENTIFIER), value);
+                requireCborIntegers((String) itemMap.get(Constants.ELEMENT_IDENTIFIER), value);
                 itemMap.put(Constants.ELEMENT_VALUE, value);
             }
 
@@ -340,7 +354,7 @@ public class MDocProcessor {
                 Object tag = map.get(Constants.__CBOR_TAG);
                 Object content = map.get(Constants.__CBOR_VALUE);
                 if (Integer.valueOf(FULL_DATE_TAG).equals(tag)) {
-                    if (!(content instanceof String text && isDateOnlyString(text))) {
+                    if (!(content instanceof String text && isDateOnly(text))) {
                         throw new IllegalArgumentException(identifier + ": a value tagged 1004 must be a full-date (YYYY-MM-DD)");
                     }
                 } else if (Integer.valueOf(TDATE_TAG).equals(tag)) {
@@ -356,6 +370,25 @@ public class MDocProcessor {
         } else if (value instanceof List<?> list) {
             list.forEach(child -> requireSupportedCborTags(identifier, child));
         }
+    }
+
+    /**
+     * A JSON integer is encoded as a CBOR integer, which holds -2^64 to 2^64 - 1 (RFC 8949, 3.1). A larger one,
+     * in any namespace and at any depth, is rejected rather than written as text. The message names the
+     * element but not its value, so that a holder's data does not end up in the logs.
+     */
+    private static void requireCborIntegers(String identifier, Object value) {
+        if (value instanceof BigInteger integer && !isCborInteger(integer)) {
+            throw new IllegalArgumentException(identifier + ": an integer must be between -2^64 and 2^64 - 1");
+        } else if (value instanceof Map<?, ?> map) {
+            map.values().forEach(child -> requireCborIntegers(identifier, child));
+        } else if (value instanceof List<?> list) {
+            list.forEach(child -> requireCborIntegers(identifier, child));
+        }
+    }
+
+    private static boolean isCborInteger(BigInteger integer) {
+        return integer.compareTo(CBOR_INTEGER_MIN) >= 0 && integer.compareTo(CBOR_INTEGER_MAX) <= 0;
     }
 
     /**
@@ -396,10 +429,10 @@ public class MDocProcessor {
 
     /**
      * Calculates the digest of each salted element with the given algorithm, which must be the one
-     * the MSO declares.
+     * the MSO declares. The docType decides which encodings apply (see encodeElement).
      */
     public static Map<String, Object> calculateDigests
-    (Map<String, Object> saltedNamespaces, Map<String, Map<Integer, byte[]>> namespaceDigests,
+    (String docType, Map<String, Object> saltedNamespaces, Map<String, Map<Integer, byte[]>> namespaceDigests,
      String digestAlgorithm) throws Exception {
         if (!MDocConfig.SUPPORTED_DIGEST_ALGORITHMS.contains(digestAlgorithm)) {
             throw new IllegalArgumentException("Unsupported MSO digest algorithm: " + digestAlgorithm);
@@ -417,7 +450,7 @@ public class MDocProcessor {
             for (Map<String, Object> element : elements) {
                 // 1) Encode element (IssuerSignedItem) to CBOR
                 ByteArrayOutputStream innerBaos = new ByteArrayOutputStream();
-                new CborEncoder(innerBaos).encode(convertToDataItem(preprocessForCBOR(encodeMdlElement(namespaceName, element))));
+                new CborEncoder(innerBaos).encode(convertToDataItem(preprocessForCBOR(encodeElement(docType, namespaceName, element))));
                 byte[] elementCbor = innerBaos.toByteArray();
 
                 // 2) Build Tag(24) DataItem for final structure
@@ -441,24 +474,79 @@ public class MDocProcessor {
     }
 
     /**
-     * ISO/IEC 18013-5, 7.2 (Table 5): the values of the mDL namespace are checked on the rendered template,
-     * before anything is signed, so that invalid data fails as mdoc_template_processing_failed rather than
-     * as a signing failure. A full-date element must be a date (YYYY-MM-DD), or for issue_date and
-     * expiry_date a date-time, as text or already tagged (1004, 0) by the template; a byte-string element
-     * must be base64 text; driving_privileges must be an array of DrivingPrivilege entries (7.2.4).
-     * calculateDigests then only tags and decodes them: a byte string can't cross the JSON hand-off to
-     * addProof, so it is decoded there.
+     * Add and Update check a template's mandatory elements only when they can read it before Velocity renders
+     * it, so a directive such as #if or #foreach, or elements built from references, can still leave one out.
+     * The rendered mDL or Photo ID is therefore checked again before signing: every mandatory element of its
+     * docType must be in its namespace. The message names the missing identifiers only, never a value.
      */
-    private static void requireValidMdlElements(Map<String, Object> nameSpaces) {
-        if (!(nameSpaces.get(MdlDataElements.NAMESPACE) instanceof List<?> elements)) {
+    private static void requireMandatoryElements(String docType, Map<String, Object> nameSpaces) {
+        if (MdlDataElements.DOC_TYPE.equals(docType)) {
+            requireMandatoryElements(nameSpaces, MdlDataElements.NAMESPACE, "mDL", MdlDataElements::missingMandatory);
+        } else if (PhotoIdDataElements.DOC_TYPE.equals(docType)) {
+            requireMandatoryElements(nameSpaces, PhotoIdDataElements.NAMESPACE, "Photo ID",
+                    PhotoIdDataElements::missingMandatory);
+        }
+    }
+
+    private static void requireMandatoryElements(Map<String, Object> nameSpaces, String namespace, String document,
+                                                 Function<Collection<String>, List<String>> missingMandatory) {
+        if (!(nameSpaces.get(namespace) instanceof List<?> elements)) {
+            throw new IllegalArgumentException("The " + document + " has no " + namespace
+                    + " namespace, so it lacks every mandatory element: "
+                    + String.join(", ", missingMandatory.apply(List.of())));
+        }
+        Set<String> identifiers = new HashSet<>();
+        for (Object element : elements) {
+            identifiers.add((String) ((Map<?, ?>) element).get(Constants.ELEMENT_IDENTIFIER));
+        }
+        List<String> missing = missingMandatory.apply(identifiers);
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("The " + document + " lacks mandatory elements in " + namespace
+                    + ": " + String.join(", ", missing));
+        }
+    }
+
+    /**
+     * The values of the namespaces whose encodings Certify knows are checked on the rendered template, before
+     * anything is signed, so that invalid data fails as mdoc_template_processing_failed rather than as a
+     * signing failure. calculateDigests then only tags and decodes them: a byte string can't cross the JSON
+     * hand-off to addProof, so it is decoded there.
+     */
+    private void requireValidElements(String docType, Map<String, Object> nameSpaces) {
+        requireValidNamespaceElements(nameSpaces, MdlDataElements.NAMESPACE, MDocProcessor::requireValidMdlElement);
+        if (PhotoIdDataElements.DOC_TYPE.equals(docType)) {
+            requireValidNamespaceElements(nameSpaces, PhotoIdDataElements.NAMESPACE, MDocProcessor::requireValidPhotoIdElement);
+        }
+    }
+
+    /**
+     * Whether the document must carry the element: an mDL its ISO/IEC 18013-5 Table 5 mandatory elements, a
+     * Photo ID its ISO/IEC TS 23220-4 Table C.1 ones.
+     */
+    private static boolean isMandatory(String docType, String namespace, String identifier) {
+        return (MdlDataElements.DOC_TYPE.equals(docType) && MdlDataElements.NAMESPACE.equals(namespace)
+                && MdlDataElements.MANDATORY.contains(identifier))
+                || (PhotoIdDataElements.DOC_TYPE.equals(docType) && PhotoIdDataElements.NAMESPACE.equals(namespace)
+                && PhotoIdDataElements.MANDATORY.contains(identifier));
+    }
+
+    private static void requireValidNamespaceElements(Map<String, Object> nameSpaces, String namespace,
+                                                      BiConsumer<String, Object> requireValidElement) {
+        if (!(nameSpaces.get(namespace) instanceof List<?> elements)) {
             return;
         }
         for (Object element : elements) {
             Map<?, ?> item = (Map<?, ?>) element;
-            requireValidMdlElement((String) item.get(Constants.ELEMENT_IDENTIFIER), item.get(Constants.ELEMENT_VALUE));
+            requireValidElement.accept((String) item.get(Constants.ELEMENT_IDENTIFIER), item.get(Constants.ELEMENT_VALUE));
         }
     }
 
+    /**
+     * ISO/IEC 18013-5, 7.2 (Table 5): a full-date element must be a date (YYYY-MM-DD), or for issue_date and
+     * expiry_date a date-time, as text or already tagged (1004, 0) by the template; a byte-string element
+     * must be base64 text, and portrait a JPEG or JPEG2000 image (7.2.2); driving_privileges must be an array
+     * of DrivingPrivilege entries (7.2.4).
+     */
     private static void requireValidMdlElement(String identifier, Object value) {
         if (MdlDataElements.FULL_DATE_OR_TDATE.contains(identifier)) {
             if (tdate(value) == null) {
@@ -467,14 +555,7 @@ public class MDocProcessor {
         } else if (MdlDataElements.FULL_DATE.contains(identifier)) {
             requireFullDate(value);
         } else if (MdlDataElements.isByteString(identifier)) {
-            // Values come from the templated JSON, so a byte string can only arrive as base64 text.
-            if (!(value instanceof String text)) {
-                throw new IllegalArgumentException(identifier + " must be base64 encoded");
-            }
-            byte[] bytes = decodeBase64(identifier, text);
-            if (MdlDataElements.PORTRAIT.equals(identifier) && !isJpegOrJpeg2000(bytes)) {
-                throw new IllegalArgumentException("portrait must be a JPEG or JPEG2000 image");
-            }
+            requireByteString(identifier, value, MdlDataElements.PORTRAIT.equals(identifier));
         } else if (MdlDataElements.DRIVING_PRIVILEGES.equals(identifier)) {
             if (!(value instanceof List<?> privileges)) {
                 throw new IllegalArgumentException("driving_privileges must be an array");
@@ -496,16 +577,149 @@ public class MDocProcessor {
     }
 
     /**
-     * Applies the Table 5 encodings to an element of the mDL namespace, whose value processTemplatedJson
-     * has checked: a date-only value of a full-date element, including the dates inside each driving
-     * privilege, becomes tag 1004, a date-time of issue_date or expiry_date a tdate (tag 0), and a
-     * byte-string element is decoded from the base64 text the template carries. Elements of any other
-     * namespace are left as they are; a template tags them explicitly if it needs to.
+     * ISO/IEC TS 23220-4, Annex C and TS 23220-2, for the org.iso.23220.1 elements of a Photo ID: text
+     * elements must be text; issue_date and expiry_date a date (YYYY-MM-DD), not a date-time as the mDL
+     * allows; portrait_capture_date a date-time; birth_date a date, alone or in a birth_date map; portrait
+     * base64 text of a JPEG or JPEG2000 image; age_in_years and age_birth_year unsigned integers; sex an
+     * ISO/IEC 5218 code; and every age_over_NN a boolean. A value the template tagged itself counts as the
+     * matching form. The messages leave the value out so that a holder's data does not end up in the logs.
      */
-    private static Map<String, Object> encodeMdlElement(String namespace, Map<String, Object> element) {
-        if (!MdlDataElements.NAMESPACE.equals(namespace)) {
+    private static void requireValidPhotoIdElement(String identifier, Object value) {
+        if (PhotoIdDataElements.TEXT.contains(identifier)) {
+            if (!(value instanceof String)) {
+                // a number or any other non-text value would be encoded as another CBOR type, so it is rejected
+                throw new IllegalArgumentException(identifier + " must be text");
+            }
+        } else if (PhotoIdDataElements.BIRTH_DATE.equals(identifier)) {
+            requirePhotoIdBirthDate(value);
+        } else if (PhotoIdDataElements.FULL_DATE.contains(identifier)) {
+            if (!isFullDate(value)) {
+                throw new IllegalArgumentException(identifier + " must be a full-date (YYYY-MM-DD)");
+            }
+        } else if (PhotoIdDataElements.TDATE.contains(identifier)) {
+            if (tdate(value) == null) {
+                throw new IllegalArgumentException(identifier + " must be an RFC 3339 date-time");
+            }
+        } else if (PhotoIdDataElements.PORTRAIT.equals(identifier)) {
+            requireByteString(identifier, value, true);
+        } else if (PhotoIdDataElements.UNSIGNED_INTEGER.contains(identifier)) {
+            if (!((value instanceof Integer i && i >= 0) || (value instanceof Long l && l >= 0)
+                    || (value instanceof BigInteger b && b.signum() >= 0))) {
+                throw new IllegalArgumentException(identifier + " must be an unsigned integer");
+            }
+        } else if (PhotoIdDataElements.SEX.equals(identifier)) {
+            // a quoted "1" is text, and any other number, a negative one included, is not an ISO/IEC 5218 code
+            if (!((value instanceof Integer || value instanceof Long || value instanceof BigInteger)
+                    && PhotoIdDataElements.ISO_5218_CODES.contains(value.toString()))) {
+                throw new IllegalArgumentException(identifier + " must be 0, 1, 2 or 9 (ISO/IEC 5218)");
+            }
+        } else if (PhotoIdDataElements.isAgeOver(identifier) && !(value instanceof Boolean)) {
+            // a quoted "true" is text, which a verifier reading the attestation would not accept as one
+            throw new IllegalArgumentException(identifier + " must be a boolean (true or false), not text or a number");
+        }
+    }
+
+    /**
+     * ISO/IEC TS 23220-2, 6.3.1.1.3: a full-date, or a map with a full-date birth_date, an optional
+     * approximate_mask of eight digits, each 0 or 1, and no other keys.
+     */
+    private static void requirePhotoIdBirthDate(Object value) {
+        String invalid = "birth_date must be a full-date (YYYY-MM-DD) or a map with a full-date birth_date"
+                + " and an optional approximate_mask";
+        if (!(value instanceof Map<?, ?> map) || map.containsKey(Constants.__CBOR_TAG)) {
+            if (!isFullDate(value)) {
+                throw new IllegalArgumentException(invalid);
+            }
+            return;
+        }
+        if (!PhotoIdDataElements.BIRTH_DATE_KEYS.containsAll(map.keySet())
+                || !isFullDate(map.get(PhotoIdDataElements.BIRTH_DATE))) {
+            throw new IllegalArgumentException(invalid);
+        }
+        if (map.containsKey(PhotoIdDataElements.APPROXIMATE_MASK)
+                && !(map.get(PhotoIdDataElements.APPROXIMATE_MASK) instanceof String mask && mask.matches("[01]{8}"))) {
+            throw new IllegalArgumentException("birth_date: approximate_mask must be 8 digits, each 0 or 1");
+        }
+    }
+
+    /** A checked birth_date: the full-date, alone or inside the map, becomes tag 1004. */
+    private static Object asPhotoIdBirthDate(Object value) {
+        if (value instanceof Map<?, ?> map && !map.containsKey(Constants.__CBOR_TAG)) {
+            Map<Object, Object> encoded = new HashMap<>(map);
+            encoded.put(PhotoIdDataElements.BIRTH_DATE, asFullDate(map.get(PhotoIdDataElements.BIRTH_DATE)));
+            return encoded;
+        }
+        return asFullDate(value);
+    }
+
+    /**
+     * Values come from the templated JSON, so a byte string can only arrive as base64 text. An image must
+     * be a JPEG or JPEG2000 image.
+     */
+    private static void requireByteString(String identifier, Object value, boolean image) {
+        if (!(value instanceof String text)) {
+            throw new IllegalArgumentException(identifier + " must be base64 encoded");
+        }
+        byte[] bytes = decodeBase64(identifier, text);
+        if (image && !isJpegOrJpeg2000(bytes)) {
+            throw new IllegalArgumentException(identifier + " must be a JPEG or JPEG2000 image");
+        }
+    }
+
+    /**
+     * Applies the encodings of the namespaces Certify knows to an element whose value processTemplatedJson
+     * has checked: the mDL namespace, and the org.iso.23220.1 namespace of a Photo ID (docType
+     * org.iso.23220.photoid.1). Elements of any other namespace, or of org.iso.23220.1 in another document,
+     * are left as they are; a template tags them explicitly if it needs to.
+     */
+    private static Map<String, Object> encodeElement(String docType, String namespace, Map<String, Object> element) {
+        if (MdlDataElements.NAMESPACE.equals(namespace)) {
+            return encodeMdlElement(element);
+        }
+        if (PhotoIdDataElements.DOC_TYPE.equals(docType) && PhotoIdDataElements.NAMESPACE.equals(namespace)) {
+            return encodePhotoIdElement(element);
+        }
+        return element;
+    }
+
+    /**
+     * ISO/IEC TS 23220-4, Annex C: the date of a full-date element, and the birth date alone or inside its
+     * birth_date map, becomes tag 1004; the date-time of a tdate element becomes a tdate (tag 0) in UTC
+     * without fractions of seconds; and portrait is decoded from the base64 text the template carries.
+     */
+    private static Map<String, Object> encodePhotoIdElement(Map<String, Object> element) {
+        String identifier = (String) element.get(Constants.ELEMENT_IDENTIFIER);
+        Object value = element.get(Constants.ELEMENT_VALUE);
+        Object encoded = value;
+        if (PhotoIdDataElements.BIRTH_DATE.equals(identifier)) {
+            encoded = asPhotoIdBirthDate(value);
+        } else if (PhotoIdDataElements.FULL_DATE.contains(identifier)) {
+            encoded = asFullDate(value);
+        } else if (PhotoIdDataElements.TDATE.contains(identifier)) {
+            encoded = createCBORTaggedDateTime(tdate(value).format(VALIDITY_INFO_DATETIME_FORMATTER));
+        } else if (PhotoIdDataElements.PORTRAIT.equals(identifier)) {
+            encoded = decodeBase64(identifier, (String) value);
+        }
+        return withEncodedValue(element, value, encoded);
+    }
+
+    /** The element itself when its value is unchanged, otherwise a copy holding the encoded value. */
+    private static Map<String, Object> withEncodedValue(Map<String, Object> element, Object value, Object encoded) {
+        if (encoded == value) {
             return element;
         }
+        Map<String, Object> encodedElement = new HashMap<>(element);
+        encodedElement.put(Constants.ELEMENT_VALUE, encoded);
+        return encodedElement;
+    }
+
+    /**
+     * Applies the Table 5 encodings to an element of the mDL namespace: a date-only value of a full-date
+     * element, including the dates inside each driving privilege, becomes tag 1004, a date-time of
+     * issue_date or expiry_date a tdate (tag 0), and a byte-string element is decoded from the base64 text
+     * the template carries.
+     */
+    private static Map<String, Object> encodeMdlElement(Map<String, Object> element) {
         String identifier = (String) element.get(Constants.ELEMENT_IDENTIFIER);
         Object value = element.get(Constants.ELEMENT_VALUE);
         Object encoded = value;
@@ -528,12 +742,7 @@ public class MDocProcessor {
             }
             encoded = encodedPrivileges;
         }
-        if (encoded == value) {
-            return element;
-        }
-        Map<String, Object> encodedElement = new HashMap<>(element);
-        encodedElement.put(Constants.ELEMENT_VALUE, encoded);
-        return encodedElement;
+        return withEncodedValue(element, value, encoded);
     }
 
     /**
@@ -577,8 +786,7 @@ public class MDocProcessor {
      * does not end up in the logs.
      */
     private static void requireFullDate(Object value) {
-        Object date = value instanceof String ? value : tagContent(value, FULL_DATE_TAG);
-        if (!(date instanceof String text && isDateOnlyString(text))) {
+        if (!isFullDate(value)) {
             throw new IllegalArgumentException("Invalid mDL full-date");
         }
     }
@@ -586,23 +794,6 @@ public class MDocProcessor {
     /** A checked full-date: text becomes tag 1004, and one the template already tagged is kept. */
     private static Object asFullDate(Object value) {
         return value instanceof String text ? createCBORTaggedDate(text) : value;
-    }
-
-    /** The content of a value the template tagged with this CBOR tag, or null. */
-    private static Object tagContent(Object value, int tag) {
-        if (value instanceof Map<?, ?> tagged && Integer.valueOf(tag).equals(tagged.get(Constants.__CBOR_TAG))) {
-            return tagged.get(Constants.__CBOR_VALUE);
-        }
-        return null;
-    }
-
-    /** A date-time, as text or already tagged 0 by the template, in UTC; null when the value is not one. */
-    private static ZonedDateTime tdate(Object value) {
-        Object dateTimeText = value instanceof String ? value : tagContent(value, TDATE_TAG);
-        if (dateTimeText instanceof String text && !isDateOnlyString(text)) {
-            return parseDateTime(text);
-        }
-        return null;
     }
 
     /**
@@ -617,36 +808,13 @@ public class MDocProcessor {
         return asFullDate(value);
     }
 
-    /**
-     * Accepts base64 and base64url, with or without padding, alone or as a base64 data URI
-     * (data:image/jpeg;base64,...), the form identity sources keep photos in.
-     */
+    /** Base64 text decoded (MdocValueUtils.decodeBase64); text that is not base64 fails naming the element. */
     private static byte[] decodeBase64(String identifier, String text) {
-        String base64 = text.trim();
-        int comma = base64.indexOf(',');
-        if (base64.startsWith("data:") && comma > 0 && base64.substring(0, comma).endsWith(";base64")) {
-            base64 = base64.substring(comma + 1);
-        }
-        try {
-            return Base64.getDecoder().decode(base64.replace('-', '+').replace('_', '/'));
-        } catch (IllegalArgumentException e) {
+        byte[] bytes = MdocValueUtils.decodeBase64(text);
+        if (bytes == null) {
             throw new IllegalArgumentException(identifier + " must be base64 encoded");
         }
-    }
-
-    /**
-     * The portrait must be JPEG or JPEG2000 (ISO/IEC 18013-5, 7.2.2), recognised by its leading bytes:
-     * a JPEG, a JPEG2000 codestream or a JP2 file.
-     */
-    private static boolean isJpegOrJpeg2000(byte[] image) {
-        return startsWith(image, JPEG_SIGNATURE)
-                || startsWith(image, JPEG2000_CODESTREAM_SIGNATURE)
-                || startsWith(image, JP2_SIGNATURE);
-    }
-
-    private static boolean startsWith(byte[] bytes, byte[] prefix) {
-        return bytes.length >= prefix.length
-                && Arrays.equals(bytes, 0, prefix.length, prefix, 0, prefix.length);
+        return bytes;
     }
 
     public static byte[] encodeToCBOR(Object obj) throws Exception {
@@ -727,21 +895,20 @@ public class MDocProcessor {
         if (obj instanceof String) {
             return new UnicodeString((String) obj);
         }
-        if (obj instanceof Integer) {
-            int value = (Integer) obj;
+        if (obj instanceof Integer || obj instanceof Long || obj instanceof Short || obj instanceof Byte) {
+            long value = ((java.lang.Number) obj).longValue();
             if (value < 0) {
                 return new NegativeInteger(value);
             } else {
                 return new UnsignedInteger(value);
             }
         }
-        if (obj instanceof Long) {
-            long value = (Long) obj;
-            if (value < 0) {
-                return new NegativeInteger(value);
-            } else {
-                return new UnsignedInteger(value);
+        // A JSON integer beyond the range of a long; processTemplatedJson has checked it fits a CBOR integer.
+        if (obj instanceof BigInteger integer) {
+            if (!isCborInteger(integer)) {
+                throw new IllegalArgumentException("An integer must be between -2^64 and 2^64 - 1");
             }
+            return integer.signum() < 0 ? new NegativeInteger(integer) : new UnsignedInteger(integer);
         }
         if (obj instanceof Boolean) {
             return (Boolean) obj ? SimpleValue.TRUE : SimpleValue.FALSE;
@@ -751,6 +918,11 @@ public class MDocProcessor {
         }
         if (obj instanceof Float) {
             return new SinglePrecisionFloat((Float) obj);
+        }
+        // Any other number, such as a BigDecimal, has no exact CBOR encoding here, so it is rejected rather
+        // than written as text.
+        if (obj instanceof java.lang.Number) {
+            throw new IllegalArgumentException("Unsupported number type: " + obj.getClass().getSimpleName());
         }
         if (obj instanceof byte[]) {
             return new ByteString((byte[]) obj);
@@ -784,18 +956,6 @@ public class MDocProcessor {
         return new UnicodeString(obj.toString());
     }
 
-
-    /**
-     * Checks if a string represents a date-only value (YYYY-MM-DD)
-     */
-    private static boolean isDateOnlyString(String str) {
-        try {
-            LocalDate.parse(str, DateTimeFormatter.ISO_LOCAL_DATE);
-            return str.matches("\\d{4}-\\d{2}-\\d{2}");
-        } catch (DateTimeParseException e) {
-            return false;
-        }
-    }
 
     /**
      * Creates a CBOR tagged date (tag 1004) for date-only strings

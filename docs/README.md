@@ -11,6 +11,7 @@
 - [Inji Verify as a Library](./technical_docs/Inji_Verify_As_A_Library.md)
 - [DPoP Support (RFC 9449)](./technical_docs/DPoP_Support.md)
 - [Bearer Credentials](./technical_docs/Bearer_Credentials.md)
+- [ISO/IEC TS 23220 Photo ID Support](./technical_docs/Photo_ID_Support.md)
 
 # Integrator READMEs
 
@@ -38,6 +39,7 @@ Collections that exercise the OAuth authorization code grant, split by which Cer
   - `inji-certify-bearer-credential.postman_collection.json` (uses `ENV Mock Identity Bearer`) – Bearer Credential issuance: the VCI flow for `ldp_vc` and `dc+sd-jwt` without a Nonce request or proofs, plus a **Negative Scenarios** folder of configurations that must be rejected. A Bearer Credential is configured by omitting or emptying both `cryptographicBindingMethodsSupported` and `proofTypesSupported`; add its configurations from the `Bearer-Credential` folders of the [credential configuration collection](./postman_collections/credential_configuration/).
   - `inji-certify-with-mock-identity-dpop.postman_collection.json` + `inji-certify-with-mock-identity-dpop.postman_environment.json` (`ENV Mock Identity DPoP`) – DPoP-constrained credential issuance (RFC 9449). It has its own environment: the two flows write the same variable names, so sharing one lets either run silently clobber the other's client keys and tokens.
   - `inji-certify-with-mock-mdoc-vci.postman_collection.json` – mock mDoc/mDL VCI collection; uses `ENV Mock Identity Bearer`.
+  - `inji-certify-with-mdoc-photoid-vci.postman_collection.json` – ISO/IEC TS 23220 Photo ID (`PhotoIDCredential`) VCI collection, for Certify set up as in [Photo ID Support](./technical_docs/Photo_ID_Support.md); uses `ENV Mock Identity Bearer`.
   - [README-mock-identity-dpop.md](./postman_collections/authorization_code_flow/data_provider_plugin/README-mock-identity-dpop.md) – 26-scenario DPoP conformance suite covering the two mock-identity collections above.
 - **[vc_issuance_plugin/](./postman_collections/authorization_code_flow/vc_issuance_plugin/)** – exercises the **VCIssuancePlugin** architecture ("Sunbird VCI Plugin Mode"), using Sunbird RC as the sample integration.
   - `inji-certify-with-sunbird-insurance.postman_collection.json` + `.postman_environment.json`
