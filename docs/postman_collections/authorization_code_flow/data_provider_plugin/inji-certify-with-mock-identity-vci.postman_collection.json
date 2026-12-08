@@ -4,7 +4,7 @@
 		"name": "Inji Certify With Mock Identity VCI",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "41350892",
-		"description": "Bearer credential issuance against the mock identity system.\n\nUses its own environment, \"ENV Mock Identity Bearer\" - shared with \"Inji Certify With mDoc mDL VCI\" and \"Inji Certify With mDoc Photo ID VCI\", but NOT with the DPoP collection. Select it before running anything: a collection-level pre-request script checks env_flavor and aborts if the DPoP environment is loaded. The two environments still share 20 variable names, so a wrong-environment run would not fail on the first request - it would get partway and write this flow's state into the other file. From OIDC Client Mgmt that costs a registered client, because pm.environment.set CREATES privateKey_jwk in whichever environment is active and eSignet can neither re-key a client nor read its key back.\n\nEnvironment ships pointing at MOSIP's collab eSignet and mock identity system, with Certify local. To run the VCI flow against another deployment (released, or a local eSignet) change these four variables only: authServerUrl, aud, mockIdentitySystemUrl, relayingPartyId - README-mock-identity-dpop.md lists the values. Leave certifyUrl and audUrl as they are - both describe certify itself, which stays local whichever eSignet you point at, and dragging audUrl along with authServerUrl fails every credential request with 400 invalid_proof. Registering your own clients on a hosted deployment additionally needs internalUrl and partnerSecret.\n\nBefore running VCI, add the configuration to issue from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): ldp_vc > Mock Identity for MockVerifiableCredential, or dc+sd-jwt > Mock Identity for MockIdentitySdJwtCredential. Set configId to its credentialConfigKeyId and scope to its scope (mock_identity_vc_ldp or mock_identity_vc_sdjwt): Certify picks the configuration from the access token's scope, so changing configId alone fails with 400 invalid_scope.\n\nRun the VCI folder top to bottom; Authorize / OAuthdetails request V2 must run before Send OTP. Its Get Tokens V2 also publishes unbound_access_token, the \"token with no cnf.jkt\" fixture that one DPoP scenario needs - since the environments are separate, copy that value across by hand when you want to run it.\n\nDEMO KEYS: the RSA private keys in this environment are committed to a public repository and must be treated as compromised. They are for the local mock-identity demo only - never register them with an authorization server issuing tokens for anything real.\n\nSee docs/postman_collections/authorization_code_flow/data_provider_plugin/README-mock-identity-dpop.md."
+		"description": "Bearer credential issuance against the mock identity system.\n\nUses its own environment, \"ENV Mock Identity Bearer\" - shared with \"Inji Certify With mDoc mDL VCI\" and \"Inji Certify With mDoc Photo ID VCI\", but NOT with the DPoP collection. Select it before running anything: a collection-level pre-request script checks env_flavor and aborts if the DPoP environment is loaded. The two environments still share 20 variable names, so a wrong-environment run would not fail on the first request - it would get partway and write this flow's state into the other file. From OIDC Client Mgmt that costs a registered client, because pm.environment.set CREATES privateKey_jwk in whichever environment is active and eSignet can neither re-key a client nor read its key back.\n\nEnvironment ships pointing at MOSIP's collab eSignet and mock identity system, with Certify local. To run the VCI flow against another deployment (released, or a local eSignet) change these four variables only: authServerUrl, aud, mockIdentitySystemUrl, relayingPartyId - README-mock-identity-dpop.md lists the values. Leave certifyUrl and audUrl as they are - both describe certify itself, which stays local whichever eSignet you point at, and dragging audUrl along with authServerUrl fails every credential request with 400 invalid_proof. Registering your own clients on a hosted deployment additionally needs internalUrl and partnerSecret.\n\nVCI issues MockVerifiableCredential (ldp_vc) with configId and scope; VCI (SD-JWT) issues MockIdentitySdJwtCredential (dc+sd-jwt) with sdJwtConfigId and sdJwtScope. Before running either, add its configuration from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): ldp_vc > Mock Identity, or dc+sd-jwt > Mock Identity. Certify picks the configuration from the access token's scope, so each folder's config ID and scope must name the same configuration, or the credential request fails with 400 invalid_scope.\n\nRun the VCI folder top to bottom; Authorize / OAuthdetails request V2 must run before Send OTP. Its Get Tokens V2 also publishes unbound_access_token, the \"token with no cnf.jkt\" fixture that one DPoP scenario needs - since the environments are separate, copy that value across by hand when you want to run it.\n\nDEMO KEYS: the RSA private keys in this environment are committed to a public repository and must be treated as compromised. They are for the local mock-identity demo only - never register them with an authorization server issuing tokens for anything real.\n\nSee docs/postman_collections/authorization_code_flow/data_provider_plugin/README-mock-identity-dpop.md."
 	},
 	"item": [
 		{
@@ -1089,6 +1089,559 @@
 					"response": []
 				}
 			]
+		},
+		{
+			"name": "VCI (SD-JWT)",
+			"item": [
+				{
+					"name": "1. Get CSRF token",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// eSignet 1.8 (Spring Security 6, BREACH protection) puts the RAW token in the",
+									"// XSRF-TOKEN cookie and the MASKED token in the response body. X-XSRF-TOKEN must",
+									"// carry the body value; sending the cookie value gives 403 Forbidden.",
+									"pm.environment.set(\"csrf_token\", pm.response.json().token);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"protocolProfileBehavior": {
+						"disableBodyPruning": true
+					},
+					"request": {
+						"method": "GET",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{authServerUrl}}/csrf/token",
+							"host": [
+								"{{authServerUrl}}"
+							],
+							"path": [
+								"csrf",
+								"token"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "2. Authorize / OAuthdetails request V2",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"var btoa = require('btoa');",
+									"",
+									"pm.test(\"Validate transactionId\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.response.transactionId).not.equals(null);",
+									"    pm.environment.set(\"transaction_id\", jsonData.response.transactionId);",
+									"});",
+									"",
+									"// pm.test(\"Validate auth factors\", function () {",
+									"//     var jsonData = pm.response.json();",
+									"//     pm.expect(jsonData.response.authFactors[0].name).to.eql(pm.environment.get(\"expected_amr\"));",
+									"// });",
+									"",
+									"pm.test(\"set oauth-details-hash\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    var sha256Hash = CryptoJS.SHA256(JSON.stringify(jsonData.response));",
+									"    var base64Encoded = sha256Hash.toString(CryptoJS.enc.Base64);",
+									"    // Remove padding characters",
+									"    base64Encoded = base64Encoded.replace(/=+$/, '');",
+									"    // Replace '+' with '-' and '/' with '_' to convert to base64 URL encoding",
+									"    base64Encoded = base64Encoded.replace(/\\+/g, '-').replace(/\\//g, '_');",
+									"    console.log(\"base64Encoded : \" + base64Encoded);",
+									"    pm.environment.set(\"oauth_details_key\", jsonData.response.transactionId);",
+									"    pm.environment.set(\"oauth_details_hash\", base64Encoded);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))",
+									"",
+									"const pkce = pmlib.pkceChallenge();",
+									"pm.collectionVariables.set(\"codeChallenge\",pkce.code_challenge);",
+									"pm.collectionVariables.set(\"codeChallengeMethod\",pkce.code_challenge_method);",
+									"pm.collectionVariables.set(\"codeVerifier\",pkce.code_verifier);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "X-XSRF-TOKEN",
+								"value": "{{csrf_token}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"clientId\": \"{{clientId}}\",\n        \"scope\": \"{{sdJwtScope}}\",\n        \"responseType\": \"code\",\n        \"redirectUri\": \"{{redirectionUrl}}\",\n        \"display\": \"popup\",\n        \"prompt\": \"login\",\n        \"acrValues\": \"mosip:idp:acr:generated-code\",\n        \"nonce\" : \"{{nonce}}\",\n        \"state\" : \"{{state}}\",\n        \"claimsLocales\" : \"en\",\n        \"codeChallenge\" : \"{{codeChallenge}}\",\n        \"codeChallengeMethod\" : \"{{codeChallengeMethod}}\"\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{authServerUrl}}/authorization/v2/oauth-details",
+							"host": [
+								"{{authServerUrl}}"
+							],
+							"path": [
+								"authorization",
+								"v2",
+								"oauth-details"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "3. Send OTP",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "X-XSRF-TOKEN",
+								"value": "{{csrf_token}}",
+								"type": "text"
+							},
+							{
+								"key": "oauth-details-key",
+								"value": "{{oauth_details_key}}",
+								"type": "text"
+							},
+							{
+								"key": "oauth-details-hash",
+								"value": "{{oauth_details_hash}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"transactionId\": \"{{transaction_id}}\",\n        \"individualId\": \"{{individual_id}}\",\n        \"otpChannels\" : [\"email\",\"phone\"],\n        \"captchaToken\" : \"dummy\"\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{authServerUrl}}/authorization/send-otp",
+							"host": [
+								"{{authServerUrl}}"
+							],
+							"path": [
+								"authorization",
+								"send-otp"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "4. Authenticate User",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "X-XSRF-TOKEN",
+								"value": "{{csrf_token}}",
+								"type": "text"
+							},
+							{
+								"key": "oauth-details-key",
+								"value": "{{oauth_details_key}}",
+								"type": "text"
+							},
+							{
+								"key": "oauth-details-hash",
+								"value": "{{oauth_details_hash}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"transactionId\": \"{{transaction_id}}\",\n        \"individualId\": \"{{individual_id}}\",\n        \"challengeList\" : [\n            {\n                \"authFactorType\" : \"OTP\",\n                \"challenge\" : \"111111\",\n                \"format\" : \"alpha-numeric\"\n            }\n        ]\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{authServerUrl}}/authorization/v3/authenticate",
+							"host": [
+								"{{authServerUrl}}"
+							],
+							"path": [
+								"authorization",
+								"v3",
+								"authenticate"
+							]
+						}
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									""
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "5. Authorization Code",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Validate code\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.response.code).not.equals(null);",
+									"    pm.collectionVariables.set(\"code\", jsonData.response.code);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"protocolProfileBehavior": {
+						"followRedirects": false
+					},
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "X-XSRF-TOKEN",
+								"value": "{{csrf_token}}",
+								"type": "text"
+							},
+							{
+								"key": "oauth-details-key",
+								"value": "{{oauth_details_key}}",
+								"type": "text"
+							},
+							{
+								"key": "oauth-details-hash",
+								"value": "{{oauth_details_hash}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"requestTime\": \"{{$isoTimestamp}}\",\n    \"request\": {\n        \"transactionId\": \"{{transaction_id}}\",\n        \"acceptedClaims\": [],\n        \"permittedAuthorizeScopes\" : []\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{authServerUrl}}/authorization/auth-code",
+							"host": [
+								"{{authServerUrl}}"
+							],
+							"path": [
+								"authorization",
+								"auth-code"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "6. Get Tokens V2",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))",
+									"",
+									"// Set headers for JWT",
+									"var header = {\t",
+									"\t\"alg\": \"RS256\"",
+									"};",
+									"",
+									"//sign token",
+									"//Note: Key pair is generated in \"Create OIDC client\" pre-requests script",
+									"//generated private and public keys are stored in the postman environment ",
+									"const signed_jwt = pmlib.clientAssertPrivateKey(JSON.parse(pm.environment.get(\"privateKey_jwk\")), pm.environment.get('clientId'), pm.environment.get('aud'), exp = 60,  \"RS256\");",
+									"",
+									"pm.collectionVariables.set(\"client_assertion\",signed_jwt);"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Validate Id-token\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.id_token).not.equals(null);",
+									"});",
+									"",
+									"pm.test(\"Validate access-token\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.access_token).not.equals(null);",
+									"    pm.environment.set(\"access_token\", jsonData.access_token);",
+									"    // This client is not DPoP-registered, so its token carries no cnf.jkt.",
+									"    // The DPoP scenarios use it as the \"unbound token\" fixture.",
+									"    pm.environment.set(\"unbound_access_token\", jsonData.access_token);",
+									"",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "urlencoded",
+							"urlencoded": [
+								{
+									"key": "code",
+									"value": "{{code}}",
+									"type": "text"
+								},
+								{
+									"key": "client_id",
+									"value": "{{clientId}}",
+									"type": "text"
+								},
+								{
+									"key": "redirect_uri",
+									"value": "{{redirectionUrl}}",
+									"type": "text"
+								},
+								{
+									"key": "grant_type",
+									"value": "authorization_code",
+									"type": "text"
+								},
+								{
+									"key": "client_assertion_type",
+									"value": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+									"type": "text"
+								},
+								{
+									"key": "client_assertion",
+									"value": "{{client_assertion}}",
+									"type": "text"
+								},
+								{
+									"key": "code_verifier",
+									"value": "{{codeVerifier}}",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{authServerUrl}}/oauth/v2/token",
+							"host": [
+								"{{authServerUrl}}"
+							],
+							"path": [
+								"oauth",
+								"v2",
+								"token"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "7. Nonce Endpoint",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"var response = pm.response.json();",
+									"pm.environment.set(\"c_nonce\", response.c_nonce);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{certifyUrl}}/nonce",
+							"host": [
+								"{{certifyUrl}}"
+							],
+							"path": [
+								"nonce"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "8. Get Credential",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'))",
+									"keyPair = pmlib.rs.KEYUTIL.generateKeypair(\"RSA\", 2048);",
+									"jwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);",
+									"jwkPublicKey  = pmlib.rs.KEYUTIL.getJWK(keyPair.pubKeyObj);",
+									"jwkPublicKey[\"alg\"] = \"RS256\";",
+									"jwkPublicKey[\"use\"] = \"sig\";",
+									"",
+									"pm.environment.set(\"holder_public_key\", JSON.stringify(jwkPublicKey))",
+									"pm.environment.set(\"holder_private_key\", JSON.stringify(jwkPrivateKey));",
+									"",
+									"// Set headers for JWT",
+									"var header = {\t",
+									"\t\"alg\": \"RS256\",",
+									"    \"typ\" : \"openid4vci-proof+jwt\",",
+									"    \"jwk\" : JSON.parse(pm.environment.get(\"holder_public_key\"))",
+									"};",
+									"",
+									"",
+									"console.log(\"Getting c_nonce >> \" +  pm.environment.get('c_nonce'));",
+									"",
+									"const signed_jwt = pmlib.jwtSign(JSON.parse(pm.environment.get(\"holder_private_key\")), {",
+									"    \"aud\" : pm.environment.get('audUrl'),",
+									"\t\"nonce\": pm.environment.get('c_nonce'),",
+									"    \"iss\" : pm.environment.get('clientId'),",
+									"}, header, exp=600, alg = \"RS256\")",
+									"",
+									"pm.collectionVariables.set(\"proof_jwt\",signed_jwt);",
+									"",
+									"// The expected format is the requested configuration's format in the issuer metadata, whatever its ID; the tests read it.",
+									"pm.sendRequest(pm.variables.replaceIn(\"{{certifyUrl}}/.well-known/openid-credential-issuer\"), (err, res) => {",
+									"    const configs = !err && res.code === 200 ? res.json().credential_configurations_supported || {} : {};",
+									"    pm.variables.set(\"expectedCredentialFormat\", (configs[pm.variables.get(\"sdJwtConfigId\")] || {}).format || \"\");",
+									"});",
+									""
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Validate c_nonce\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    if(jsonData.c_nonce != null) {",
+									"        pm.environment.set(\"c_nonce\", jsonData.c_nonce);",
+									"        console.log(\"setting c_nonce\");",
+									"    }    ",
+									"});",
+									"",
+									"// dc+sd-jwt only: the credential binds the proof's key as cnf.jwk (RFC 7800 §3.2), never a DID in cnf.kid.",
+									"const cjs = require(\"crypto-js\");",
+									"const b64u = s => cjs.enc.Base64.parse(s.replace(/-/g, \"+\").replace(/_/g, \"/\")",
+									"    + \"=\".repeat((4 - s.length % 4) % 4)).toString(cjs.enc.Utf8);",
+									"const body = pm.response.code === 200 ? pm.response.json() : {};",
+									"const credential = body.credentials && body.credentials[0] && body.credentials[0].credential;",
+									"const isSdJwt = typeof credential === \"string\" && credential.includes(\"~\");",
+									"pm.test(\"a credential is issued\", () => pm.expect(credential, pm.response.text()).to.exist);",
+									"// The format comes from the configuration requested (issuer metadata, read by the pre-request), not from the response, so a wrong format cannot skip the checks.",
+									"const expectedFormat = pm.variables.get(\"expectedCredentialFormat\");",
+									"pm.test(\"credential format is configured\", () =>",
+									"    pm.expect(expectedFormat, \"format of \" + pm.variables.get(\"sdJwtConfigId\") + \" in the issuer metadata\").to.be.oneOf([\"dc+sd-jwt\", \"ldp_vc\", \"mso_mdoc\"]));",
+									"const isSdJwtConfig = expectedFormat === \"dc+sd-jwt\";",
+									"// Only a dc+sd-jwt carries cnf; for ldp_vc and mso_mdoc the tests below are skipped.",
+									"const sdJwtTest = isSdJwtConfig ? pm.test : pm.test.skip;",
+									"sdJwtTest(\"dc+sd-jwt: the credential is an SD-JWT\", () => pm.expect(isSdJwt, String(credential)).to.be.true);",
+									"// The issuer-signed JWT is the part before the first ~; its payload is the second segment.",
+									"const cnf = isSdJwt ? (JSON.parse(b64u(credential.split(\"~\")[0].split(\".\")[1])).cnf || {}) : {};",
+									"// The proof key also carries kid, alg and use; only the key members may reach cnf.jwk, whatever the key type.",
+									"const { kid, alg, use, ...proofKeyMembers } = JSON.parse(pm.environment.get(\"holder_public_key\") || \"{}\");",
+									"",
+									"sdJwtTest(\"dc+sd-jwt: cnf has no kid\", () => pm.expect(cnf, JSON.stringify(cnf)).to.not.have.property(\"kid\"));",
+									"sdJwtTest(\"dc+sd-jwt: cnf.jwk is present\", () => pm.expect(cnf.jwk, JSON.stringify(cnf)).to.be.an(\"object\"));",
+									"sdJwtTest(\"dc+sd-jwt: cnf.jwk holds only the key members (no kid, alg, use or private member)\", () =>",
+									"    pm.expect(Object.keys(cnf.jwk || {}).sort(), JSON.stringify(cnf)).to.eql(Object.keys(proofKeyMembers).sort()));",
+									"sdJwtTest(\"dc+sd-jwt: cnf.jwk is the proof's key\", () =>",
+									"    pm.expect(cnf.jwk, JSON.stringify(cnf)).to.eql(proofKeyMembers));"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{access_token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"credential_configuration_id\":\"{{sdJwtConfigId}}\",\n    \"proofs\": {\n        \"jwt\": [\"{{proof_jwt}}\"]\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{certifyUrl}}/issuance/credential",
+							"host": [
+								"{{certifyUrl}}"
+							],
+							"path": [
+								"issuance",
+								"credential"
+							]
+						}
+					},
+					"response": []
+				}
+			],
+			"description": "Issues the SD-JWT credential (MockIdentitySdJwtCredential, dc+sd-jwt). The requests are the same as in VCI, except that 2. Authorize / OAuthdetails request V2 asks for {{sdJwtScope}} and 8. Get Credential requests {{sdJwtConfigId}}, so VCI and VCI (SD-JWT) both run without changing the environment. Add the configuration first from the Credential Configuration collection: dc+sd-jwt > Mock Identity."
 		},
 		{
 			"name": "Well-known endpoints",
