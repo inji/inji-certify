@@ -308,7 +308,10 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                     templateName = CredentialUtils.getTemplateName(vcRequestDto);
                     templateParams.put(Constants.VCTYPE, vcRequestDto.getVct());
                     // cnf carries the holder's key itself, as SD-JWT VC recommends (RFC 7800 §3.2).
-                    // No holder key means a Bearer Credential, so no cnf.
+                    // No holder key means a Bearer Credential, so no cnf. A cnf in the data provider's response is
+                    // dropped first: it is merged into the template parameters below, and would otherwise put
+                    // holder binding into a Bearer Credential, or replace the holder key of a bound one.
+                    jsonObject.remove(Constants.CONFIRMATION);
                     if (holderKey != null) {
                         templateParams.put(Constants.CONFIRMATION, Map.of("jwk", holderKey.publicJwk()));
                     }

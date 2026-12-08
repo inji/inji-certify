@@ -655,4 +655,35 @@ public class VelocityTemplatingEngineImplTest {
         JSONObject boundSubject = new JSONObject(formatter.format(bound)).getJSONObject("credentialSubject");
         Assert.assertEquals("did:jwk:test-holder", boundSubject.getString("id"));
     }
+
+    @Test
+    public void testFormat_UnguardedHolderIdTemplate_OmitsIdFromEverySubjectOfAnArrayWhenUnbound() {
+        String type = "UnguardedArrayVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        String templateKey = type + DELIMITER + context + DELIMITER + format;
+        CredentialConfig arrayTemplate = initTemplate(
+                "{\"@context\": [\"https://www.w3.org/2018/credentials/v1\"], \"type\": [\"VerifiableCredential\"], " +
+                        "\"credentialSubject\": [{\"id\": \"${_holderId}\", \"name\": \"${name}\"}, {\"id\": \"${_holderId}\", \"name\": \"second\"}]}",
+                type, context, format, "did:example:issuer-array", "appIdArray", "refIdArray", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(arrayTemplate));
+
+        Map<String, Object> bearer = new HashMap<>();
+        bearer.put(Constants.TEMPLATE_NAME, templateKey);
+        bearer.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        bearer.put("name", "Alice");
+        JSONArray bearerSubjects = new JSONObject(formatter.format(bearer)).getJSONArray("credentialSubject");
+        Assert.assertEquals(2, bearerSubjects.length());
+        for (int i = 0; i < bearerSubjects.length(); i++) {
+            Assert.assertFalse("an unresolved ${_holderId} must not be issued in subject " + i, bearerSubjects.getJSONObject(i).has("id"));
+        }
+        Assert.assertEquals("Alice", bearerSubjects.getJSONObject(0).getString("name"));
+
+        Map<String, Object> holderBound = new HashMap<>(bearer);
+        holderBound.put("_holderId", "did:jwk:test-holder");
+        JSONArray boundSubjects = new JSONObject(formatter.format(holderBound)).getJSONArray("credentialSubject");
+        Assert.assertEquals("did:jwk:test-holder", boundSubjects.getJSONObject(0).getString("id"));
+    }
 }

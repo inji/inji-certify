@@ -290,10 +290,21 @@ public class VelocityTemplatingEngineImpl implements VCFormatter {
         if (templateParams.get(Constants._HOLDER_ID) != null) {
             return;
         }
-        JSONObject credentialSubject = jsonObject.optJSONObject("credentialSubject");
-        if (credentialSubject == null) {
-            return;
+        // credentialSubject is one object, or an array of them (VCDM 2.0 allows several subjects)
+        Object credentialSubject = jsonObject.opt("credentialSubject");
+        if (credentialSubject instanceof JSONObject subject) {
+            removeUnresolvedSubjectId(subject);
+        } else if (credentialSubject instanceof JSONArray subjects) {
+            for (int i = 0; i < subjects.length(); i++) {
+                JSONObject subject = subjects.optJSONObject(i);
+                if (subject != null) {
+                    removeUnresolvedSubjectId(subject);
+                }
+            }
         }
+    }
+
+    private void removeUnresolvedSubjectId(JSONObject credentialSubject) {
         Object subjectId = credentialSubject.opt(VCDMConstants.ID);
         if (subjectId instanceof String id
                 && (id.isBlank() || id.contains("${" + Constants._HOLDER_ID + "}") || id.contains("$" + Constants._HOLDER_ID))) {

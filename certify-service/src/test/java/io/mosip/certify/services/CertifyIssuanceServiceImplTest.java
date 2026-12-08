@@ -985,6 +985,54 @@ public class CertifyIssuanceServiceImplTest {
         assertFalse(templateParamsCaptor.getValue().containsKey(Constants._HOLDER_ID));
     }
 
+    @Test
+    public void getCredential_SDJWT_BearerCredential_CnfFromDataProviderIsNotCarriedIntoTheCredential() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        removeHolderBinding("test-credential-id-sdjwt");
+        // a data provider that returns a holder key of its own must not give a Bearer Credential a cnf claim
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value")
+                .put("cnf", new JSONObject().put("jwk", new JSONObject().put("kty", "EC"))));
+        stubSigningDetails();
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult vcResult = new VCResult<String>();
+        vcResult.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), eq(""), anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(vcResult);
+
+        issuanceService.getCredential(request);
+
+        ArgumentCaptor<Map> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertFalse(templateParamsCaptor.getValue().containsKey(Constants.CONFIRMATION));
+    }
+
+    @Test
+    public void getCredential_SDJWT_HolderBinding_CnfFromDataProviderDoesNotReplaceTheHolderKey() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        stubValidProof();
+        // the cnf the data provider returns must not override the key from the validated proof
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value")
+                .put("cnf", new JSONObject().put("jwk", new JSONObject().put("kty", "EC").put("x", "provider").put("y", "key"))));
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult signedSdJwt = new VCResult<String>();
+        signedSdJwt.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), anyString(), any(), any(), any(), any(), any())).thenReturn(signedSdJwt);
+
+        issuanceService.getCredential(request);
+
+        ArgumentCaptor<Map<String, Object>> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertEquals(Map.of("jwk", HOLDER_PUBLIC_JWK), cnfOf(templateParamsCaptor.getValue()));
+    }
+
     private void stubSigningDetails() {
         when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("EdDSA");
         when(vcFormatter.getAppID(anyString())).thenReturn("testAppId");

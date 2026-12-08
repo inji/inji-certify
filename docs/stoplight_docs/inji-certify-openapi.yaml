@@ -1640,8 +1640,6 @@ components:
         - credentialFormat
         - metaDataDisplay
         - scope
-        - cryptographicBindingMethodsSupported
-        - proofTypesSupported
       properties:
         vcTemplate:
           type: string
@@ -1783,11 +1781,13 @@ components:
           description: Signature algorithm used for QR code signing.
         cryptographicBindingMethodsSupported:
           type: array
+          nullable: true
           description: 'Sent together with proofTypesSupported. Both with values: holder binding is required, and every binding method must already be declared for this credential format in mosip.certify.credential-config.cryptographic-binding-methods-supported; a value that is not declared there is rejected with unsupported_cryptographic_binding_method, and a credential format with no declared binding methods is rejected with cryptographic_binding_config_not_found. Both omitted, null or empty ([] and {}): the configuration is a Bearer Credential, both are stored as NULL, no proof is required at issuance (a proof sent anyway is ignored) and the issuer metadata omits both. Only one of the two sent, or only one empty: rejected with invalid_request, because the two attributes must be given together. Nothing is filled in from the properties. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent, unless the configuration is a Bearer Credential. mso_mdoc cannot be a Bearer Credential: holder binding is always required. The VCIssuance plugin mode does not support a Bearer Credential either, and rejects it with unsupported_in_current_plugin_mode.'
           items:
             type: string
         proofTypesSupported:
           type: object
+          nullable: true
           description: 'Sent together with cryptographicBindingMethodsSupported. Both with values: holder binding is required, and each key must be a proof type declared in mosip.certify.credential-config.proof-types-supported, otherwise the request is rejected with unsupported_proof_type. Both omitted, null or empty ([] and {}): the configuration is a Bearer Credential and both are stored as NULL. Only one of the two sent, or only one empty: rejected with invalid_request, because the two attributes must be given together. Nothing is filled in from the properties. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent, unless the configuration is a Bearer Credential.'
           additionalProperties:
             $ref: '#/components/schemas/ProofTypeSupportedDTO'
