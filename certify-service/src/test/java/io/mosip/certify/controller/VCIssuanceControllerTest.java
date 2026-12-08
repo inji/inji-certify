@@ -34,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * The controller on its own, with AccessTokenValidationFilter bypassed on purpose.
@@ -125,22 +126,26 @@ public class VCIssuanceControllerTest {
         CredentialRequest credentialRequest = new CredentialRequest();
         credentialRequest.setCredentialConfigId("TestId");
 
+        // proofs are optional at the DTO level; the issuance service rejects them when holder binding is required
         credentialRequest.setProofs(null);
+        CertifyException missingProofs = new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required for this credential configuration.");
+        Mockito.when(vcIssuanceService.getCredential(credentialRequest)).thenThrow(missingProofs);
         mockMvc.perform(post("/issuance/credential")
                         .content(objectMapper.writeValueAsBytes(credentialRequest))
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(VCIErrorConstants.INVALID_PROOF));
 
-        credentialRequest.setProofs(Map.of());
-
+        CredentialRequest unsupportedProofRequest = new CredentialRequest();
+        unsupportedProofRequest.setCredentialConfigId("TestId");
+        unsupportedProofRequest.setProofs(Map.of(ProofType.JWT, List.of("dummy_jwt_proof")));
         CertifyException certifyException = new CertifyException(ErrorConstants.UNSUPPORTED_PROOF_TYPE,"The proof type is not supported.");
-        Mockito.when(vcIssuanceService.getCredential(credentialRequest)).thenThrow(certifyException);
+        Mockito.when(vcIssuanceService.getCredential(unsupportedProofRequest)).thenThrow(certifyException);
         mockMvc.perform(post("/issuance/credential")
-                        .content(objectMapper.writeValueAsBytes(credentialRequest))
+                        .content(objectMapper.writeValueAsBytes(unsupportedProofRequest))
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(VCIErrorConstants.INVALID_PROOF));
+                .andExpect(jsonPath("$.error").value(ErrorConstants.UNSUPPORTED_PROOF_TYPE));
     }
 
     @Test
@@ -249,7 +254,11 @@ public class VCIssuanceControllerTest {
 
     @Test
     public void should_rejectEmptyProofs_when_unknownFieldPresent() throws Exception {
-        // an unknown field present but empty proofs still fails with invalid_proof.
+        // Proofs are optional for a configuration without holder binding, so the controller no longer rejects
+        // empty proofs itself: the issuance service decides, and answers invalid_proof when one is required.
+        // An unknown field must not get in the way of that.
+        Mockito.when(vcIssuanceService.getCredential(Mockito.any())).thenThrow(
+                new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required for this credential configuration."));
         String body = "{\"credential_configuration_id\":\"TestId\"," +
                 "\"proofs\":{}," +
                 "\"some_unknown_param\":\"x\"}";
@@ -260,7 +269,10 @@ public class VCIssuanceControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(VCIErrorConstants.INVALID_PROOF));
 
-        Mockito.verify(vcIssuanceService, Mockito.never()).getCredential(Mockito.any());
+        ArgumentCaptor<CredentialRequest> captor = ArgumentCaptor.forClass(CredentialRequest.class);
+        Mockito.verify(vcIssuanceService).getCredential(captor.capture());
+        assertEquals("TestId", captor.getValue().getCredentialConfigId());
+        assertTrue(captor.getValue().getProofs().isEmpty());
     }
 
     @Test

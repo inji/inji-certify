@@ -13,12 +13,7 @@ import io.mosip.certify.entity.attributes.Claims;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.CredentialConfigMapper;
 import io.mosip.certify.utils.CredentialConfigMetadataResolver;
-import io.mosip.certify.validators.credentialconfigvalidators.CredentialConfigMetadataValidator;
-import io.mosip.certify.validators.credentialconfigvalidators.LdpVcCredentialConfigValidator;
-import io.mosip.certify.validators.credentialconfigvalidators.MsoMdocCredentialConfigValidator;
-import io.mosip.certify.validators.credentialconfigvalidators.QrSettingsValidator;
-import io.mosip.certify.validators.credentialconfigvalidators.SdClaimValidator;
-import io.mosip.certify.validators.credentialconfigvalidators.SdJwtCredentialConfigValidator;
+import io.mosip.certify.validators.credentialconfigvalidators.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -28,6 +23,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import io.mosip.certify.core.dto.Error;
+
 import java.util.*;
 import java.util.stream.Collectors;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -247,9 +244,9 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
      * Validates cryptographic_binding_methods_supported, credential_signing_alg_values_supported and
      * proof_types_supported and stores them on the entity.
      * <p>
-     * All three are mandatory on add and on update. The deployment configuration is the allow-list every
-     * value is checked against, and never a source of values: nothing is filled in from it, so what a
-     * configuration advertises is always what the issuer declared for it.
+     * The deployment configuration is the allow-list every value is checked against, and never a source of
+     * values: nothing is filled in from it, so what a configuration advertises is always what the issuer
+     * declared for it. This holds on add and on update.
      * <p>
      * credential_signing_alg_values_supported is not taken from the request. It is what the credential is
      * signed with: the crypto suite for ldp_vc, the signatureAlgo for every other format, so what is
@@ -257,6 +254,12 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
      * <p>
      * A value listed more than once is kept once, in the order first given, and the request is not
      * rejected for it. This happens before validation, so a repeated value is also reported only once.
+     * <p>
+     * cryptographic_binding_methods_supported and proof_types_supported go together. With values for both,
+     * holder binding is required. Omitted, null or empty for both, the configuration is a Bearer Credential:
+     * both are stored as NULL and no proof is required at issuance. Only one of them, or only one empty, is
+     * rejected with invalid_request, since the two must be given together. mso_mdoc cannot be a Bearer
+     * Credential, as ISO/IEC 18013-5 requires deviceKeyInfo in the mobile security object.
      * <p>
      * Every failure across all three attributes is collected before anything is stored, so the caller
      * sees the whole payload's problems at once and nothing is partially saved.
@@ -271,9 +274,24 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         String signatureAlgo = credentialConfig.getSignatureAlgo();
         Map<String, Object> proofTypes = getDistinctProofSigningAlgs(request.getProofTypesSupported());
 
+        // Both omitted, null or empty is a Bearer Credential. Nothing is derived from the properties. Only one of
+        // them, or only one empty, is rejected by the validators below.
+        boolean withoutHolderBinding = (bindingMethods == null || bindingMethods.isEmpty())
+                && (proofTypes == null || proofTypes.isEmpty());
+        boolean withoutHolderBindingSupported = !"VCIssuance".equals(pluginMode);
+
         List<io.mosip.certify.core.dto.Error> errors = new ArrayList<>();
-        CredentialConfigMetadataValidator.validateBindingMethods(bindingMethods,
-                credentialConfig.getCredentialFormat(), cryptographicBindingMethodsSupportedMap, errors);
+        if (withoutHolderBinding) {
+            CredentialConfigMetadataValidator.validateWithoutHolderBinding(credentialConfig.getCredentialFormat(), errors);
+            if (!withoutHolderBindingSupported) {
+                errors.add(new io.mosip.certify.core.dto.Error(ErrorConstants.UNSUPPORTED_IN_CURRENT_PLUGIN_MODE,
+                        "Bearer Credentials are not supported in the VCIssuance plugin mode."));
+            }
+        } else {
+            CredentialConfigMetadataValidator.validateBindingMethods(bindingMethods,
+                    credentialConfig.getCredentialFormat(), withoutHolderBindingSupported,
+                    cryptographicBindingMethodsSupportedMap, errors);
+        }
         int errorsBeforeSigningAlg = errors.size();
         CredentialConfigMetadataValidator.validateSigningAlg(signatureAlgo, credentialConfig.getCredentialFormat(),
                 credentialConfig.getSignatureCryptoSuite(), credentialSigningAlgValuesSupportedMap,
@@ -283,17 +301,25 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
             CredentialConfigMetadataValidator.validateCoseSigningAlg(signatureAlgo,
                     credentialConfig.getCredentialFormat(), COSE_ALGORITHM_INTEGER_MAP.keySet(), errors);
         }
-        CredentialConfigMetadataValidator.validateProofTypes(proofTypes, proofTypesSupported, errors);
-        CredentialConfigMetadataValidator.validateMdocProofSigningAlgs(credentialConfig.getCredentialFormat(),
-                proofTypes, proofTypesSupported, errors);
+        if (!withoutHolderBinding) {
+            CredentialConfigMetadataValidator.validateProofTypes(proofTypes, credentialConfig.getCredentialFormat(),
+                    withoutHolderBindingSupported, proofTypesSupported, errors);
+            CredentialConfigMetadataValidator.validateMdocProofSigningAlgs(credentialConfig.getCredentialFormat(),
+                    proofTypes, proofTypesSupported, errors);
+        }
 
         if (!errors.isEmpty()) {
             throw new CredentialConfigValidationException(errors);
         }
 
-        credentialConfig.setCryptographicBindingMethodsSupported(bindingMethods);
         credentialConfig.setCredentialSigningAlgValuesSupported(
                 CredentialConfigMetadataResolver.resolveAdvertisedSigningAlgs(credentialConfig));
+        if (withoutHolderBinding) {
+            credentialConfig.setCryptographicBindingMethodsSupported(null);
+            credentialConfig.setProofTypesSupported(null);
+            return;
+        }
+        credentialConfig.setCryptographicBindingMethodsSupported(bindingMethods);
         credentialConfig.setProofTypesSupported(proofTypes);
     }
 
@@ -329,18 +355,20 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         CredentialConfig credentialConfig = getActiveCredentialConfig(credentialConfigKeyId);
 
         CredentialConfigurationDTO credentialConfigurationDTO = credentialConfigMapper.toDto(credentialConfig);
-        // Both are always returned; the signing algorithm is returned as signatureAlgo. The stored values are
-        // returned as they are; a configuration created before these attributes were stored carries none,
-        // and keeps returning the values it always has.
-        if (credentialConfigurationDTO.getCryptographicBindingMethodsSupported() == null) {
-            credentialConfigurationDTO.setCryptographicBindingMethodsSupported(
-                    CredentialConfigMetadataResolver.deriveBindingMethods(credentialConfig.getCredentialFormat(),
-                            cryptographicBindingMethodsSupportedMap));
+        // The signing algorithm is returned as signatureAlgo. The stored binding methods and proof types are
+        // returned as they are; a configuration created before these attributes were stored carries none, and
+        // keeps returning the values it always has. A Bearer Credential returns neither.
+        if (CredentialConfigMetadataResolver.hasHolderBinding(credentialConfig)) {
+            if (credentialConfigurationDTO.getCryptographicBindingMethodsSupported() == null) {
+                credentialConfigurationDTO.setCryptographicBindingMethodsSupported(
+                        CredentialConfigMetadataResolver.deriveBindingMethods(credentialConfig.getCredentialFormat(),
+                                cryptographicBindingMethodsSupportedMap));
+            }
+            Map<String, Object> storedProofTypes = credentialConfigurationDTO.getProofTypesSupported();
+            credentialConfigurationDTO.setProofTypesSupported(CredentialConfigMetadataResolver.resolveProofTypes(
+                    storedProofTypes == null || storedProofTypes.isEmpty() ? proofTypesSupported : storedProofTypes,
+                    proofTypesSupported));
         }
-        Map<String, Object> storedProofTypes = credentialConfigurationDTO.getProofTypesSupported();
-        credentialConfigurationDTO.setProofTypesSupported(CredentialConfigMetadataResolver.resolveProofTypes(
-                storedProofTypes == null || storedProofTypes.isEmpty() ? proofTypesSupported : storedProofTypes,
-                proofTypesSupported));
         return credentialConfigurationDTO;
     }
 
@@ -497,16 +525,18 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
 
         // A configuration written before these attributes were stored carries neither, so the same
         // defaults the Get API resolves are applied here too - what a wallet reads and what an
-        // issuer reads back stay the same.
-        if (dto.getCryptographicBindingMethodsSupported() == null) {
-            dto.setCryptographicBindingMethodsSupported(
-                    CredentialConfigMetadataResolver.deriveBindingMethods(credentialConfig.getCredentialFormat(),
-                            cryptographicBindingMethodsSupportedMap));
+        // issuer reads back stay the same. A Bearer Credential advertises neither.
+        if (CredentialConfigMetadataResolver.hasHolderBinding(credentialConfig)) {
+            if (dto.getCryptographicBindingMethodsSupported() == null) {
+                dto.setCryptographicBindingMethodsSupported(
+                        CredentialConfigMetadataResolver.deriveBindingMethods(credentialConfig.getCredentialFormat(),
+                                cryptographicBindingMethodsSupportedMap));
+            }
+            Map<String, Object> storedProofTypes = credentialConfig.getProofTypesSupported();
+            dto.setProofTypesSupported(CredentialConfigMetadataResolver.resolveProofTypes(
+                    storedProofTypes == null || storedProofTypes.isEmpty() ? proofTypesSupported : storedProofTypes,
+                    proofTypesSupported));
         }
-        Map<String, Object> storedProofTypes = credentialConfig.getProofTypesSupported();
-        dto.setProofTypesSupported(CredentialConfigMetadataResolver.resolveProofTypes(
-                storedProofTypes == null || storedProofTypes.isEmpty() ? proofTypesSupported : storedProofTypes,
-                proofTypesSupported));
 
         if (VCFormats.MSO_MDOC.equals(credentialConfig.getCredentialFormat()) && algs != null) {
             List<Object> coseAlgs = new ArrayList<>();

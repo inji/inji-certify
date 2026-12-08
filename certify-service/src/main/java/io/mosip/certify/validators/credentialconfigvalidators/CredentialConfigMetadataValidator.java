@@ -7,7 +7,6 @@ import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.dto.Error;
 import io.mosip.certify.utils.CredentialConfigMetadataResolver;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,8 +17,11 @@ import java.util.Set;
  * declares for them. credential_signing_alg_values_supported is not taken from the request: it is the
  * configuration's signatureAlgo, so that is what is validated for it.
  * <p>
- * All three are mandatory: a request that leaves one out, sends it as null or sends it empty is
- * rejected, and nothing is filled in from the deployment configuration, which is the allow-list only.
+ * cryptographicBindingMethodsSupported and proofTypesSupported go together, and nothing is filled in
+ * from the deployment configuration, which is the allow-list only. With values for both, the
+ * configuration requires holder binding and the values are validated. Omitted, null or empty for both, it is
+ * a Bearer Credential. Only one of them, or only one empty, is rejected.
+ * signatureAlgo is mandatory in DataProvider mode.
  * <p>
  * Every method appends to the caller's error list rather than throwing, so a single request reports
  * all of its problems at once instead of one per round trip. The declared values are passed in rather
@@ -42,10 +44,12 @@ public class CredentialConfigMetadataValidator {
     }
 
     public static void validateBindingMethods(List<String> requested, String credentialFormat,
+                                              boolean withoutHolderBindingSupported,
                                               Map<String, List<String>> declaredBindingMethodsByFormat,
                                               List<Error> errors) {
-        if (rejectMissing(requested, BINDING_METHODS_ATTRIBUTE, errors)
-                || rejectEmptyBindingOrProofTypes(requested, BINDING_METHODS_ATTRIBUTE, errors)) {
+        if (requested == null || requested.isEmpty()) {
+            errors.add(halfBoundError(BINDING_METHODS_ATTRIBUTE,
+                    withoutHolderBindingPossible(credentialFormat, withoutHolderBindingSupported)));
             return;
         }
 
@@ -146,11 +150,13 @@ public class CredentialConfigMetadataValidator {
         }
     }
 
-    public static void validateProofTypes(Map<String, Object> requested,
+    public static void validateProofTypes(Map<String, Object> requested, String credentialFormat,
+                                          boolean withoutHolderBindingSupported,
                                           Map<String, Object> declaredProofTypes,
                                           List<Error> errors) {
-        if (rejectMissing(requested, PROOF_TYPES_ATTRIBUTE, errors)
-                || rejectEmptyBindingOrProofTypes(requested, PROOF_TYPES_ATTRIBUTE, errors)) {
+        if (requested == null || requested.isEmpty()) {
+            errors.add(halfBoundError(PROOF_TYPES_ATTRIBUTE,
+                    withoutHolderBindingPossible(credentialFormat, withoutHolderBindingSupported)));
             return;
         }
 
@@ -236,27 +242,17 @@ public class CredentialConfigMetadataValidator {
     }
 
     /**
-     * A missing attribute and one sent as null are the same to Jackson, and both are rejected.
+     * Binding methods and proof types go together: a configuration either requires holder binding, with both,
+     * or is a Bearer Credential, with neither. One of them missing, null or empty while the other has a value
+     * is rejected. The caller only gets here when the other one has a value.
      */
-    private static boolean rejectMissing(Object requested, String attribute, List<Error> errors) {
-        if (requested != null) {
-            return false;
+    private static Error halfBoundError(String attribute, boolean withoutHolderBindingPossible) {
+        if (!withoutHolderBindingPossible) {
+            // Both attributes are plainly mandatory here, so the usual message applies.
+            return missingOrEmptyError(attribute);
         }
-        errors.add(missingOrEmptyError(attribute));
-        return true;
-    }
-
-    /**
-     * An empty {@code cryptographicBindingMethodsSupported} or {@code proofTypesSupported} is currently
-     * rejected. This check is temporary and is removed once an empty value is given a meaning.
-     */
-    private static boolean rejectEmptyBindingOrProofTypes(Object requested, String attribute, List<Error> errors) {
-        boolean empty = requested instanceof Collection<?> values ? values.isEmpty() : ((Map<?, ?>) requested).isEmpty();
-        if (!empty) {
-            return false;
-        }
-        errors.add(missingOrEmptyError(attribute));
-        return true;
+        return buildError(ErrorConstants.INVALID_REQUEST, BINDING_METHODS_ATTRIBUTE + " and " + PROOF_TYPES_ATTRIBUTE
+                + " must be sent together: both with values (holder binding required), or both omitted or empty (Bearer Credential).");
     }
 
     /**
@@ -264,6 +260,25 @@ public class CredentialConfigMetadataValidator {
      */
     private static Error missingOrEmptyError(String attribute) {
         return buildError(ErrorConstants.INVALID_REQUEST, attribute + " is mandatory and must not be empty.");
+    }
+
+    /**
+     * A Bearer Credential, which omits both cryptographicBindingMethodsSupported and proofTypesSupported
+     * or sends both empty, is not possible for a format that always requires holder binding.
+     */
+    public static void validateWithoutHolderBinding(String credentialFormat, List<Error> errors) {
+        if (CredentialConfigMetadataResolver.isAlwaysHolderBound(credentialFormat)) {
+            errors.add(buildError(ErrorConstants.INVALID_REQUEST,
+                    "mso_mdoc cannot be a Bearer Credential: holder binding is always required, so cryptographicBindingMethodsSupported and proofTypesSupported must be provided with values."));
+        }
+    }
+
+    /**
+     * Whether the credential can be a Bearer Credential, which decides if an error may suggest it:
+     * the plugin mode supports it and the format does not always require holder binding.
+     */
+    private static boolean withoutHolderBindingPossible(String credentialFormat, boolean withoutHolderBindingSupported) {
+        return withoutHolderBindingSupported && !CredentialConfigMetadataResolver.isAlwaysHolderBound(credentialFormat);
     }
 
     private static Error buildError(String errorCode, String errorMessage) {

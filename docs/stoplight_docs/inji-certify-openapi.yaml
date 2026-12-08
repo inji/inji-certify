@@ -481,6 +481,9 @@ paths:
                     jwt:
                       - eyJ0eXAiOiJvcGVuaWQ0dmNpLXByb29mK2p3dC
                       - eyJ0eXAiOiJvcGVuaWQ0dmNpLXByb29mK2p3d....
+              Bearer Credential:
+                value:
+                  credential_configuration_id: FarmerCredentialNoBinding
       responses:
         '200':
           description: OK
@@ -787,6 +790,27 @@ paths:
                       Phone Number: "${mobileNumber}"
                       Date Of Birth: "${dateOfBirth}"
                   qrSignatureAlgo: EdDSA
+              ldp_vc Bearer Credential example:
+                value:
+                  vcTemplate: ewogICJAY29udGV4dCI6IFsiaHR0cHM6Ly93d3cudzMub3JnL25zL2NyZWRlbnRpYWxzL3YyIl0sCiAgInR5cGUiOiBbIlZlcmlmaWFibGVDcmVkZW50aWFsIiwgIkZhcm1lckNyZWRlbnRpYWwiXSwKICAiaXNzdWVyIjogIiR7X2lzc3Vlcn0iLAogICJ2YWxpZEZyb20iOiAiJHt2YWxpZEZyb219IiwKICAidmFsaWRVbnRpbCI6ICIke3ZhbGlkVW50aWx9IiwKICAiY3JlZGVudGlhbFN1YmplY3QiOiB7CiAgICAjaWYoJF9ob2xkZXJJZCkiaWQiOiAiJHtfaG9sZGVySWR9IiwjZW5kCiAgICAiZnVsbE5hbWUiOiAiJHtmdWxsTmFtZX0iLAogICAgImZhcm1lcklEIjogIiR7ZmFybWVySUR9IgogIH0KfQ==
+                  credentialConfigKeyId: FarmerCredentialNoBinding
+                  credentialFormat: ldp_vc
+                  scope: mock_identity_vc_ldp
+                  contextURLs:
+                    - 'https://www.w3.org/ns/credentials/v2'
+                  credentialTypes:
+                    - VerifiableCredential
+                    - FarmerCredential
+                  didUrl: 'did:web:www.example.com:inji-config:farmer'
+                  keyManagerAppId: CERTIFY_VC_SIGN_ED25519
+                  keyManagerRefId: ED25519_SIGN
+                  signatureCryptoSuite: eddsa-rdfc-2022
+                  signatureAlgo: EdDSA
+                  cryptographicBindingMethodsSupported: []
+                  proofTypesSupported: {}
+                  metaDataDisplay:
+                    - name: Farmer Credential (No Binding)
+                      locale: en
               VCIssuance plugin mso_mdoc example:
                 value:
                   credentialConfigKeyId: DrivingLicenseCredential12
@@ -848,6 +872,33 @@ paths:
                         display:
                           - name: Document Number
                             locale: en
+              dc+sd-jwt Bearer Credential example:
+                value:
+                  credentialConfigKeyId: FarmerCredentialSdJwtNoBinding
+                  vcTemplate: eyJmdWxsTmFtZSI6ICIke2Z1bGxOYW1lfSIsICJtb2JpbGVOdW1iZXIiOiAiJHttb2JpbGVOdW1iZXJ9IiwgImRhdGVPZkJpcnRoIjogIiR7ZGF0ZU9mQmlydGh9IiwgImdlbmRlciI6ICIke2dlbmRlcn0ifQ==
+                  credentialFormat: dc+sd-jwt
+                  sdJwtVct: FarmerCredentialSdJwtNoBinding
+                  sdClaim: '$.dateOfBirth,$.mobileNumber'
+                  didUrl: 'did:web:inji.github.io:inji-config:dev-int-inji:mock-mdl'
+                  keyManagerAppId: CERTIFY_VC_SIGN_EC_R1
+                  keyManagerRefId: EC_SECP256R1_SIGN
+                  signatureAlgo: ES256
+                  cryptographicBindingMethodsSupported: []
+                  proofTypesSupported: {}
+                  metaDataDisplay:
+                    - name: Farmer SD-JWT Credential (Bearer Credential)
+                      locale: en
+                      logo:
+                        uri: 'https://example.com/logo.png'
+                        alt_text: Farmer SD-JWT Logo
+                      background_color: '#12107c'
+                      text_color: '#FFFFFF'
+                  displayOrder:
+                    - fullName
+                    - mobileNumber
+                    - dateOfBirth
+                    - gender
+                  scope: mock_identity_vc_ldp
               dc+sd-jwt example:
                 value:
                   credentialConfigKeyId: SD_JWT
@@ -1732,14 +1783,12 @@ components:
           description: Signature algorithm used for QR code signing.
         cryptographicBindingMethodsSupported:
           type: array
-          minItems: 1
-          description: 'Mandatory on Add and Update. Binding methods advertised for this credential configuration. Every value must already be declared for this credential format in mosip.certify.credential-config.cryptographic-binding-methods-supported; a value that is not declared there is rejected with unsupported_cryptographic_binding_method, and a credential format with no declared binding methods is rejected with cryptographic_binding_config_not_found. Nothing is filled in from that property: a missing, null or empty value is rejected with invalid_request. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent.'
+          description: 'Sent together with proofTypesSupported. Both with values: holder binding is required, and every binding method must already be declared for this credential format in mosip.certify.credential-config.cryptographic-binding-methods-supported; a value that is not declared there is rejected with unsupported_cryptographic_binding_method, and a credential format with no declared binding methods is rejected with cryptographic_binding_config_not_found. Both omitted, null or empty ([] and {}): the configuration is a Bearer Credential, both are stored as NULL, no proof is required at issuance (a proof sent anyway is ignored) and the issuer metadata omits both. Only one of the two sent, or only one empty: rejected with invalid_request, because the two attributes must be given together. Nothing is filled in from the properties. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent, unless the configuration is a Bearer Credential. mso_mdoc cannot be a Bearer Credential: holder binding is always required. The VCIssuance plugin mode does not support a Bearer Credential either, and rejects it with unsupported_in_current_plugin_mode.'
           items:
             type: string
         proofTypesSupported:
           type: object
-          minProperties: 1
-          description: 'Mandatory on Add and Update. Proof types advertised for this credential configuration. Each key must be a proof type declared in mosip.certify.credential-config.proof-types-supported, otherwise the request is rejected with unsupported_proof_type. Nothing is filled in from that property: a missing, null or empty value is rejected with invalid_request. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent.'
+          description: 'Sent together with cryptographicBindingMethodsSupported. Both with values: holder binding is required, and each key must be a proof type declared in mosip.certify.credential-config.proof-types-supported, otherwise the request is rejected with unsupported_proof_type. Both omitted, null or empty ([] and {}): the configuration is a Bearer Credential and both are stored as NULL. Only one of the two sent, or only one empty: rejected with invalid_request, because the two attributes must be given together. Nothing is filled in from the properties. A value listed more than once is stored once, in the order first given; the request is not rejected for it. Otherwise stored and returned by the Get response exactly as sent, unless the configuration is a Bearer Credential.'
           additionalProperties:
             $ref: '#/components/schemas/ProofTypeSupportedDTO'
     ProofTypeSupportedDTO:
@@ -2024,7 +2073,7 @@ components:
     CredentialRequest:
       type: object
       required:
-        - proofs
+        - credential_configuration_id
       properties:
         credential_configuration_id:
           type: string
@@ -2047,6 +2096,10 @@ components:
           description: |
             JSON object containing proof(s) of possession of the key material.
             Keys are proof types (e.g., "jwt"), values are non-empty arrays of proof strings.
+            Required when the credential configuration advertises proof_types_supported; a request
+            without it is rejected with invalid_proof. For a Bearer Credential configuration
+            it may be omitted, and a proof sent anyway is ignored. In VCIssuance plugin mode it is
+            always required.
           additionalProperties:
             type: array
             minItems: 1
@@ -2241,7 +2294,7 @@ components:
           description: The API endpoint URL where clients can request credential issuance.
         nonce_endpoint:
           type: string
-          description: The API endpoint URL where clients obtain a c_nonce for key proofs. Present only when mosip.certify.allow-c-nonce is true.
+          description: The API endpoint URL where clients obtain a c_nonce for key proofs. Present only when mosip.certify.allow-c-nonce is true; it does not depend on the credential configurations. Set mosip.certify.allow-c-nonce to false at deployment when every credential configuration is a Bearer Credential, since no wallet builds a proof. Leave it true if any configuration requires holder binding.
         credential_configurations_supported:
           type: object
           description: Map of Verifiable Credential level configuration information.
@@ -2263,7 +2316,7 @@ components:
           description: 'Document type identifier, used for mDL/mDoc credentials.'
         cryptographic_binding_methods_supported:
           type: array
-          description: 'List of supported cryptographic binding methods (e.g., did:jwk, did:key, cose_key).'
+          description: 'List of supported cryptographic binding methods (e.g., did:jwk, did:key, cose_key). Omitted for a Bearer Credential.'
           items:
             type: string
         credential_signing_alg_values_supported:
@@ -2275,7 +2328,7 @@ components:
               - type: integer
         proof_types_supported:
           type: object
-          description: 'Map of supported proof types and their parameters (e.g., jwt, ldp).'
+          description: 'Map of supported proof types and their parameters (e.g., jwt, ldp). Omitted for a Bearer Credential.'
           additionalProperties:
             type: object
         credential_definition:
