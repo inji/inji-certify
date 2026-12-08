@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "acff4e4d-2fad-4f4e-98fe-86f452e747db",
 		"name": "Inji Certify Presentation During Issuance VCI",
-		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues the mDL, DrivingLicenseCredential.\n\nBefore running it, add the configuration it issues from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): mso_mdoc > Mobile Driving Licence. The environment's credentialConfigurationId and authorization_details both name DrivingLicenseCredential.",
+		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues FarmerCredential.\n\nBefore running it, add certify-service/src/main/resources/credential-configurations/farmer-local-config.json (scope sample_vc_ldp) with the /credential-configurations POST API. On the local profile, Certify ignores the access token and always uses scope sample_vc_ldp, so only FarmerCredential can be issued. The environment's credentialConfigurationId and authorization_details both name FarmerCredential. Also enable the \"Use certify as Auth Server\" properties in application-local.properties, as described under \"Setting up Presentation During Issuance\" in docs/technical_docs/Local_Development.md. Without them, Certify's authorization server metadata, which 1.2 reads, points 2.1 to 4.1 at port 8088. Run the requests in order, 1.1 to 6.1.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "41350892"
 	},
@@ -28,7 +28,6 @@
 									"    pm.expect(jsonData).to.have.property('credential_endpoint');",
 									"    pm.expect(jsonData).to.have.property('nonce_endpoint');",
 									"",
-									"    pm.collectionVariables.set('authorization_server', jsonData.authorization_servers[0]);",
 									"    pm.collectionVariables.set('credential_endpoint', jsonData.credential_endpoint);",
 									"    pm.collectionVariables.set('nonce_endpoint', jsonData.nonce_endpoint);",
 									"});"
@@ -92,13 +91,11 @@
 							}
 						],
 						"url": {
-							"raw": "{{authorization_server}}/v1/certify/.well-known/oauth-authorization-server",
+							"raw": "{{certifyurl}}/.well-known/oauth-authorization-server",
 							"host": [
-								"{{authorization_server}}"
+								"{{certifyurl}}"
 							],
 							"path": [
-								"v1",
-								"certify",
 								".well-known",
 								"oauth-authorization-server"
 							]
@@ -613,10 +610,6 @@
 		},
 		{
 			"key": "c_nonce_expires_in",
-			"value": ""
-		},
-		{
-			"key": "authorization_server",
 			"value": ""
 		},
 		{
