@@ -61,6 +61,18 @@
 					"name": "1.2 OAuth Authorization Server Metadata",
 					"event": [
 						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"// Reset to the Certify fallbacks so a failed discovery never reuses another deployment's endpoints.",
+									"var certifyurl = pm.variables.get('certifyurl');",
+									"pm.environment.set('iar_endpoint', certifyurl + '/oauth/iae');",
+									"pm.environment.set('token_endpoint', certifyurl + '/oauth/token');"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
 							"listen": "test",
 							"script": {
 								"exec": [
@@ -74,8 +86,8 @@
 									"    pm.expect(jsonData).to.have.property('token_endpoint');",
 									"    pm.expect(jsonData).to.have.property('interactive_authorization_endpoint');",
 									"",
-									"    pm.collectionVariables.set('token_endpoint', jsonData.token_endpoint);",
-									"    pm.collectionVariables.set('iar_endpoint', jsonData.interactive_authorization_endpoint);",
+									"    pm.environment.set('token_endpoint', jsonData.token_endpoint);",
+									"    pm.environment.set('iar_endpoint', jsonData.interactive_authorization_endpoint);",
 									"});"
 								],
 								"type": "text/javascript"
@@ -476,10 +488,6 @@
 		}
 	],
 	"variable": [
-		{
-			"key": "clientId",
-			"value": "mock-oidc-client"
-		},
 		{
 			"key": "redirectionUrl",
 			"value": "https://mosip.io/index.php"
