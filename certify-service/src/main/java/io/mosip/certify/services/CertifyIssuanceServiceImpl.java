@@ -122,6 +122,8 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     @Value("${mosip.certify.claim169.qr-compression:zlib}")
     private String qrCompression;
 
+    private CompressionType qrCompressionType;
+
     private final VelocityEnvConfig velocityEnvConfig;
 
     public CertifyIssuanceServiceImpl(ParsedAccessToken parsedAccessToken,
@@ -156,7 +158,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
 
     @PostConstruct
     void validateQrCompression() {
-        CompressionType.Companion.fromString(qrCompression);
+        qrCompressionType = CompressionType.Companion.fromString(qrCompression);
     }
 
     @Override
@@ -458,7 +460,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                 if (qrSignedResult != null && !qrSignedResult.isEmpty()) {
                     try {
                         log.info("Generating QR code for signed QR entry index {}.", i);
-                        signedQrCodes.add(pixelPass.generateQRData(qrSignedResult, "", qrCompression));
+                        signedQrCodes.add(pixelPass.generateQRData(qrSignedResult, "", qrCompressionType));
                         log.info("QR code generation successful for entry {}", i);
                     } catch (Exception e) {
                         log.error("Failed to generate QR code for signed QR entry index {}: {}", i, e.getMessage());

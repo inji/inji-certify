@@ -40,6 +40,7 @@ import io.mosip.certify.proof.ProofValidator;
 import io.mosip.certify.proof.ProofValidatorFactory;
 import io.mosip.certify.utils.LedgerUtils;
 import io.mosip.certify.vcformatters.VCFormatter;
+import io.mosip.pixelpass.shared.CompressionType;
 import io.mosip.pixelpass.PixelPass;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -147,6 +148,7 @@ public class CertifyIssuanceServiceImplTest {
         ReflectionTestUtils.setField(issuanceService, "servletPath", "/v1/certify");
         ReflectionTestUtils.setField(issuanceService, "defaultExpiryDuration", "P730D");
         ReflectionTestUtils.setField(issuanceService, "qrCompression", "zlib");
+        issuanceService.validateQrCompression();
 
         when(parsedAccessToken.getAccessTokenHash()).thenReturn(TEST_ACCESS_TOKEN_HASH);
 
@@ -1129,18 +1131,19 @@ public class CertifyIssuanceServiceImplTest {
     public void getCredential_QRDataPresent_CompressesWithZlibByDefault() throws Exception {
         issueCredentialWithClaim169Qr();
 
-        verify(pixelPass).generateQRData("signedQR1", "", "zlib");
-        verify(pixelPass).generateQRData("signedQR2", "", "zlib");
+        verify(pixelPass).generateQRData("signedQR1", "", CompressionType.ZLIB);
+        verify(pixelPass).generateQRData("signedQR2", "", CompressionType.ZLIB);
     }
 
     @Test
     public void getCredential_QRCompressionBrotli_CompressesWithBrotli() throws Exception {
         ReflectionTestUtils.setField(issuanceService, "qrCompression", "brotli");
+        issuanceService.validateQrCompression();
 
         issueCredentialWithClaim169Qr();
 
-        verify(pixelPass).generateQRData("signedQR1", "", "brotli");
-        verify(pixelPass).generateQRData("signedQR2", "", "brotli");
+        verify(pixelPass).generateQRData("signedQR1", "", CompressionType.BROTLI);
+        verify(pixelPass).generateQRData("signedQR2", "", CompressionType.BROTLI);
     }
 
     @Test
@@ -1196,7 +1199,7 @@ public class CertifyIssuanceServiceImplTest {
                 .thenReturn("signedQR1");
         when(mockW3CJsonLD.signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn("signedQR2");
-        String compression = (String) ReflectionTestUtils.getField(issuanceService, "qrCompression");
+        CompressionType compression = (CompressionType) ReflectionTestUtils.getField(issuanceService, "qrCompressionType");
         when(pixelPass.generateQRData(eq("signedQR1"), eq(""), eq(compression))).thenReturn("qrCodeData1");
         when(pixelPass.generateQRData(eq("signedQR2"), eq(""), eq(compression))).thenReturn("qrCodeData2");
         // Usual formatter mocks
