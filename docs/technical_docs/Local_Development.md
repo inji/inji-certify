@@ -18,7 +18,7 @@
     * Configure your Verifiable Credential types, scopes and other well-known attributes via the `/credential-configurations` API (stored in the `credential_config` table). Refer to [Credential_Issuer_Configuration.md](./Credential_Issuer_Configuration.md) for details, and to the [Credential Configuration collection](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json) for a sample of each format and data provider plugin.
     * Appropriately configure the `mosip.certify.authn.allowed-audiences` to allowed audiences such that it matches with the AuthZ token when the Credential issue request is made to Certify.
 6. (Mobile driving license) Run Certify in `DataProvider` mode with a data provider plugin. Certify builds the mDL and signs it with its own `CERTIFY_VC_SIGN_EC_R1` key, so no issuer key or certificate needs to be onboarded. The docker-compose `mock-mdl` profile ([certify-mock-mdl.properties](../../docker-compose/docker-compose-injistack/config/certify-mock-mdl.properties)) shows the CSV plugin settings. An ISO/IEC TS 23220 Photo ID is issued the same way; [Photo ID Support](./Photo_ID_Support.md) has its settings.
-7. Perform Authentication & VC Issuance to see if the Certify & AuthZ stack is working apprpriately. Look out for the Postman collections referred to in the main README.md of this project.
+7. Perform Authentication & VC Issuance to see if the Certify & AuthZ stack is working apprpriately. Look out for the Postman collections referred to in the main README.md of this project, and the [Postman collections README](../postman_collections/README.md) for the order to run them in.
    * Use the **Inji Certify Pre Auth Code** collection located at `docs/postman_collections/pre_authorization_code_flow/inji-certify-pre-auth-code.postman_collection.json` to test the "Credential Offer with Pre Authorization Code Flow". First add `FarmerCredential` from the [Credential Configuration collection](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json) (`ldp_vc` > Pre-Auth).
 
 
@@ -145,10 +145,12 @@ mvn clean install -Dgpg.skip=true
   - Update the `didUrl` field of the `credentialConfig` to have the same value as the above property to verify the VC.
 
 ## VC Issuance With Local Setup
-1. Add the configuration the flow issues from the [Credential Configuration collection](../postman_collections/credential_configuration/inji-certify-credential-configuration.postman_collection.json); the mock identity collection's description names it.
-2. Use the Postman collection and environment located at [Inji Certify Mock Collection](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity.postman_collection.json) and [Inji Certify Mock Environment](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity.postman_environment.json) to test the VC issuance flow.
-3. Locate the `8. Get Credential` POST request inside the VCI folder
-4. Send the VC request and the response will be the `MockVerifiableCredential` (the environment's default `configId`) as `ldp_vc` json.
+The `local` profile replaces access token validation with fixed test claims (`sub: user@inji.io`, `scope: sample_vc_ldp`, `client_id: demo-certify`), so this flow checks Certify alone and skips the collection's eSignet requests.
+
+1. Add the sample configuration [farmer-local-config.json](../../certify-service/src/main/resources/credential-configurations/farmer-local-config.json) with the `/credential-configurations` POST api endpoint; its `scope` is `sample_vc_ldp`.
+2. Use the Postman collection and environment located at [Inji Certify Mock Collection](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_collection.json) and [Inji Certify Mock Environment](../postman_collections/authorization_code_flow/data_provider_plugin/inji-certify-with-mock-identity-vci.postman_environment.json) to test the VC issuance flow. In the environment, set `certifyUrl` to `http://localhost:8090/v1/certify`, `audUrl` to `http://localhost:8090`, `configId` to `FarmerCredential` and `clientId` to `demo-certify`.
+3. Send `7. Nonce Endpoint`, then locate the `8. Get Credential` POST request inside the VCI folder and set its Authorization type to **No Auth**.
+4. Send the VC request and the response will be the `FarmerCredential` as `ldp_vc` json.
 5. Try verification with [Univerifier](https://univerifier.io)
 
 
@@ -175,11 +177,17 @@ To setup presentation requirement during issuance, follow the steps below:
    ```
 
 2. **Local VP Request Configuration:** `application-local.properties` points `mosip.certify.vp-request.config-file-url` to `vp_request_config-local.json`. This file contains hardcoded `clientId` and `nonce` values that match the sample DCQL VP token used by the Postman collection, so the embedded Inji Verify library's signature / domain / challenge checks pass without regenerating a VP for every run. Deployment configurations should continue to use `vp_request_config.json` (no hardcoded `clientId` / `nonce`).
-3. Import the [Presentation During Issuance VCI collection](../postman_collections/presentation_during_issuance_flow/inji-certify-presentation-during-issuance-vci.postman_collection.json) and the [respective environment](../postman_collections/presentation_during_issuance_flow/inji-certify-presentation-during-issuance-vci.postman_environment.json) to test the flow, running the requests in order:
-4. Use the `1. Discovery Endpoints Copy` folder to fetch the issuer and OAuth authorization-server metadata endpoints.
-5. Use `2.1 Auth request` to send the Interactive Authorization Request (IAR) and receive the `openid4vp_request` carrying the DCQL query.
-6. Use `3.1 Auth Request with VP (iae_post)` to submit the `vp_token` and obtain the authorization code.
-7. Use `4.1 Successful Token Exchange` to exchange the code for an access token, `5.1 Get Nonce` to fetch the `c_nonce`, and finally `6.1 Get Credential` to request the VC.
+3. **Credential Configuration:** Add [farmer-local-config.json](../../certify-service/src/main/resources/credential-configurations/farmer-local-config.json) (scope `sample_vc_ldp`) with the `/credential-configurations` POST API, and set `credentialConfigurationId` to `FarmerCredential` in the PDI environment. On the `local` profile, Certify ignores the real access token and uses fixed claims (`scope: sample_vc_ldp`, `sub: user@inji.io`), so PDI works locally only with `FarmerCredential`.
+
+   > **Note:**
+   > - The credential is issued for `user@inji.io`, not for the holder who presented the VP.
+   > - Outside the `local` profile, `3.1 Auth Request with VP (iae_post)` fails with "invalid client_id/domain", because the sample VP matches only `vp_request_config-local.json`.
+
+4. Import the [Presentation During Issuance VCI collection](../postman_collections/presentation_during_issuance_flow/inji-certify-presentation-during-issuance-vci.postman_collection.json) and the [respective environment](../postman_collections/presentation_during_issuance_flow/inji-certify-presentation-during-issuance-vci.postman_environment.json) to test the flow, running the requests in order:
+5. Use the `1. Discovery Endpoints Copy` folder to fetch the issuer and OAuth authorization-server metadata endpoints.
+6. Use `2.1 Auth request` to send the Interactive Authorization Request (IAR) and receive the `openid4vp_request` carrying the DCQL query.
+7. Use `3.1 Auth Request with VP (iae_post)` to submit the `vp_token` and obtain the authorization code.
+8. Use `4.1 Successful Token Exchange` to exchange the code for an access token, `5.1 Get Nonce` to fetch the `c_nonce`, and finally `6.1 Get Credential` to request the VC.
 
 ## Locally setting up CSV Plugin
 

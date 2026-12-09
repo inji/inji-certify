@@ -250,9 +250,10 @@ mosip.certify.authorization.url=https://<your-keycloak-host>/auth/realms/<your-r
 mosip.certify.authn.issuer-uri=${mosip.certify.authorization.url}
 mosip.certify.authn.jwk-set-uri=${mosip.certify.authorization.url}/protocol/openid-connect/certs
 
-# eSignet only
+# eSignet only: issuer-uri must equal the iss of the deployment's tokens (copy it from discovery or a decoded token).
+# The default issuer is the host from eSignet 1.8.0, and ${mosip.certify.authorization.url}/v1/esignet before it.
 mosip.certify.authorization.url=https://<your-esignet-host>
-mosip.certify.authn.issuer-uri=${mosip.certify.authorization.url}/v1/esignet
+mosip.certify.authn.issuer-uri=${mosip.certify.authorization.url}
 mosip.certify.authn.jwk-set-uri=${mosip.certify.authorization.url}/v1/esignet/oauth/.well-known/jwks.json
 ```
 
