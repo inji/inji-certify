@@ -100,3 +100,11 @@ DROP TABLE IF EXISTS certify.authorization_request_details;
 UPDATE certify.credential_config
 SET cryptographic_binding_methods_supported = ARRAY['did:jwk', 'did:key']
 WHERE credential_format = 'vc+sd-jwt';
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 5: Restore jwk binding method for mDL (mso_mdoc)
+-- Reverts: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+UPDATE certify.credential_config
+SET cryptographic_binding_methods_supported = ARRAY['jwk']
+WHERE credential_format = 'mso_mdoc';
