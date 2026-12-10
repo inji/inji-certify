@@ -40,7 +40,7 @@ Every collection that registers a client keeps the client the flow uses separate
 | `ENV Mock Identity DPoP` | `newDpopClientId` | `dpopClientId_candidate`, `dpop_privateKey_jwk_candidate`, `dpop_publicKey_jwk_candidate` | `dpopClientId`, `dpop_privateKey_jwk`, `dpop_publicKey_jwk` |
 | `ENV Sunbird Insurance` | `newClientId` | `clientId_candidate`, `privateKey_jwk_candidate`, `publicKey_jwk_candidate` | `clientId`, `privateKey_jwk`, `publicKey_jwk` |
 
-1. Set `newClientId` (`newDpopClientId`) to a client ID that isn't registered yet. On a hosted eSignet, such as collab or released, also set that deployment's `internalUrl` and `partnerSecret`.
+1. Set `newClientId` (`newDpopClientId`) to a client ID that isn't registered yet. On a hosted eSignet, such as collab or released, also set that deployment's `internalUrl` and `partnerSecret`. While `newClientId` (`newDpopClientId`) is empty, request 3 is not sent and fails its `newClientId is set` (`newDpopClientId is set`) test.
 2. Send `1. Authenticate (partner)`, `2. Get CSRF token` and `3. Create OIDC client`, in that order. Skip request 1 on a local eSignet container, which doesn't need a partner token. Send the requests one at a time, or turn on **Keep variable values** in the Collection Runner: otherwise the Runner discards the new client ID and key when the run ends, and eSignet keeps a client you no longer have the key for.
 3. Check that `clientId` (`dpopClientId`) now holds the new client ID. If it doesn't, request 3's test results and the Postman Console say why. A rejected registration leaves the previous client and key in place.
 
