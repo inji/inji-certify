@@ -184,7 +184,7 @@ To setup presentation requirement during issuance, follow the steps below:
    > - Outside the `local` profile, `3.1 Auth Request with VP (iae_post)` fails with "invalid client_id/domain", because the sample VP matches only `vp_request_config-local.json`.
 
 4. Import the [Presentation During Issuance VCI collection](../postman_collections/presentation_during_issuance_flow/inji-certify-presentation-during-issuance-vci.postman_collection.json) and the [respective environment](../postman_collections/presentation_during_issuance_flow/inji-certify-presentation-during-issuance-vci.postman_environment.json) to test the flow, running the requests in order:
-5. Use the `1. Discovery Endpoints Copy` folder to fetch Certify's credential issuer and OAuth authorization server metadata. `1.2` stores the IAR and token endpoints the later requests use.
+5. Use the `1. Discovery Endpoints Copy` folder to fetch Certify's credential issuer and OAuth authorization server metadata. `1.2` stores the IAR and token endpoints the later requests use, but only those on Certify. If Certify advertises them on another server, such as eSignet on port 8088 when the `Use certify as Auth Server` properties are still commented out, `1.2` keeps the Certify endpoints and fails a test that says to uncomment them.
 6. Use `2.1 Auth request` to send the Interactive Authorization Request (IAR) and receive the `openid4vp_request` carrying the DCQL query.
 7. Use `3.1 Auth Request with VP (iae_post)` to submit the `vp_token` and obtain the authorization code.
 8. Use `4.1 Successful Token Exchange` to exchange the code for an access token, `5.1 Get Nonce` to fetch the `c_nonce`, and finally `6.1 Get Credential` to request the VC.
