@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "acff4e4d-2fad-4f4e-98fe-86f452e747db",
 		"name": "Inji Certify Presentation During Issuance VCI",
-		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues FarmerCredential.\n\nBefore running it, add certify-service/src/main/resources/credential-configurations/farmer-local-config.json (scope sample_vc_ldp) with the /credential-configurations POST API. On the local profile, Certify ignores the access token and always uses scope sample_vc_ldp, so only FarmerCredential can be issued. The environment's credentialConfigurationId and authorization_details both name FarmerCredential. On the local profile, discovery advertises eSignet on port 8088 as the authorization server, so 1.2 fails and 2.1 to 4.1 fall back to the environment's iar_endpoint and token_endpoint, which point at Certify. To make 1.2 pass, enable the commented \"Use certify as Auth Server\" block in application-local.properties, as described under \"Setting up Presentation During Issuance\" in docs/technical_docs/Local_Development.md. Run the requests in order, 1.1 to 6.1.",
+		"description": "Presentation during issuance: the wallet presents a credential to Certify while it is being issued another. This collection issues FarmerCredential.\n\nBefore running it, add certify-service/src/main/resources/credential-configurations/farmer-local-config.json (scope sample_vc_ldp) with the /credential-configurations POST API. On the local profile, Certify ignores the access token and always uses scope sample_vc_ldp, so only FarmerCredential can be issued. The environment's credentialConfigurationId is FarmerCredential, and authorization_details takes its ID from it. Also enable the \"Use certify as Auth Server\" properties in application-local.properties, as described under \"Setting up Presentation During Issuance\" in docs/technical_docs/Local_Development.md. Without them, Certify's authorization server metadata, which 1.2 reads, advertises endpoints on port 8088: 1.2 then keeps the Certify endpoints for 2.1 and 4.1 and fails a test that says to uncomment them. Run the requests in order, 1.1 to 6.1.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "41350892"
 	},
@@ -28,7 +28,6 @@
 									"    pm.expect(jsonData).to.have.property('credential_endpoint');",
 									"    pm.expect(jsonData).to.have.property('nonce_endpoint');",
 									"",
-									"    pm.collectionVariables.set('authorization_server', jsonData.authorization_servers[0]);",
 									"    pm.collectionVariables.set('credential_endpoint', jsonData.credential_endpoint);",
 									"    pm.collectionVariables.set('nonce_endpoint', jsonData.nonce_endpoint);",
 									"});"
@@ -86,10 +85,33 @@
 									"    pm.expect(jsonData).to.have.property('issuer');",
 									"    pm.expect(jsonData).to.have.property('token_endpoint');",
 									"    pm.expect(jsonData).to.have.property('interactive_authorization_endpoint');",
+									"});",
 									"",
-									"    pm.environment.set('token_endpoint', jsonData.token_endpoint);",
-									"    pm.environment.set('iar_endpoint', jsonData.interactive_authorization_endpoint);",
-									"});"
+									"// Store an advertised endpoint only when it is on Certify. With application-local.properties as shipped,",
+									"// mosip.certify.authorization.url points at eSignet (port 8088), so the metadata advertises eSignet endpoints.",
+									"// The Certify fallbacks set before the request are then kept, so the run still works, and a failed test says what to fix.",
+									"// The '/' after certifyurl ends the match at a path boundary, so http://localhost:8090/v1/certify-other/... is not taken for Certify.",
+									"var certifyPrefix = pm.variables.get('certifyurl').replace(/\\/+$/, '') + '/';",
+									"var metadata = null;",
+									"try { metadata = pm.response.json(); } catch (e) { metadata = null; }",
+									"var notOnCertify = [];",
+									"[['interactive_authorization_endpoint', 'iar_endpoint'], ['token_endpoint', 'token_endpoint']].forEach(function (pair) {",
+									"    var advertised = metadata && metadata[pair[0]];",
+									"    if (typeof advertised !== 'string' || !advertised) {",
+									"        return;",
+									"    }",
+									"    if (advertised.indexOf(certifyPrefix) === 0) {",
+									"        pm.environment.set(pair[1], advertised);",
+									"    } else {",
+									"        notOnCertify.push(advertised);",
+									"    }",
+									"});",
+									"if (notOnCertify.length > 0) {",
+									"    pm.test('Authorization server endpoints are on Certify', function () {",
+									"        pm.expect.fail('Certify advertises ' + notOnCertify.join(' and ') +",
+									"            \": uncomment the 'Use certify as Auth Server' properties in application-local.properties\");",
+									"    });",
+									"}"
 								],
 								"type": "text/javascript"
 							}
@@ -104,13 +126,11 @@
 							}
 						],
 						"url": {
-							"raw": "{{authorization_server}}/v1/certify/.well-known/oauth-authorization-server",
+							"raw": "{{certifyurl}}/.well-known/oauth-authorization-server",
 							"host": [
-								"{{authorization_server}}"
+								"{{certifyurl}}"
 							],
 							"path": [
-								"v1",
-								"certify",
 								".well-known",
 								"oauth-authorization-server"
 							]
@@ -621,10 +641,6 @@
 		},
 		{
 			"key": "c_nonce_expires_in",
-			"value": ""
-		},
-		{
-			"key": "authorization_server",
 			"value": ""
 		},
 		{
