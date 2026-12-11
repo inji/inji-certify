@@ -177,10 +177,19 @@
 									"});",
 									"",
 									"var id = body && body.response && body.response.id;",
+									"// One condition decides both the test and what is stored: HTTP 200, no errors and a policy ID.",
+									"var created = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
+									"              typeof id === 'string' && id !== '';",
 									"pm.test('policy created', function () {",
-									"    pm.expect(id).to.be.a('string').and.not.be.empty;",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(id, JSON.stringify(body && body.response)).to.be.a('string').and.not.be.empty;",
+									"    pm.expect(created, 'the response carries errors').to.equal(true);",
 									"});",
-									"if (id) pm.environment.set('policyId', id);"
+									"if (created) {",
+									"    pm.environment.set('policyId', id);",
+									"} else {",
+									"    pm.environment.unset('policyId');",
+									"}"
 								]
 							}
 						}
@@ -451,10 +460,19 @@
 									"});",
 									"",
 									"var key = body && body.response && body.response.mappingkey;",
+									"// One condition decides both the test and what is stored: HTTP 200, no errors and a mapping key.",
+									"var mapped = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
+									"             typeof key === 'string' && key !== '';",
 									"pm.test('mapping requested', function () {",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
 									"    pm.expect(key, JSON.stringify(body && body.response)).to.be.a('string').and.not.be.empty;",
+									"    pm.expect(mapped, 'the response carries errors').to.equal(true);",
 									"});",
-									"if (key) pm.environment.set('mappingKey', key);"
+									"if (mapped) {",
+									"    pm.environment.set('mappingKey', key);",
+									"} else {",
+									"    pm.environment.unset('mappingKey');",
+									"}"
 								]
 							}
 						}
@@ -692,7 +710,7 @@
 									"",
 									"var errors = (body && body.errors) || [];",
 									"var response = (body && body.response) || {};",
-									"var registered = pm.response.code === 200 && errors.length === 0 &&",
+									"var registered = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
 									"                 response.status === 'ACTIVE' && typeof response.clientId === 'string' && response.clientId !== '';",
 									"// A definite no: refused (4xx) or answered 200 with errors. The client registered before is still the",
 									"// one whose key is in the environment.",
@@ -739,6 +757,10 @@
 									"    pm.expect(JSON.stringify(errors), hint(errors)).to.equal('[]');",
 									"    pm.expect(response.status).to.equal('ACTIVE');",
 									"    pm.expect(response.clientId).to.be.a('string').and.not.be.empty;",
+									"    // The same condition that promotes the key above, so a passing test always means clientId and",
+									"    // privateKey_jwk now hold the new client.",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(registered).to.equal(true);",
 									"});"
 								]
 							}
@@ -800,11 +822,21 @@
 									"// eSignet 1.8 (Spring Security 6, BREACH protection) puts the RAW token in the",
 									"// XSRF-TOKEN cookie and the MASKED token in the response body. X-XSRF-TOKEN must",
 									"// carry the body value; sending the cookie value gives 403 Forbidden.",
-									"var body = pm.response.json();",
+									"var body = null;",
+									"try { body = pm.response.json(); } catch (e) { body = null; }",
+									"var token = body && body.token;",
+									"// One condition decides both the test and what is stored.",
+									"var returned = pm.response.code === 200 && typeof token === 'string' && token !== '';",
 									"pm.test('csrf token returned', function () {",
-									"    pm.expect(body.token).to.be.a('string');",
+									"    pm.expect(body, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(token).to.be.a('string').and.not.be.empty;",
 									"});",
-									"pm.environment.set('csrf_token', body.token);"
+									"if (returned) {",
+									"    pm.environment.set('csrf_token', token);",
+									"} else {",
+									"    pm.environment.unset('csrf_token');",
+									"}"
 								]
 							}
 						}
@@ -868,8 +900,14 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"var jsonData = pm.response.json();",
-									"var errors = jsonData.errors || [];",
+									"var jsonData = null;",
+									"try { jsonData = pm.response.json(); } catch (e) { jsonData = null; }",
+									"var errors = (jsonData && jsonData.errors) || [];",
+									"var details = (jsonData && jsonData.response) || null;",
+									"var transactionId = details && details.transactionId;",
+									"// One condition decides both the tests and what is stored: HTTP 200, no errors and a transaction ID.",
+									"var opened = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
+									"             typeof transactionId === 'string' && transactionId !== '';",
 									"",
 									"pm.test('no errors', function () {",
 									"    var text = JSON.stringify(errors);",
@@ -879,25 +917,36 @@
 									"    } else if (/invalid_client/.test(text)) {",
 									"        hint = 'clientId is not registered in the eSignet in authServerUrl';",
 									"    }",
+									"    pm.expect(jsonData, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
 									"    pm.expect(JSON.stringify(errors), hint).to.equal('[]');",
 									"});",
 									"",
-									"if (jsonData.response) {",
-									"    pm.test('transactionId returned', function () {",
-									"        pm.expect(jsonData.response.transactionId).to.be.a('string');",
-									"    });",
+									"pm.test('transactionId returned', function () {",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(transactionId, JSON.stringify(errors)).to.be.a('string').and.not.be.empty;",
+									"    pm.expect(opened, 'the response carries errors').to.equal(true);",
+									"});",
+									"",
+									"if (details) {",
 									"",
 									"    pm.test('OTP login offered', function () {",
-									"        var factors = [].concat.apply([], jsonData.response.authFactors || []);",
+									"        var factors = [].concat.apply([], details.authFactors || []);",
 									"        pm.expect(factors.some(function (f) { return f.type === 'OTP'; }), 'the client or acrValues does not allow OTP').to.equal(true);",
 									"    });",
 									"",
+									"}",
+									"",
+									"if (opened) {",
 									"    // oauth-details-hash = base64url, no padding, of SHA-256 over the response object.",
-									"    var sha256Hash = CryptoJS.SHA256(JSON.stringify(jsonData.response));",
+									"    var sha256Hash = CryptoJS.SHA256(JSON.stringify(details));",
 									"    var b64u = sha256Hash.toString(CryptoJS.enc.Base64).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
-									"    pm.environment.set('transaction_id', jsonData.response.transactionId);",
-									"    pm.environment.set('oauth_details_key', jsonData.response.transactionId);",
+									"    pm.environment.set('transaction_id', transactionId);",
+									"    pm.environment.set('oauth_details_key', transactionId);",
 									"    pm.environment.set('oauth_details_hash', b64u);",
+									"} else {",
+									"    pm.environment.unset('transaction_id');",
+									"    pm.environment.unset('oauth_details_key');",
+									"    pm.environment.unset('oauth_details_hash');",
 									"}"
 								]
 							}
@@ -974,14 +1023,18 @@
 									"try { jsonData = pm.response.json(); } catch (e) { jsonData = null; }",
 									"var errors = (jsonData && jsonData.errors) || [];",
 									"var r = (jsonData && jsonData.response) || null;",
-									"// eSignet answers a refused request with HTTP 200 and an errors array, so only a response",
-									"// without errors confirms that the OTP went out.",
-									"var sent = pm.response.code === 200 && errors.length === 0 && r !== null;",
+									"var isObject = r !== null && typeof r === 'object' && !Array.isArray(r);",
+									"// eSignet answers a refused request with HTTP 200 and an errors array, so only HTTP 200 with no",
+									"// errors and a response object confirms that the OTP went out. The test and the Console message",
+									"// below both go by this one value.",
+									"var sent = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 && isObject;",
 									"",
 									"pm.test('OTP sent', function () {",
 									"    pm.expect(jsonData, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"    pm.expect(pm.response.code, 'the OTP request returned an HTTP error').to.equal(200);",
 									"    pm.expect(JSON.stringify(errors), 'eSignet or IDA refused to send the OTP - check individual_id').to.equal('[]');",
-									"    pm.expect(r, 'the response confirms no OTP').to.be.an('object');",
+									"    pm.expect(isObject, 'the response confirms no OTP: ' + JSON.stringify(r)).to.equal(true);",
+									"    pm.expect(sent).to.equal(true);",
 									"});",
 									"",
 									"if (sent) {",
@@ -1124,14 +1177,29 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"var jsonData = pm.response.json();",
+									"var jsonData = null;",
+									"try { jsonData = pm.response.json(); } catch (e) { jsonData = null; }",
+									"var errors = (jsonData && jsonData.errors) || [];",
+									"var code = jsonData && jsonData.response && jsonData.response.code;",
+									"// One condition decides both the tests and what is stored: HTTP 200, no errors and a code.",
+									"var issued = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
+									"             typeof code === 'string' && code !== '';",
+									"",
 									"pm.test('no errors', function () {",
-									"    pm.expect(jsonData.errors, JSON.stringify(jsonData.errors)).to.eql([]);",
+									"    pm.expect(jsonData, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"    pm.expect(JSON.stringify(errors)).to.equal('[]');",
 									"});",
 									"pm.test('code returned', function () {",
-									"    pm.expect(jsonData.response && jsonData.response.code).to.be.a('string');",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(code, JSON.stringify(errors)).to.be.a('string').and.not.be.empty;",
+									"    pm.expect(issued, 'the response carries errors').to.equal(true);",
 									"});",
-									"if (jsonData.response) pm.collectionVariables.set('code', jsonData.response.code);"
+									"// A code from an earlier login is cleared, so 6. Get Tokens V2 never exchanges it for this run.",
+									"if (issued) {",
+									"    pm.collectionVariables.set('code', code);",
+									"} else {",
+									"    pm.collectionVariables.unset('code');",
+									"}"
 								]
 							}
 						}
@@ -1220,9 +1288,12 @@
 									"    var hint = jsonData.error === 'invalid_client'",
 									"        ? 'eSignet does not accept the client assertion: privateKey_jwk is not the key registered for clientId'",
 									"        : JSON.stringify(jsonData);",
+									"    pm.expect(pm.response.code, hint).to.equal(200);",
 									"    pm.expect(jsonData.access_token, hint).to.be.a('string').and.not.be.empty;",
 									"});",
-									"if (typeof jsonData.access_token === 'string' && jsonData.access_token) pm.environment.set('access_token', jsonData.access_token);"
+									"// The same condition as the test: HTTP 200 and a token. The pre-request already cleared access_token.",
+									"var issued = pm.response.code === 200 && typeof jsonData.access_token === 'string' && jsonData.access_token !== '';",
+									"if (issued) pm.environment.set('access_token', jsonData.access_token);"
 								]
 							}
 						}
@@ -1292,11 +1363,22 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"var response = pm.response.json();",
+									"var response = null;",
+									"try { response = pm.response.json(); } catch (e) { response = null; }",
+									"var nonce = response && response.c_nonce;",
+									"// One condition decides both the test and what is stored.",
+									"var issued = pm.response.code === 200 && typeof nonce === 'string' && nonce !== '';",
 									"pm.test('c_nonce issued', function () {",
-									"    pm.expect(response.c_nonce).to.be.a('string');",
+									"    pm.expect(response, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(nonce).to.be.a('string').and.not.be.empty;",
 									"});",
-									"pm.environment.set('c_nonce', response.c_nonce);"
+									"// A nonce from an earlier run is cleared, so 8. Get Credential never signs a proof over it.",
+									"if (issued) {",
+									"    pm.environment.set('c_nonce', nonce);",
+									"} else {",
+									"    pm.environment.unset('c_nonce');",
+									"}"
 								]
 							}
 						}
