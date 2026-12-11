@@ -49,7 +49,7 @@ The `_candidate` variables aren't in the environment before you send request 3. 
 
 ### Registering a MOSIP ID client
 
-`ENV MOSIP ID` ships no client. Set `clientId`, `privateKey_jwk` and `redirectionUrl` to a client registered for the eSignet in `authServerUrl`, or register one with the `OIDC Client Mgmt (MOSIP)` folder.
+`ENV MOSIP ID` ships no client. Set `clientId`, `privateKey_jwk` and `redirectionUrl` to a client that was registered through MOSIP partner management for the eSignet in `authServerUrl`, or register one with the `OIDC Client Mgmt (MOSIP)` folder.
 
 That folder registers the client through MOSIP partner management, not through eSignet's client API. When Certify asks IDA for the holder's data, IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused. Partner management creates a client only for a policy that is mapped to the partner and approved, so the folder:
 

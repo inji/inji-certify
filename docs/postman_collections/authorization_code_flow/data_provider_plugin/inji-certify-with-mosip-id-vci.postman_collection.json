@@ -8,7 +8,7 @@
 	"item": [
 		{
 			"name": "OIDC Client Mgmt (MOSIP)",
-			"description": "Registers an OIDC client for this flow through MOSIP partner management, and stores its ID and key in clientId, privateKey_jwk and publicKey_jwk. Skip this folder when the environment already holds a client registered for the eSignet in authServerUrl.\n\nPartner management, not eSignet's own client API: IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused when Certify asks IDA for the holder's data.\n\nPartner management creates a client only for a policy that is mapped to its partner and approved, so the folder gets a token (1), creates a policy in the policy group (2), reads that group's ID from the policy (3), publishes the policy (4), maps it to the partner and approves the mapping (5, 6), then creates the client (7). Send them in order.\n\nSet first, in your environment: internalUrl, partnerSecret, partnerId (an existing Auth_Partner, which becomes the client's relying party), policyGroupName (an existing, active policy group) and redirectionUrl (the client's redirect URI).\n\nThe mosip-pms-client account needs a role each call allows: PARTNER_ADMIN covers all of them. 1. Authenticate (partner) logs the roles the token carries in the Postman Console.",
+			"description": "Registers an OIDC client for this flow through MOSIP partner management, and stores its ID and key in clientId, privateKey_jwk and publicKey_jwk. Skip this folder when the environment already holds a client that was registered through partner management for the eSignet in authServerUrl.\n\nPartner management, not eSignet's own client API: IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused when Certify asks IDA for the holder's data.\n\nPartner management creates a client only for a policy that is mapped to its partner and approved, so the folder gets a token (1), creates a policy in the policy group (2), reads that group's ID from the policy (3), publishes the policy (4), maps it to the partner and approves the mapping (5, 6), then creates the client (7). Send them in order.\n\nSet first, in your environment: internalUrl, partnerSecret, partnerId (an existing Auth_Partner, which becomes the client's relying party), policyGroupName (an existing, active policy group) and redirectionUrl (the client's redirect URI).\n\nThe mosip-pms-client account needs a role each call allows: PARTNER_ADMIN covers all of them. 1. Authenticate (partner) logs the roles the token carries in the Postman Console.",
 			"item": [
 				{
 					"name": "1. Authenticate (partner)",
@@ -128,6 +128,13 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
+									"// Cleared first, before a missing variable can skip the request (nothing after skipRequest() runs):",
+									"// the policy of an earlier run must not reach 3. Get policy group, 4. Publish policy or",
+									"// 5. Map policy to partner when this request is not sent.",
+									"pm.environment.unset('policyId');",
+									"pm.environment.unset('policyGroupId');",
+									"pm.environment.unset('policyName');",
+									"",
 									"var missing = [];",
 									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
 									"if (!pm.environment.get('authToken')) missing.push('authToken');",
@@ -139,12 +146,12 @@
 									"    pm.execution.skipRequest();",
 									"}",
 									"",
-									"// A policy name is unique, so each run creates its own.",
-									"var t = new Date().toISOString().replace(/[-:]/g, '').replace(/\\..*/, '');",
-									"pm.environment.set('policyName', 'mosip-id-vci-' + t);",
-									"pm.environment.unset('policyId');",
-									"// The group ID belongs to the policy: 3. Get policy group reads it again for the new one.",
-									"pm.environment.unset('policyGroupId');"
+									"if (!missing.length) {",
+									"    // A policy name is unique within its group, so each send creates its own: the time keeps the",
+									"    // names readable and sortable, the random suffix keeps two sends in the same second apart.",
+									"    var t = new Date().toISOString().replace(/[-:]/g, '').replace(/\\..*/, '');",
+									"    pm.environment.set('policyName', 'mosip-id-vci-' + t + '-' + CryptoJS.lib.WordArray.random(4).toString());",
+									"}"
 								]
 							}
 						},
@@ -228,7 +235,7 @@
 								"policies"
 							]
 						},
-						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>, stored in policyName), and stores its ID in policyId.\n\nThe policy group must already exist and be active; this folder does not create one. Partner management finds the group by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created. It does create a policy in an inactive group, but 3. Get policy group then stops the run, because a policy can only be published in an active group.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
+						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>-<random>, stored in policyName), and stores its ID in policyId.\n\nThe policy group must already exist and be active; this folder does not create one. Partner management finds the group by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created. It does create a policy in an inactive group, but 3. Get policy group then stops the run, because a policy can only be published in an active group.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
 					},
 					"response": []
 				},
@@ -290,11 +297,17 @@
 									"pm.test('the policy group is active', function () {",
 									"    pm.expect(policy.policyGroupStatus, 'a policy can be published only in an active group').to.equal(true);",
 									"});",
-									"// The ID is kept only when every check above holds, so 4. Publish policy stops (policyGroupId is",
-									"// empty) rather than publishing in an inactive group or in one other than policyGroupName.",
-									"var usable = typeof policy.policyGroupId === 'string' && policy.policyGroupId !== '' &&",
+									"// The ID is kept only when the lookup itself succeeded (HTTP 200, no errors) and every check above",
+									"// holds, so 4. Publish policy stops (policyGroupId is empty) rather than publishing in an inactive",
+									"// group or in one other than policyGroupName.",
+									"var usable = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
+									"             typeof policy.policyGroupId === 'string' && policy.policyGroupId !== '' &&",
 									"             policy.policyGroupName === pm.environment.get('policyGroupName') &&",
 									"             policy.policyGroupStatus === true;",
+									"pm.test('the policy group lookup succeeded', function () {",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
+									"    pm.expect(usable, 'one of the checks above failed, so policyGroupId is not stored').to.equal(true);",
+									"});",
 									"if (usable) {",
 									"    pm.environment.set('policyGroupId', policy.policyGroupId);",
 									"} else {",
@@ -419,18 +432,23 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
+									"// Cleared first, before a missing variable can skip the request: a mapping from an earlier run",
+									"// must not reach 6. Approve policy mapping when this request is not sent.",
+									"pm.environment.unset('mappingKey');",
+									"",
 									"var missing = [];",
 									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
 									"if (!pm.environment.get('authToken')) missing.push('authToken');",
 									"if (!pm.environment.get('partnerId')) missing.push('partnerId');",
 									"if (!pm.environment.get('policyName')) missing.push('policyName');",
+									"// policyName is set before 2. Create policy is sent; policyId only when it succeeded.",
+									"if (!pm.environment.get('policyId')) missing.push('policyId');",
 									"if (missing.length) {",
 									"    pm.test('required variables are set', function () {",
 									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
 									"    });",
 									"    pm.execution.skipRequest();",
-									"}",
-									"pm.environment.unset('mappingKey');"
+									"}"
 								]
 							}
 						},
@@ -712,13 +730,15 @@
 									"var response = (body && body.response) || {};",
 									"var registered = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
 									"                 response.status === 'ACTIVE' && typeof response.clientId === 'string' && response.clientId !== '';",
-									"// A definite no: refused (4xx) or answered 200 with errors. The client registered before is still the",
-									"// one whose key is in the environment.",
-									"var rejected = !registered && ((pm.response.code >= 400 && pm.response.code < 500) ||",
-									"                               (pm.response.code === 200 && errors.length > 0));",
+									"// A definite no needs partner management's own word for it: a JSON body with an errors array, on",
+									"// HTTP 200 or a 4xx. The client registered before is then still the one whose key is in the",
+									"// environment. A 4xx without such a body (an HTML page from a gateway, say) proves nothing.",
+									"var refusedByErrors = body !== null && Array.isArray(errors) && errors.length > 0;",
+									"var rejected = !registered && refusedByErrors &&",
+									"               (pm.response.code === 200 || (pm.response.code >= 400 && pm.response.code < 500));",
 									"",
 									"// Settle the candidate: promote it on a confirmed registration, drop it on a definite rejection.",
-									"// Anything else (a 5xx, a body that is not JSON) leaves the outcome unknown, so the candidate is",
+									"// Anything else (a 5xx, a body that is not JSON or carries no errors) leaves the outcome unknown, so the candidate is",
 									"// kept, and the next send sets it aside in the *_unconfirmed variables.",
 									"if (registered) {",
 									"    pm.environment.set('privateKey_jwk', candidatePrivateKey);",
@@ -910,9 +930,14 @@
 									"var errors = (jsonData && jsonData.errors) || [];",
 									"var details = (jsonData && jsonData.response) || null;",
 									"var transactionId = details && details.transactionId;",
+									"var factors = [].concat.apply([], (details && details.authFactors) || []);",
+									"var otpOffered = factors.some(function (f) { return f && f.type === 'OTP'; });",
 									"// One condition decides both the tests and what is stored: HTTP 200, no errors and a transaction ID.",
 									"var opened = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
 									"             typeof transactionId === 'string' && transactionId !== '';",
+									"// This flow logs in with an OTP, so a transaction that does not offer one is not kept either:",
+									"// 3. Send OTP then stops instead of asking for an OTP the transaction cannot use.",
+									"var usable = opened && otpOffered;",
 									"",
 									"pm.test('no errors', function () {",
 									"    var text = JSON.stringify(errors);",
@@ -933,15 +958,12 @@
 									"});",
 									"",
 									"if (details) {",
-									"",
 									"    pm.test('OTP login offered', function () {",
-									"        var factors = [].concat.apply([], details.authFactors || []);",
-									"        pm.expect(factors.some(function (f) { return f.type === 'OTP'; }), 'the client or acrValues does not allow OTP').to.equal(true);",
+									"        pm.expect(otpOffered, 'the client or acrValues does not allow OTP').to.equal(true);",
 									"    });",
-									"",
 									"}",
 									"",
-									"if (opened) {",
+									"if (usable) {",
 									"    // oauth-details-hash = base64url, no padding, of SHA-256 over the response object.",
 									"    var sha256Hash = CryptoJS.SHA256(JSON.stringify(details));",
 									"    var b64u = sha256Hash.toString(CryptoJS.enc.Base64).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
@@ -997,6 +1019,10 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
+									"// An OTP from an earlier run is never valid for this one. Cleared first, before a missing variable",
+									"// can skip the request, so that 4. Authenticate User stops until the new OTP is set.",
+									"pm.environment.unset('otp');",
+									"",
 									"var missing = [];",
 									"if (!pm.environment.get('individual_id')) missing.push('individual_id');",
 									"if (missing.length) {",
@@ -1011,11 +1037,7 @@
 									"        pm.expect.fail('Send 2. Authorize / OAuthdetails request V2 first, and check that it passes.');",
 									"    });",
 									"    pm.execution.skipRequest();",
-									"}",
-									"",
-									"// An OTP from an earlier run is never valid for this one: clear it, so that",
-									"// 4. Authenticate User stops until the new OTP is set.",
-									"pm.environment.unset('otp');"
+									"}"
 								]
 							}
 						},
@@ -1116,17 +1138,22 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"var jsonData = pm.response.json();",
-									"var errors = jsonData.errors || [];",
+									"// An OTP works once. Cleared before the response is read, so an unreadable response cannot leave",
+									"// it in place for the next send.",
+									"pm.environment.unset('otp');",
+									"",
+									"var jsonData = null;",
+									"try { jsonData = pm.response.json(); } catch (e) { jsonData = null; }",
+									"var errors = (jsonData && jsonData.errors) || [];",
 									"pm.test('authenticated', function () {",
 									"    var text = JSON.stringify(errors);",
 									"    var hint = /IDA-OTA-004/.test(text)",
 									"        ? 'the OTP is wrong or has expired - send 3. Send OTP again rather than retrying: repeated wrong OTPs lock the UIN'",
 									"        : 'authentication failed';",
+									"    pm.expect(jsonData, 'no JSON body (HTTP ' + pm.response.code + ') - send 3. Send OTP again').to.not.equal(null);",
+									"    pm.expect(pm.response.code, 'HTTP status').to.equal(200);",
 									"    pm.expect(text, hint).to.equal('[]');",
-									"});",
-									"// An OTP works once.",
-									"pm.environment.unset('otp');"
+									"});"
 								]
 							}
 						}
@@ -1423,7 +1450,17 @@
 									"    pm.execution.skipRequest();",
 									"}",
 									"",
-									"if (hasToken) {",
+									"// Certify checks the nonce in the proof, and 7. Nonce Endpoint clears c_nonce when it fails. Without",
+									"// one, no holder key is generated and no proof is signed.",
+									"var hasNonce = !!pm.environment.get('c_nonce');",
+									"if (hasToken && !hasNonce) {",
+									"    pm.test('a c_nonce is set', function () {",
+									"        pm.expect.fail('Send 7. Nonce Endpoint first, and check that it passes.');",
+									"    });",
+									"    pm.execution.skipRequest();",
+									"}",
+									"",
+									"if (hasToken && hasNonce) {",
 									"    // A fresh holder key pair per run; the proof JWT binds the credential to it.",
 									"    var keyPair = pmlib.rs.KEYUTIL.generateKeypair('RSA', 2048);",
 									"    var jwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);",
@@ -1450,7 +1487,7 @@
 									"",
 									"    // The expected format is the requested configuration's format in the issuer metadata; the tests read it.",
 									"    // It starts empty and stays empty unless the metadata is read and names a format, so a failed or",
-									"    // malformed metadata response fails the test 'configId is in the issuer metadata', not skips it.",
+									"    // malformed metadata response fails the test 'configId is an ldp_vc configuration in the issuer metadata'.",
 									"    pm.variables.set('expectedCredentialFormat', '');",
 									"    pm.sendRequest(pm.variables.replaceIn('{{certifyUrl}}/.well-known/openid-credential-issuer'), (err, res) => {",
 									"        var format = '';",
@@ -1493,8 +1530,11 @@
 									"",
 									"// The format comes from the configuration requested (issuer metadata, read by the pre-request), not from the response.",
 									"var expectedFormat = pm.variables.get('expectedCredentialFormat');",
-									"pm.test('configId is in the issuer metadata', function () {",
+									"pm.test('configId is an ldp_vc configuration in the issuer metadata', function () {",
 									"    pm.expect(expectedFormat, 'format of ' + pm.variables.get('configId') + ' in the issuer metadata').to.be.a('string').and.not.be.empty;",
+									"    // This collection checks ldp_vc credentials only. With any other format the two checks below are",
+									"    // skipped, so the format itself has to fail the run.",
+									"    pm.expect(expectedFormat, pm.variables.get('configId') + ' is not an ldp_vc configuration').to.equal('ldp_vc');",
 									"});",
 									"",
 									"// ldp_vc only: a signed W3C credential whose subject is the holder.",
