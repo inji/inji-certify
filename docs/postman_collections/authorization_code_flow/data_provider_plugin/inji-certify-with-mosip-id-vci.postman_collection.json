@@ -972,13 +972,26 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"var jsonData = pm.response.json();",
+									"var jsonData = null;",
+									"try { jsonData = pm.response.json(); } catch (e) { jsonData = null; }",
+									"var errors = (jsonData && jsonData.errors) || [];",
+									"var r = (jsonData && jsonData.response) || null;",
+									"// eSignet answers a refused request with HTTP 200 and an errors array, so only a response",
+									"// without errors confirms that the OTP went out.",
+									"var sent = pm.response.code === 200 && errors.length === 0 && r !== null;",
+									"",
 									"pm.test('OTP sent', function () {",
-									"    pm.expect(JSON.stringify(jsonData.errors || []), 'eSignet or IDA refused to send the OTP - check individual_id').to.equal('[]');",
+									"    pm.expect(jsonData, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"    pm.expect(JSON.stringify(errors), 'eSignet or IDA refused to send the OTP - check individual_id').to.equal('[]');",
+									"    pm.expect(r, 'the response confirms no OTP').to.be.an('object');",
 									"});",
-									"var r = jsonData.response || {};",
-									"console.log('OTP sent to ' + [r.maskedEmail, r.maskedMobile].filter(Boolean).join(' and ') +",
-									"    '. Set otp in the environment, then send 4. Authenticate User.');"
+									"",
+									"if (sent) {",
+									"    console.log('OTP sent to ' + [r.maskedEmail, r.maskedMobile].filter(Boolean).join(' and ') +",
+									"        '. Set otp in the environment, then send 4. Authenticate User.');",
+									"} else {",
+									"    console.warn('No OTP was sent. Fix the error above and send 3. Send OTP again before 4. Authenticate User.');",
+									"}"
 								]
 							}
 						}
