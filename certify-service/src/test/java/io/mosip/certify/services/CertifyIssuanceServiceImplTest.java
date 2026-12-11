@@ -1,5 +1,6 @@
 package io.mosip.certify.services;
 
+import io.mosip.certify.core.spi.PublicKeyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.ECDSASigner;
@@ -101,6 +102,9 @@ public class CertifyIssuanceServiceImplTest {
 
     @Mock
     private VelocityEnvConfig velocityEnvConfig;
+
+    @Mock
+    private PublicKeyService publicKeyService;
 
     @InjectMocks
     private CertifyIssuanceServiceImpl issuanceService;
@@ -1123,8 +1127,17 @@ public class CertifyIssuanceServiceImplTest {
     public void getCredential_QRDataPresent_Claim169ValuesAdded() throws Exception {
         W3CJsonLD mockW3CJsonLD = issueCredentialWithClaim169Qr();
 
-        verify(mockW3CJsonLD).signQRData(eq("mappedData1"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL));
-        verify(mockW3CJsonLD).signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL));
+        verify(mockW3CJsonLD).signQRData(eq("mappedData1"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL), isNull());
+        verify(mockW3CJsonLD).signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL), isNull());
+    }
+
+    @Test
+    public void getCredential_QRDataPresent_PinsX5uToSigningCertificate() throws Exception {
+        when(publicKeyService.getSigningCertificateThumbprint(any(), any())).thenReturn(Optional.of("thumb-1"));
+
+        W3CJsonLD mockW3CJsonLD = issueCredentialWithClaim169Qr();
+
+        verify(mockW3CJsonLD).signQRData(eq("mappedData1"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL), eq("thumb-1"));
     }
 
     @Test
@@ -1195,9 +1208,9 @@ public class CertifyIssuanceServiceImplTest {
         when(pixelPass.getMappedData(eq(qrData2), anyMap(), anyMap(), eq(true))).thenReturn(mappedData2);
 
         // Mock signQRData to return signed QR strings
-        when(mockW3CJsonLD.signQRData(eq("mappedData1"), anyString(), anyString(), anyString(), anyString(), any()))
+        when(mockW3CJsonLD.signQRData(eq("mappedData1"), anyString(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn("signedQR1");
-        when(mockW3CJsonLD.signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), any()))
+        when(mockW3CJsonLD.signQRData(eq("mappedData2"), anyString(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn("signedQR2");
         CompressionType compression = (CompressionType) ReflectionTestUtils.getField(issuanceService, "qrCompressionType");
         when(pixelPass.generateQRData(eq("signedQR1"), eq(""), eq(compression))).thenReturn("qrCodeData1");

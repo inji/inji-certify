@@ -112,23 +112,13 @@ public abstract class Credential{
     }
 
     /*
-     * Signs the QR data payload using CWT signature
-     * @param payload The QR data payload to be signed
-     * @param qrSignAlgorithm The QR signing algorithm
-     * @param appID Application ID for key retrieval
-     * @param refID Reference ID for key retrieval
-     * @param didUrl DID URL of the issuer
-     */
-    public String signQRData(String payload, String qrSignAlgorithm, String appID, String refID, String didUrl) {
-        return signQRData(payload, qrSignAlgorithm, appID, refID, didUrl, null);
-    }
-
-    /*
      * RFC 9360: x5u must be paired with x5t in the protected header so the fetched cert is
-     * integrity protected. certificateUrl is built here as x5uBaseUrl?applicationId=..&referenceId=..
+     * integrity protected. certificateUrl is x5uBaseUrl?applicationId=..&referenceId=..&x5t=..
+     * where x5t pins one certificate, so QRs keep verifying after key rotation.
      * x5c is only a fallback when no x5u base URL is available.
      */
-    public String signQRData(String payload, String qrSignAlgorithm, String appID, String refID, String didUrl, String x5uBaseUrl) {
+    public String signQRData(String payload, String qrSignAlgorithm, String appID, String refID,
+                             String didUrl, String x5uBaseUrl, String certThumbprint) {
         CWTSignRequestDto cwtSignRequestDto = new CWTSignRequestDto();
         cwtSignRequestDto.setClaim169Payload(payload);
         cwtSignRequestDto.setApplicationId(appID);
@@ -138,7 +128,7 @@ public abstract class Credential{
 
         Map<String, Object> protectedHeaders = new HashMap<>();
         if (StringUtils.hasText(x5uBaseUrl)) {
-            protectedHeaders.put("certificateUrl", buildX5uUrl(x5uBaseUrl, appID, refID));
+            protectedHeaders.put("certificateUrl", buildX5uUrl(x5uBaseUrl, appID, refID, certThumbprint));
             protectedHeaders.put("includeCertificateHash", true);
         } else {
             protectedHeaders.put("x5c", true);
@@ -152,11 +142,14 @@ public abstract class Credential{
         return coseSignResponseDto.getSignedData();
     }
 
-    private static String buildX5uUrl(String baseUrl, String appID, String refID) {
+    private static String buildX5uUrl(String baseUrl, String appID, String refID, String certThumbprint) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl)
                 .queryParam(Constants.APPLICATION_ID, appID);
         if (StringUtils.hasText(refID)) {
             builder.queryParam(Constants.REFERENCE_ID, refID);
+        }
+        if (StringUtils.hasText(certThumbprint)) {
+            builder.queryParam(Constants.X5T, certThumbprint);
         }
         return builder.build().encode().toUriString();
     }

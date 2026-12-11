@@ -469,18 +469,144 @@ public class PublicKeyServiceImplTest {
 
 
 
+    @Test
+    public void testGetCertificate_UsesReadOnlyLookup_NeverCreatesKey() throws Exception {
+        String pem = generateRsaSelfSignedPem("CN=qr", LocalDateTime.now().plusDays(30));
+        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))
+                .thenReturn(buildAllCertificatesDto("kid1", pem, LocalDateTime.now().plusDays(30)));
+
+        Optional<io.mosip.certify.core.dto.PublicCertificateDTO> result =
+                jwksService.getCertificate("APP1", "REF1", null, null);
+
+        assertTrue(result.isPresent());
+        assertEquals(PublicKeyServiceImpl.PKIX_CERT, result.get().mediaType());
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getCertificate(anyString(), any());
+    }
+
+    @Test
+    public void testGetCertificate_PairNotConfigured_ReturnsEmptyWithoutAnyLookup() {
+        assertFalse(jwksService.getCertificate("APP1", "NEW_REF", null, null).isPresent());
+        assertFalse(jwksService.getCertificate("CERTIFY_VC_SIGN_RSA", "anything", null, null).isPresent());
+
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getAllCertificates(anyString(), any());
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getCertificate(anyString(), any());
+    }
+
+    @Test
+    public void testGetCertificate_PairFromCredentialConfig_IsServed() throws Exception {
+        io.mosip.certify.entity.CredentialConfig config = new io.mosip.certify.entity.CredentialConfig();
+        config.setKeyManagerAppId("CFG_APP");
+        config.setKeyManagerRefId("CFG_REF");
+        when(credentialConfigRepository.findAll()).thenReturn(List.of(config));
+        String pem = generateRsaSelfSignedPem("CN=cfg", LocalDateTime.now().plusDays(30));
+        when(keymanagerService.getAllCertificates("CFG_APP", Optional.of("CFG_REF")))
+                .thenReturn(buildAllCertificatesDto("kid", pem, LocalDateTime.now().plusDays(30)));
+
+        assertTrue(jwksService.getCertificate("CFG_APP", "CFG_REF", null, null).isPresent());
+    }
+
+    @Test
+    public void testGetCertificate_SkipsExpiredCertificates() throws Exception {
+        String expiredPem = generateRsaSelfSignedPem("CN=old", LocalDateTime.now().plusDays(1));
+        CertificateDataResponseDto expired = new CertificateDataResponseDto();
+        expired.setKeyId("old");
+        expired.setCertificateData(expiredPem);
+        expired.setExpiryAt(LocalDateTime.now().minusDays(1));
+        AllCertificatesDataResponseDto all = new AllCertificatesDataResponseDto();
+        all.setAllCertificates(new CertificateDataResponseDto[]{expired});
+        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1"))).thenReturn(all);
+
+        assertFalse(jwksService.getCertificate("APP1", "REF1", null, null).isPresent());
+    }
+
+    @Test
+    public void testGetCertificate_Thumbprint_ServesThatCertificateAfterRotation() throws Exception {
+        LocalDateTime expiry = LocalDateTime.now().plusDays(90);
+        String oldPem = generateRsaSelfSignedPem("CN=old", LocalDateTime.now().minusDays(30), expiry);
+        String newPem = generateRsaSelfSignedPem("CN=new", LocalDateTime.now().minusDays(1), expiry);
+        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))
+                .thenReturn(buildAllCertificatesDto(expiry, oldPem, newPem));
+
+        Optional<io.mosip.certify.core.dto.PublicCertificateDTO> pinned =
+                jwksService.getCertificate("APP1", "REF1", thumbprintOf(oldPem), null);
+        Optional<io.mosip.certify.core.dto.PublicCertificateDTO> current =
+                jwksService.getCertificate("APP1", "REF1", null, null);
+
+        assertArrayEquals(derOf(oldPem), pinned.get().body());
+        assertArrayEquals(derOf(newPem), current.get().body());
+    }
+
+    @Test
+    public void testGetCertificate_UnknownThumbprint_ReturnsEmpty() throws Exception {
+        LocalDateTime expiry = LocalDateTime.now().plusDays(90);
+        String pem = generateRsaSelfSignedPem("CN=one", expiry);
+        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))
+                .thenReturn(buildAllCertificatesDto(expiry, pem));
+
+        assertFalse(jwksService.getCertificate("APP1", "REF1", "does-not-match", null).isPresent());
+    }
+
+    @Test
+    public void testGetSigningCertificateThumbprint_IsTheNewestCertificate() throws Exception {
+        LocalDateTime expiry = LocalDateTime.now().plusDays(90);
+        String oldPem = generateRsaSelfSignedPem("CN=old", LocalDateTime.now().minusDays(30), expiry);
+        String newPem = generateRsaSelfSignedPem("CN=new", LocalDateTime.now().minusDays(1), expiry);
+        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))
+                .thenReturn(buildAllCertificatesDto(expiry, oldPem, newPem));
+
+        assertEquals(Optional.of(thumbprintOf(newPem)), jwksService.getSigningCertificateThumbprint("APP1", "REF1"));
+    }
+
+    @Test
+    public void testGetSigningCertificateThumbprint_NoKeyYet_ReturnsEmpty() {
+        AllCertificatesDataResponseDto none = new AllCertificatesDataResponseDto();
+        none.setAllCertificates(new CertificateDataResponseDto[]{});
+        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1"))).thenReturn(none);
+
+        assertFalse(jwksService.getSigningCertificateThumbprint("APP1", "REF1").isPresent());
+    }
+
+    private AllCertificatesDataResponseDto buildAllCertificatesDto(LocalDateTime expiryAt, String... pems) {
+        CertificateDataResponseDto[] dtos = new CertificateDataResponseDto[pems.length];
+        for (int i = 0; i < pems.length; i++) {
+            dtos[i] = new CertificateDataResponseDto();
+            dtos[i].setKeyId("kid" + i);
+            dtos[i].setCertificateData(pems[i]);
+            dtos[i].setExpiryAt(expiryAt);
+        }
+        AllCertificatesDataResponseDto all = new AllCertificatesDataResponseDto();
+        all.setAllCertificates(dtos);
+        return all;
+    }
+
+    private static byte[] derOf(String pem) {
+        return Base64.getDecoder().decode(pem.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "").replaceAll("\\s", ""));
+    }
+
+    private static String thumbprintOf(String pem) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(derOf(pem));
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+    }
+
     // -----------------------------
     // Helpers to generate real certs
     // -----------------------------
 
     private String generateRsaSelfSignedPem(String dn, LocalDateTime notAfter) throws Exception {
+        return generateRsaSelfSignedPem(dn, LocalDateTime.now().minusMinutes(1), notAfter);
+    }
+
+    private String generateRsaSelfSignedPem(String dn, LocalDateTime notBeforeAt, LocalDateTime notAfter) throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
         kpg.initialize(2048);
         KeyPair kp = kpg.generateKeyPair();
 
         X500Name subject = new X500Name(dn);
         BigInteger serial = new BigInteger(64, new SecureRandom());
-        Date notBefore = new Date(System.currentTimeMillis() - 60_000);
+        Date notBefore = Date.from(notBeforeAt.atZone(ZoneId.systemDefault()).toInstant());
         Date notAfterDate = Date.from(notAfter.atZone(ZoneId.systemDefault()).toInstant());
 
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
@@ -508,7 +634,7 @@ public class PublicKeyServiceImplTest {
 
         X500Name subject = new X500Name(dn);
         BigInteger serial = new BigInteger(64, new SecureRandom());
-        Date notBefore = new Date(System.currentTimeMillis() - 60_000);
+        Date notBefore = Date.from(LocalDateTime.now().minusDays(1).atZone(ZoneId.systemDefault()).toInstant());
         Date notAfterDate = Date.from(notAfter.atZone(ZoneId.systemDefault()).toInstant());
 
         // SubjectPublicKeyInfo from the generated public key

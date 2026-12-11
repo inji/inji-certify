@@ -207,7 +207,8 @@ class WellKnownControllerTest {
     @Test
     void getQrSigningCert_returnsServiceMediaTypeAndBody() throws Exception {
         byte[] body = {1, 2, 3};
-        when(publicKeyService.getCertificate("APP", "REF", "application/cose-x509"))
+        when(publicKeyService.isSupportedAccept("application/cose-x509")).thenReturn(true);
+        when(publicKeyService.getCertificate("APP", "REF", null, "application/cose-x509"))
                 .thenReturn(Optional.of(new PublicCertificateDTO("application/cose-x509", body)));
 
         mockMvc.perform(get("/.well-known/qr-signing-cert")
@@ -221,23 +222,48 @@ class WellKnownControllerTest {
 
     @Test
     void getQrSigningCert_withoutReferenceId_passesNull() throws Exception {
-        when(publicKeyService.getCertificate("APP", null, null))
+        when(publicKeyService.isSupportedAccept(null)).thenReturn(true);
+        when(publicKeyService.getCertificate("APP", null, null, null))
                 .thenReturn(Optional.of(new PublicCertificateDTO("application/pkix-cert", new byte[]{9})));
 
         mockMvc.perform(get("/.well-known/qr-signing-cert").param("applicationId", "APP"))
                 .andExpect(status().isOk());
 
-        verify(publicKeyService).getCertificate("APP", null, null);
+        verify(publicKeyService).getCertificate("APP", null, null, null);
     }
 
     @Test
     void getQrSigningCert_noAcceptableMediaType_returns406() throws Exception {
-        when(publicKeyService.getCertificate(any(), any(), any())).thenReturn(Optional.empty());
+        when(publicKeyService.isSupportedAccept("application/x-pem-file")).thenReturn(false);
 
         mockMvc.perform(get("/.well-known/qr-signing-cert")
                         .param("applicationId", "APP")
                         .header("Accept", "application/x-pem-file"))
                 .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
+    void getQrSigningCert_withThumbprint_passesItToService() throws Exception {
+        when(publicKeyService.isSupportedAccept(any())).thenReturn(true);
+        when(publicKeyService.getCertificate("APP", "REF", "abc", null))
+                .thenReturn(Optional.of(new PublicCertificateDTO("application/pkix-cert", new byte[]{1})));
+
+        mockMvc.perform(get("/.well-known/qr-signing-cert")
+                        .param("applicationId", "APP")
+                        .param("referenceId", "REF")
+                        .param("x5t", "abc"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void getQrSigningCert_notASigningKey_returns404() throws Exception {
+        when(publicKeyService.isSupportedAccept(any())).thenReturn(true);
+        when(publicKeyService.getCertificate(any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/.well-known/qr-signing-cert")
+                        .param("applicationId", "APP")
+                        .param("referenceId", "NEW_REF"))
+                .andExpect(status().isNotFound());
     }
 
     @ParameterizedTest(name = "Accept: {0}")

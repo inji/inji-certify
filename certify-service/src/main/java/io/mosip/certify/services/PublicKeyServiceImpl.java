@@ -13,7 +13,7 @@ import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
-import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
+import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,11 +42,10 @@ import static io.mosip.certify.core.constants.Constants.ED25519_REF_ID;
 @Slf4j
 public class PublicKeyServiceImpl implements PublicKeyService {
 
-    // The four media types RFC 9360 allows an x5u URI to return.
+    // Media types served for an x5u URI (RFC 9360). usage=chain is not supported: Keymanager gives one certificate per key.
     static final String PKIX_CERT = "application/pkix-cert";
     static final String PKCS7_CERTS_ONLY = "application/pkcs7-mime; smime-type=certs-only";
     static final String COSE_X509 = "application/cose-x509";
-    static final String COSE_X509_CHAIN = "application/cose-x509; usage=chain";
 
     private final KeymanagerService keymanagerService;
 
@@ -228,19 +227,91 @@ public class PublicKeyServiceImpl implements PublicKeyService {
     }
 
     @Override
-    public Optional<PublicCertificateDTO> getCertificate(String applicationId, String referenceId, String accept) {
+    public boolean isSupportedAccept(String accept) {
+        return pickMediaType(accept).isPresent();
+    }
+
+    // Only pinned requests are cached: the unpinned answer changes when the key rotates.
+    @Override
+    @Cacheable(value = "qrSigningCert",
+            key = "#applicationId + '|' + #referenceId + '|' + #thumbprint + '|' + #accept",
+            condition = "#thumbprint != null", unless = "#result == null")
+    public Optional<PublicCertificateDTO> getCertificate(String applicationId, String referenceId, String thumbprint, String accept) {
         Optional<String> mediaType = pickMediaType(accept);
-        if (mediaType.isEmpty()) {
+        if (mediaType.isEmpty() || !isQrSigningKey(applicationId, referenceId)) {
             return Optional.empty();
         }
-        KeyPairGenerateResponseDto keyPair = keymanagerService.getCertificate(applicationId, Optional.ofNullable(referenceId));
-        byte[] der = pemToDer(keyPair.getCertificate());
-        byte[] body = switch (mediaType.get()) {
-            case PKCS7_CERTS_ONLY -> toPkcs7CertsOnly(der);
-            case COSE_X509, COSE_X509_CHAIN -> toCborByteString(der);
-            default -> der;
-        };
-        return Optional.of(new PublicCertificateDTO(mediaType.get(), body));
+        try {
+            Optional<X509Certificate> cert = findCertificate(applicationId, referenceId, thumbprint);
+            if (cert.isEmpty()) {
+                return Optional.empty();
+            }
+            byte[] der = cert.get().getEncoded();
+            byte[] body = switch (mediaType.get()) {
+                case PKCS7_CERTS_ONLY -> toPkcs7CertsOnly(der);
+                case COSE_X509 -> toCborByteString(der);
+                default -> der;
+            };
+            return Optional.of(new PublicCertificateDTO(mediaType.get(), body));
+        } catch (CertifyException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new CertifyException(ErrorConstants.INVALID_CERTIFICATE, "Unable to read the QR signing certificate", e);
+        }
+    }
+
+    @Override
+    public Optional<String> getSigningCertificateThumbprint(String applicationId, String referenceId) {
+        try {
+            Optional<X509Certificate> cert = findCertificate(applicationId, referenceId, null);
+            return cert.isPresent() ? Optional.of(buildX5tS256(cert.get())) : Optional.empty();
+        } catch (Exception e) {
+            log.warn("Unable to resolve the signing certificate thumbprint for {}/{}: {}", applicationId, referenceId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    // Same sources the QR signer reads: the algo key-alias map and each credential config's key.
+    private boolean isQrSigningKey(String applicationId, String referenceId) {
+        String refId = referenceId == null ? "" : referenceId;
+        boolean inAliasMap = signatureAlgoKeyAliasMapper.values().stream()
+                .flatMap(List::stream)
+                .anyMatch(alias -> !alias.isEmpty()
+                        && alias.get(0).equals(applicationId)
+                        && (alias.size() > 1 ? alias.get(1) : "").equals(refId));
+        if (inAliasMap) {
+            return true;
+        }
+        return credentialConfigRepository.findAll().stream()
+                .anyMatch(config -> applicationId.equals(config.getKeyManagerAppId())
+                        && refId.equals(Objects.toString(config.getKeyManagerRefId(), "")));
+    }
+
+    // getCertificate would generate a key for an unknown app/ref pair; getAllCertificates only reads.
+    // Rotated keys stay listed while valid, so a QR's x5t keeps resolving to the certificate that signed it.
+    private Optional<X509Certificate> findCertificate(String applicationId, String referenceId, String thumbprint) throws Exception {
+        AllCertificatesDataResponseDto response = keymanagerService.getAllCertificates(
+                applicationId, Optional.ofNullable(referenceId));
+        if (response == null || response.getAllCertificates() == null) {
+            return Optional.empty();
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        X509Certificate newest = null;
+        for (CertificateDataResponseDto dto : response.getAllCertificates()) {
+            if (dto == null || !StringUtils.hasText(dto.getCertificateData())
+                    || dto.getExpiryAt() == null || !dto.getExpiryAt().isAfter(now)) {
+                continue;
+            }
+            X509Certificate cert = parseCertificate(dto.getCertificateData());
+            if (thumbprint != null) {
+                if (thumbprint.equals(buildX5tS256(cert))) {
+                    return Optional.of(cert);
+                }
+            } else if (newest == null || cert.getNotBefore().after(newest.getNotBefore())) {
+                newest = cert;
+            }
+        }
+        return thumbprint != null ? Optional.empty() : Optional.ofNullable(newest);
     }
 
     // Defaults to pkix-cert (DER) so plain fetches work; other formats are opt-in via Accept.
@@ -256,14 +327,9 @@ public class PublicKeyServiceImpl implements PublicKeyService {
             return Optional.of(PKCS7_CERTS_ONLY);
         }
         if (a.contains(COSE_X509)) {
-            return Optional.of(a.contains("usage=chain") ? COSE_X509_CHAIN : COSE_X509);
+            return a.contains("usage=chain") ? Optional.empty() : Optional.of(COSE_X509);
         }
         return Optional.empty();
-    }
-
-    private static byte[] pemToDer(String pem) {
-        String base64 = pem.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "").replaceAll("\\s", "");
-        return Base64.getDecoder().decode(base64);
     }
 
     // The JDK encodes a CertPath as a degenerate PKCS#7 SignedData, i.e. certs-only.

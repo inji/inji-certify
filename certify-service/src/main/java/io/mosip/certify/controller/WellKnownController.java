@@ -75,12 +75,16 @@ public class WellKnownController {
     @GetMapping(Constants.QR_SIGNING_CERT_PATH)
     public ResponseEntity<byte[]> getQrSigningCert(@RequestParam(Constants.APPLICATION_ID) String applicationId,
                                                    @RequestParam(value = Constants.REFERENCE_ID, required = false) String referenceId,
+                                                   @RequestParam(value = Constants.X5T, required = false) String thumbprint,
                                                    @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept) {
-        return publicKeyService.getCertificate(applicationId, referenceId, accept)
+        if (!publicKeyService.isSupportedAccept(accept)) {
+            return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+        }
+        return publicKeyService.getCertificate(applicationId, referenceId, thumbprint, accept)
                 .map(cert -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(cert.mediaType()))
                         .body(cert.body()))
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build());
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).build());
     }
 
     @GetMapping("/.well-known/jwks.json")

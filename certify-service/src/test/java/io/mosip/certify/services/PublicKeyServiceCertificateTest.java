@@ -1,20 +1,26 @@
 package io.mosip.certify.services;
 
 import io.mosip.certify.core.dto.PublicCertificateDTO;
-import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
+import io.mosip.certify.repository.CredentialConfigRepository;
+import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
+import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,12 +44,17 @@ class PublicKeyServiceCertificateTest {
     @Mock
     private KeymanagerService keymanagerService;
 
+    @Mock
+    private CredentialConfigRepository credentialConfigRepository;
+
     @InjectMocks
     private PublicKeyServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        ReflectionTestUtils.setField(service, "signatureAlgoKeyAliasMapper",
+                Map.of("EdDSA", List.of(List.of("APP", "REF"), List.of("APP", ""))));
     }
 
     private byte[] testCertDer() throws Exception {
@@ -51,35 +62,39 @@ class PublicKeyServiceCertificateTest {
                 .generateCertificate(new ByteArrayInputStream(TEST_CERT_PEM.getBytes(StandardCharsets.UTF_8))).getEncoded();
     }
 
-    private void stubCert(String appId, Optional<String> refId) {
-        KeyPairGenerateResponseDto keyPair = mock(KeyPairGenerateResponseDto.class);
-        when(keyPair.getCertificate()).thenReturn(TEST_CERT_PEM);
-        when(keymanagerService.getCertificate(appId, refId)).thenReturn(keyPair);
+    private void stubCert(String appId, Optional<String> refId) throws Exception {
+        CertificateDataResponseDto certDto = new CertificateDataResponseDto();
+        certDto.setCertificateData(TEST_CERT_PEM);
+        certDto.setExpiryAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(30));
+        AllCertificatesDataResponseDto all = new AllCertificatesDataResponseDto();
+        all.setAllCertificates(new CertificateDataResponseDto[]{certDto});
+        when(keymanagerService.getAllCertificates(appId, refId)).thenReturn(all);
     }
 
     @Test
     void noAcceptHeader_returnsDerPkixCert() throws Exception {
         stubCert("APP", Optional.of("REF"));
 
-        PublicCertificateDTO res = service.getCertificate("APP", "REF", null).orElseThrow();
+        PublicCertificateDTO res = service.getCertificate("APP", "REF", null, null).orElseThrow();
 
         assertEquals("application/pkix-cert", res.mediaType());
         assertArrayEquals(testCertDer(), res.body());
     }
 
     @Test
-    void nullReferenceId_passesEmptyOptional() {
+    void nullReferenceId_passesEmptyOptional() throws Exception {
         stubCert("APP", Optional.empty());
 
-        assertTrue(service.getCertificate("APP", null, "*/*").isPresent());
-        verify(keymanagerService).getCertificate("APP", Optional.empty());
+        assertTrue(service.getCertificate("APP", null, null, "*/*").isPresent());
+        verify(keymanagerService).getAllCertificates("APP", Optional.empty());
+        verify(keymanagerService, never()).getCertificate(any(), any());
     }
 
     @Test
     void acceptPkcs7_returnsCertsOnlyBundle() throws Exception {
         stubCert("APP", Optional.empty());
 
-        PublicCertificateDTO res = service.getCertificate("APP", null,
+        PublicCertificateDTO res = service.getCertificate("APP", null, null,
                 "application/pkcs7-mime; smime-type=\"certs-only\"").orElseThrow();
 
         assertEquals("application/pkcs7-mime; smime-type=certs-only", res.mediaType());
@@ -93,25 +108,21 @@ class PublicKeyServiceCertificateTest {
     void acceptCoseX509_returnsCborByteString() throws Exception {
         stubCert("APP", Optional.empty());
 
-        PublicCertificateDTO res = service.getCertificate("APP", null, "application/cose-x509").orElseThrow();
+        PublicCertificateDTO res = service.getCertificate("APP", null, null, "application/cose-x509").orElseThrow();
 
         assertEquals("application/cose-x509", res.mediaType());
         assertCborByteString(res.body(), testCertDer());
     }
 
     @Test
-    void acceptCoseX509Chain_setsUsageParam() throws Exception {
-        stubCert("APP", Optional.empty());
-
-        PublicCertificateDTO res = service.getCertificate("APP", null, "application/cose-x509; usage=chain").orElseThrow();
-
-        assertEquals("application/cose-x509; usage=chain", res.mediaType());
-        assertCborByteString(res.body(), testCertDer());
+    void coseX509Chain_isNotSupported() {
+        assertFalse(service.isSupportedAccept("application/cose-x509; usage=chain"));
+        assertTrue(service.getCertificate("APP", null, null, "application/cose-x509; usage=chain").isEmpty());
     }
 
     @Test
     void unsupportedAccept_returnsEmptyWithoutCallingKeymanager() {
-        assertTrue(service.getCertificate("APP", null, "application/x-pem-file").isEmpty());
+        assertTrue(service.getCertificate("APP", null, null, "application/x-pem-file").isEmpty());
 
         verifyNoInteractions(keymanagerService);
     }
