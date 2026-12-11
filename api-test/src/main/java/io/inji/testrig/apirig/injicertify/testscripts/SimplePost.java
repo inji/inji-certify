@@ -23,6 +23,7 @@ import org.testng.internal.TestResult;
 
 import io.inji.testrig.apirig.injicertify.utils.InjiCertifyConfigManager;
 import io.inji.testrig.apirig.injicertify.utils.InjiCertifyUtil;
+import io.inji.testrig.apirig.injicertify.utils.SdJwtResponseValidator;
 import io.mosip.testrig.apirig.dto.OutputValidationDto;
 import io.mosip.testrig.apirig.dto.TestCaseDTO;
 import io.mosip.testrig.apirig.testrunner.BaseTestCase;
@@ -151,6 +152,9 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 
 					ouputValid = new HashMap<>();
 					ouputValid.put(GlobalConstants.EXPECTED_VS_ACTUAL, List.of(customResponse));
+				} else if (testCaseName.startsWith("InjiCertify_GetCredentialForLandRegistry_")
+						&& testCaseDTO.getOutput().contains("\"expectedVct\"")) {
+					ouputValid = SdJwtResponseValidator.validate(response, testCaseDTO.getOutput());
 				} else {
 					ouputValid = OutputValidationUtil.doJsonOutputValidation(response.asString(),
 							getJsonFromTemplate(testCaseDTO.getOutput(), testCaseDTO.getOutputTemplate()), testCaseDTO,
