@@ -16,6 +16,7 @@ import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.exception.NotAuthenticatedException;
 import io.mosip.certify.core.spi.CredentialConfigurationService;
 import io.mosip.certify.core.spi.CredentialLedgerService;
+import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.core.spi.VCIssuanceService;
 import io.mosip.certify.credential.Credential;
 import io.mosip.certify.credential.CredentialFactory;
@@ -29,7 +30,9 @@ import io.mosip.certify.utils.MDocProcessor;
 import io.mosip.certify.utils.VCIssuanceUtil;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.pixelpass.PixelPass;
+import io.mosip.pixelpass.shared.CompressionType;
 import io.mosip.pixelpass.shared.ConstantsKt;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
@@ -73,6 +76,9 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     @Value("${mosip.certify.data-provider-plugin.did-url}")
     private String didUrl;
 
+    @Value("${server.servlet.path:}")
+    private String servletPath;
+
     @Value("${mosip.certify.data-provider-plugin.rendering-template-id:}")
     private String renderTemplateId;
 
@@ -114,7 +120,14 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     @Value("#{${mosip.certify.signature-algo.key-alias-mapper}}")
     private Map<String, List<List<String>>> keyAliasMapper;
 
+    @Value("${mosip.certify.claim169.qr-compression:zlib}")
+    private String qrCompression;
+
+    private CompressionType qrCompressionType;
+
     private final VelocityEnvConfig velocityEnvConfig;
+
+    private final PublicKeyService publicKeyService;
 
     public CertifyIssuanceServiceImpl(ParsedAccessToken parsedAccessToken,
                                       VCFormatter vcFormatter,
@@ -129,7 +142,8 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                                       DIDDocumentUtil didDocumentUtil,
                                       LedgerUtils ledgerUtils,
                                       CredentialLedgerService credentialLedgerService,
-                                      VelocityEnvConfig velocityEnvConfig) {
+                                      VelocityEnvConfig velocityEnvConfig,
+                                      PublicKeyService publicKeyService) {
         this.parsedAccessToken = parsedAccessToken;
         this.vcFormatter = vcFormatter;
         this.credentialFactory = credentialFactory;
@@ -144,6 +158,12 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         this.ledgerUtils = ledgerUtils;
         this.credentialLedgerService = credentialLedgerService;
         this.velocityEnvConfig = velocityEnvConfig;
+        this.publicKeyService = publicKeyService;
+    }
+
+    @PostConstruct
+    void validateQrCompression() {
+        qrCompressionType = CompressionType.Companion.fromString(qrCompression);
     }
 
     @Override
@@ -433,18 +453,22 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             }
             try {
                 // call addCWTProof to sign this QR payload; adapt params if Signature/API differs
+                String certThumbprint = publicKeyService
+                        .getSigningCertificateThumbprint(qrSignAppId, qrSignRefId).orElse(null);
                 String qrSignedResult = cred.signQRData(
                         claim169MappedData,
                         qrSignatureAlgo,
                         qrSignAppId,
                         qrSignRefId,
-                        domainUrl
+                        domainUrl,
+                        domainUrl + servletPath + Constants.QR_SIGNING_CERT_PATH,
+                        certThumbprint
                 );
                 log.info("Signed QR data for entry index {}", i);
                 if (qrSignedResult != null && !qrSignedResult.isEmpty()) {
                     try {
                         log.info("Generating QR code for signed QR entry index {}.", i);
-                        signedQrCodes.add(pixelPass.generateQRData(qrSignedResult, ""));
+                        signedQrCodes.add(pixelPass.generateQRData(qrSignedResult, "", qrCompressionType));
                         log.info("QR code generation successful for entry {}", i);
                     } catch (Exception e) {
                         log.error("Failed to generate QR code for signed QR entry index {}: {}", i, e.getMessage());
