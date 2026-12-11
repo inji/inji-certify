@@ -8,7 +8,7 @@
 	"item": [
 		{
 			"name": "OIDC Client Mgmt (MOSIP)",
-			"description": "Registers an OIDC client for this flow through MOSIP partner management, and stores its ID and key in clientId, privateKey_jwk and publicKey_jwk. Skip this folder when the environment already holds a client registered for the eSignet in authServerUrl.\n\nPartner management, not eSignet's own client API: IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused when Certify asks IDA for the holder's data.\n\nPartner management creates a client only for a policy that is mapped to its partner and approved, so the folder gets a token (1), finds the policy group (2), creates and publishes a policy (3, 4), maps it to the partner and approves the mapping (5, 6), then creates the client (7). Send them in order.\n\nSet first, in your environment: internalUrl, partnerSecret, partnerId (an existing Auth_Partner, which becomes the client's relying party), policyGroupName (an existing policy group) and redirectionUrl (the client's redirect URI).\n\nThe mosip-pms-client account needs a role each call allows: PARTNER_ADMIN covers all of them. 1. Authenticate (partner) logs the roles the token carries in the Postman Console.",
+			"description": "Registers an OIDC client for this flow through MOSIP partner management, and stores its ID and key in clientId, privateKey_jwk and publicKey_jwk. Skip this folder when the environment already holds a client registered for the eSignet in authServerUrl.\n\nPartner management, not eSignet's own client API: IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused when Certify asks IDA for the holder's data.\n\nPartner management creates a client only for a policy that is mapped to its partner and approved, so the folder gets a token (1), creates a policy in the policy group (2), reads that group's ID from the policy (3), publishes the policy (4), maps it to the partner and approves the mapping (5, 6), then creates the client (7). Send them in order.\n\nSet first, in your environment: internalUrl, partnerSecret, partnerId (an existing Auth_Partner, which becomes the client's relying party), policyGroupName (an existing policy group) and redirectionUrl (the client's redirect URI).\n\nThe mosip-pms-client account needs a role each call allows: PARTNER_ADMIN covers all of them. 1. Authenticate (partner) logs the roles the token carries in the Postman Console.",
 			"item": [
 				{
 					"name": "1. Authenticate (partner)",
@@ -121,124 +121,7 @@
 					"response": []
 				},
 				{
-					"name": "2. Get policy group",
-					"event": [
-						{
-							"listen": "prerequest",
-							"script": {
-								"type": "text/javascript",
-								"exec": [
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('policyGroupName')) missing.push('policyGroupName');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
-								]
-							}
-						},
-						{
-							"listen": "test",
-							"script": {
-								"type": "text/javascript",
-								"exec": [
-									"function hint(errors) {",
-									"    var text = JSON.stringify(errors);",
-									"    if (/KER-ATH-401|Authentication Failed/i.test(text)) {",
-									"        return 'authToken is missing or expired - send 1. Authenticate (partner) again just before this request';",
-									"    }",
-									"    if (/KER-ATH-403|Forbidden/i.test(text)) {",
-									"        return 'the mosip-pms-client account lacks the role this call needs (see the folder description)';",
-									"    }",
-									"    return 'partner management refused the request';",
-									"}",
-									"",
-									"var body = null;",
-									"try { body = pm.response.json(); } catch (e) { body = null; }",
-									"// MOSIP services answer most failures with HTTP 200 and an errors array, so the status code alone proves nothing.",
-									"var errors = (body && body.errors) || [];",
-									"pm.test('no errors', function () {",
-									"    pm.expect(body, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
-									"    pm.expect(JSON.stringify(errors), hint(errors)).to.equal('[]');",
-									"});",
-									"",
-									"var wanted = pm.environment.get('policyGroupName');",
-									"// The search filters by name with equals, which partner management compares without regard to case,",
-									"// so the result can also hold groups whose name differs only in case. Only the exact name is accepted.",
-									"// The request asks for one page of PAGE_SIZE: this search (release-1.3.x) applies the page offset twice",
-									"// (in the query, then in PageUtils.sortPage), so a second page is always empty and paging cannot help.",
-									"var PAGE_SIZE = 100;",
-									"var groups = ((body && body.response && body.response.data) || []).filter(Boolean);",
-									"var match = groups.filter(function (g) { return g.name === wanted; })[0];",
-									"pm.test('policy group \"' + wanted + '\" exists', function () {",
-									"    var names = groups.map(function (g) { return g.name; });",
-									"    var why = 'no policy group is named \"' + wanted + '\"';",
-									"    if (names.length >= PAGE_SIZE) {",
-									"        why = 'the first ' + PAGE_SIZE + ' groups whose name differs only in case do not include the exact name, and ' +",
-									"            'this search cannot return more: set policyGroupId by hand';",
-									"    } else if (names.length) {",
-									"        why = 'no exact match; groups whose name differs only in case: ' + JSON.stringify(names);",
-									"    }",
-									"    pm.expect(match, why).to.be.an('object');",
-									"});",
-									"pm.test('policy group is active', function () {",
-									"    pm.expect(match && match.isActive, 'partner management publishes policies only in an active group').to.equal(true);",
-									"});",
-									"if (match) {",
-									"    pm.environment.set('policyGroupId', match.id);",
-									"} else {",
-									"    pm.environment.unset('policyGroupId');",
-									"}"
-								]
-							}
-						}
-					],
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Cookie",
-								"value": "Authorization={{authToken}}",
-								"type": "text"
-							},
-							{
-								"key": "Content-Type",
-								"value": "application/json",
-								"type": "text"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n    \"id\": \"string\",\n    \"metadata\": {},\n    \"request\": {\n        \"filters\": [\n            {\n                \"columnName\": \"name\",\n                \"type\": \"equals\",\n                \"value\": \"{{policyGroupName}}\"\n            }\n        ],\n        \"sort\": [\n            {\n                \"sortField\": \"name\",\n                \"sortType\": \"asc\"\n            }\n        ],\n        \"pagination\": {\n            \"pageStart\": 0,\n            \"pageFetch\": 100\n        }\n    },\n    \"requesttime\": \"{{$isoTimestamp}}\",\n    \"version\": \"string\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
-						},
-						"url": {
-							"raw": "{{internalUrl}}/v1/policymanager/policies/group/search",
-							"host": [
-								"{{internalUrl}}"
-							],
-							"path": [
-								"v1",
-								"policymanager",
-								"policies",
-								"group",
-								"search"
-							]
-						},
-						"description": "Looks up the ID of the policy group named in policyGroupName and stores it in policyGroupId, which 4. Publish policy needs. The group must already exist; this folder does not create one.\n\nIt searches by name instead of listing every group: on a shared deployment the full list, with every group's policies, is large enough to stall Postman. The search filters on the name with equals, so the result doesn't depend on how many other groups have a similar name. Partner management compares names without regard to case, so the test then needs the one whose name matches policyGroupName exactly.\n\nOnly groups whose name differs from policyGroupName in case alone can share the result, and the request asks for 100 of them in one page. It doesn't page further: this search (release-1.3.x) applies the page offset twice, so every page after the first comes back empty. If the page is full and the exact name isn't in it, the test says so; set policyGroupId by hand in that case.\n\nPartner management allows this call to PARTNER_ADMIN, POLICYMANAGER, AUTH_PARTNER and CREDENTIAL_PARTNER."
-					},
-					"response": []
-				},
-				{
-					"name": "3. Create policy",
+					"name": "2. Create policy",
 					"event": [
 						{
 							"listen": "prerequest",
@@ -259,7 +142,9 @@
 									"// A policy name is unique, so each run creates its own.",
 									"var t = new Date().toISOString().replace(/[-:]/g, '').replace(/\\..*/, '');",
 									"pm.environment.set('policyName', 'mosip-id-vci-' + t);",
-									"pm.environment.unset('policyId');"
+									"pm.environment.unset('policyId');",
+									"// The group ID belongs to the policy: 3. Get policy group reads it again for the new one.",
+									"pm.environment.unset('policyGroupId');"
 								]
 							}
 						},
@@ -275,6 +160,9 @@
 									"    }",
 									"    if (/KER-ATH-403|Forbidden/i.test(text)) {",
 									"        return 'the mosip-pms-client account lacks the role this call needs (see the folder description)';",
+									"    }",
+									"    if (/PMS_POL_019/.test(text)) {",
+									"        return 'no policy group is named exactly \"' + pm.environment.get('policyGroupName') + '\" - partner management matches the name as written, including case';",
 									"    }",
 									"    return 'partner management refused the request';",
 									"}",
@@ -331,7 +219,99 @@
 								"policies"
 							]
 						},
-						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>, stored in policyName), and stores its ID in policyId.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
+						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>, stored in policyName), and stores its ID in policyId. The group must already exist; this folder does not create one. Partner management finds it by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
+					},
+					"response": []
+				},
+				{
+					"name": "3. Get policy group",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"var missing = [];",
+									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
+									"if (!pm.environment.get('authToken')) missing.push('authToken');",
+									"if (!pm.environment.get('policyId')) missing.push('policyId');",
+									"if (missing.length) {",
+									"    pm.test('required variables are set', function () {",
+									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.' +",
+									"            (missing.indexOf('policyId') >= 0 ? ' policyId comes from 2. Create policy.' : ''));",
+									"    });",
+									"    pm.execution.skipRequest();",
+									"}"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"function hint(errors) {",
+									"    var text = JSON.stringify(errors);",
+									"    if (/KER-ATH-401|Authentication Failed/i.test(text)) {",
+									"        return 'authToken is missing or expired - send 1. Authenticate (partner) again just before this request';",
+									"    }",
+									"    if (/KER-ATH-403|Forbidden/i.test(text)) {",
+									"        return 'the mosip-pms-client account lacks the role this call needs (see the folder description)';",
+									"    }",
+									"    return 'partner management refused the request';",
+									"}",
+									"",
+									"var body = null;",
+									"try { body = pm.response.json(); } catch (e) { body = null; }",
+									"// MOSIP services answer most failures with HTTP 200 and an errors array, so the status code alone proves nothing.",
+									"var errors = (body && body.errors) || [];",
+									"pm.test('no errors', function () {",
+									"    pm.expect(body, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"    pm.expect(JSON.stringify(errors), hint(errors)).to.equal('[]');",
+									"});",
+									"",
+									"var policy = (body && body.response) || {};",
+									"pm.test('the policy group ID is returned', function () {",
+									"    pm.expect(policy.policyGroupId, JSON.stringify({ policyId: policy.policyId, policyGroupName: policy.policyGroupName }))",
+									"        .to.be.a('string').and.not.be.empty;",
+									"});",
+									"pm.test('the policy is in policyGroupName', function () {",
+									"    pm.expect(policy.policyGroupName).to.equal(pm.environment.get('policyGroupName'));",
+									"});",
+									"pm.test('the policy group is active', function () {",
+									"    pm.expect(policy.policyGroupStatus, 'a policy can be published only in an active group').to.equal(true);",
+									"});",
+									"if (typeof policy.policyGroupId === 'string' && policy.policyGroupId) {",
+									"    pm.environment.set('policyGroupId', policy.policyGroupId);",
+									"} else {",
+									"    pm.environment.unset('policyGroupId');",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Cookie",
+								"value": "Authorization={{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{internalUrl}}/v1/policymanager/policies/{{policyId}}",
+							"host": [
+								"{{internalUrl}}"
+							],
+							"path": [
+								"v1",
+								"policymanager",
+								"policies",
+								"{{policyId}}"
+							]
+						},
+						"description": "Reads the policy created by 2. Create policy and stores the ID of its policy group in policyGroupId, which 4. Publish policy needs in its URL.\n\nThe ID comes from the policy itself, so it is the group partner management actually put the policy in. Nothing is searched by name: the response is this one policy.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
 					},
 					"response": []
 				},
@@ -413,7 +393,7 @@
 								"publish"
 							]
 						},
-						"description": "Publishes the policy created by 3. Create policy, so that it can be mapped to a partner.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
+						"description": "Publishes the policy created by 2. Create policy, so that it can be mapped to a partner.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
 					},
 					"response": []
 				},

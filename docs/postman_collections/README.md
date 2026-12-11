@@ -54,8 +54,8 @@ The `_candidate` variables aren't in the environment before you send request 3. 
 That folder registers the client through MOSIP partner management, not through eSignet's client API. When Certify asks IDA for the holder's data, IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused. Partner management creates a client only for a policy that is mapped to the partner and approved, so the folder:
 
 1. gets a partner management token (`1. Authenticate (partner)`), which needs `internalUrl` and `partnerSecret`;
-2. finds the ID of the policy group in `policyGroupName`, which must already exist;
-3. creates and publishes an Auth policy;
+2. creates an Auth policy in the policy group named in `policyGroupName`, which must already exist (the name is matched exactly, including case);
+3. reads the group's ID from the new policy, and publishes the policy;
 4. maps the policy to the partner in `partnerId`, an existing `Auth_Partner`, and approves the mapping;
 5. creates the client (`7. Create OIDC client`).
 
