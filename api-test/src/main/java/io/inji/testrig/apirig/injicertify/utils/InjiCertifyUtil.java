@@ -1,10 +1,12 @@
 package io.inji.testrig.apirig.injicertify.utils;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.InputStreamReader;
 import java.security.cert.X509Certificate;
+import java.security.cert.CertificateFactory;
 import java.math.BigInteger;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +29,11 @@ import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECPoint;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Calendar;
@@ -42,11 +48,26 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 
 import javax.ws.rs.core.MediaType;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import javax.naming.ldap.LdapName;
+import javax.naming.ldap.Rdn;
+
+import co.nstant.in.cbor.CborDecoder;
+import co.nstant.in.cbor.CborException;
+import co.nstant.in.cbor.model.Array;
+import co.nstant.in.cbor.model.ByteString;
+import co.nstant.in.cbor.model.DataItem;
+import co.nstant.in.cbor.model.SimpleValue;
+import co.nstant.in.cbor.model.UnicodeString;
+import co.nstant.in.cbor.model.UnsignedInteger;
 
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
@@ -3443,7 +3464,7 @@ public static void configureOtp() {
 		return credeuri.substring(credeuri.lastIndexOf("%2F") + 3);
 	}
 
-	public static void validateMdocCredentialResponse(Response response, String testCaseName) {
+	public static byte[] validateMdocCredentialResponse(Response response, String testCaseName) {
 		String body = response.asString();
 		JSONObject json;
 		try {
@@ -3484,18 +3505,356 @@ public static void configureOtp() {
 				"mDoc 'credential' field is blank for " + testCaseName);
 		}
 
+		byte[] decoded;
 		try {
-			byte[] decoded = Base64.getUrlDecoder().decode(credentialStr);
-			if (decoded.length == 0) {
-				throw new RuntimeException(
-					"mDoc 'credential' base64url decodes to empty bytes for " + testCaseName);
-			}
-			logger.info(testCaseName + ": mDoc credential validated — base64url string, decoded size="
-				+ decoded.length + " bytes");
+			decoded = Base64.getUrlDecoder().decode(credentialStr);
 		} catch (IllegalArgumentException e) {
 			throw new RuntimeException(
 				"mDoc 'credential' is not valid base64url for " + testCaseName);
 		}
+		if (decoded.length == 0) {
+			throw new RuntimeException(
+				"mDoc 'credential' base64url decodes to empty bytes for " + testCaseName);
+		}
+		logger.info(testCaseName + ": mDoc credential validated — base64url string, decoded size="
+			+ decoded.length + " bytes");
+		return decoded;
 	}
+
+	public static Map<String, String> mdlCredentialValidationResults(byte[] credential) {
+		return MdlCredentialValidator.validationResults(credential);
+	}
+
+	public static Map<String, String> expectedMdlCredentialValidationResults(String expectedDocType) {
+		return MdlCredentialValidator.expectedResults(expectedDocType);
+	}
+
+    /** Keeps the issued mDL report checks local to the API test utility. */
+    private static final class MdlCredentialValidator {
+        private static final String NAMESPACE = "org.iso.18013.5.1";
+        private static final List<String> MANDATORY = List.of(
+                "family_name", "given_name", "birth_date", "issue_date", "expiry_date",
+                "document_number", "issuing_country", "issuing_authority",
+                "un_distinguishing_sign", "portrait", "driving_privileges");
+        private static final Set<String> TEXT = Set.of(
+                "family_name", "given_name", "document_number", "issuing_country",
+                "issuing_authority", "un_distinguishing_sign");
+        private static final Set<String> ISSUE_AND_EXPIRY = Set.of("issue_date", "expiry_date");
+        private static final Set<String> PRIVILEGE_KEYS = Set.of(
+                "vehicle_category_code", "issue_date", "expiry_date", "codes");
+        private static final Set<String> CODE_KEYS = Set.of("code", "sign", "value");
+        private static final Pattern FULL_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+        private static final Pattern RFC_3339_DATE_TIME = Pattern.compile(
+                "\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})");
+
+        private MdlCredentialValidator() {
+        }
+
+        /** The value checks shown in the Expected column of the API test report. */
+        static java.util.Map<String, String> expectedResults(String expectedDocType) {
+            java.util.Map<String, String> expected = new LinkedHashMap<>();
+            expected.put("mDL.docType", expectedDocType);
+            expected.put("mDL.structure", "Readable mDL CBOR structure");
+            MANDATORY.forEach(field -> expected.put("mDL." + field, expectedValue(field)));
+            return expected;
+        }
+
+        /** One actual value per mandatory field, for the API rig's Expected vs Actual report. */
+        static java.util.Map<String, String> validationResults(byte[] credential) {
+            java.util.Map<String, String> results = new LinkedHashMap<>();
+            results.put("mDL.docType", "not checked");
+            results.put("mDL.structure", "not checked");
+            MANDATORY.forEach(field -> results.put("mDL." + field, "missing"));
+            try {
+                inspect(credential, results);
+            } catch (IllegalArgumentException e) {
+                results.replaceAll((field, result) -> "missing".equals(result) ? "not checked" : result);
+                results.put("mDL.structure", e.getMessage());
+            }
+            return results;
+        }
+
+        private static void inspect(byte[] credential, java.util.Map<String, String> results) {
+            co.nstant.in.cbor.model.Map issuerSigned = requireMap(decodeOne(credential, "credential"), "IssuerSigned");
+            co.nstant.in.cbor.model.Map nameSpaces = requireMap(issuerSigned.get(new UnicodeString("nameSpaces")), "IssuerSigned.nameSpaces");
+            Array elements = requireArray(nameSpaces.get(new UnicodeString(NAMESPACE)), NAMESPACE);
+            IssuerMetadata metadata = readIssuerMetadata(issuerSigned);
+            results.put("mDL.docType", metadata.docType());
+            Instant issueDate = null;
+            Instant expiryDate = null;
+
+            for (DataItem encodedItem : elements.getDataItems()) {
+                if (!(encodedItem instanceof ByteString encoded) || !encoded.hasTag()
+                        || encoded.getTag().getValue() != 24) {
+                    throw invalid("IssuerSignedItem must be a tag 24 byte string");
+                }
+                co.nstant.in.cbor.model.Map item = requireMap(decodeOne(encoded.getBytes(), "IssuerSignedItem"), "IssuerSignedItem");
+                String identifier = requireText(item.get(new UnicodeString("elementIdentifier")), "elementIdentifier");
+                if (!MANDATORY.contains(identifier)) {
+                    continue;
+                }
+                String field = "mDL." + identifier;
+                if (!"missing".equals(results.get(field))) {
+                    results.put(field, "duplicate");
+                    continue;
+                }
+                DataItem value = item.get(new UnicodeString("elementValue"));
+                if (value == null || SimpleValue.NULL.equals(value) || SimpleValue.UNDEFINED.equals(value)) {
+                    results.put(field, "null or absent value");
+                    continue;
+                }
+                try {
+                    validateValue(identifier, value);
+                    if ("issuing_country".equals(identifier)) {
+                        String country = ((UnicodeString) value).getString();
+                        if (!country.matches("[A-Z]{2}") || !country.equals(metadata.certificateCountry())) {
+                            throw invalid("issuing_country must be a two-letter country code matching certificate C");
+                        }
+                    } else if ("issue_date".equals(identifier)) {
+                        Instant issued = dateInstant(value);
+                        if (issued.isAfter(metadata.validFrom()) || issued.isAfter(Instant.now())) {
+                            throw invalid("issue_date is after MSO validFrom or current time");
+                        }
+                        issueDate = issued;
+                    } else if ("expiry_date".equals(identifier)) {
+                        expiryDate = dateInstant(value);
+                    }
+                    results.put(field, expectedValue(identifier));
+                } catch (IllegalArgumentException e) {
+                    results.put(field, e.getMessage());
+                }
+            }
+            if (issueDate != null && expiryDate != null && !expiryDate.isAfter(issueDate)) {
+                results.put("mDL.expiry_date", "expiry_date must be after issue_date");
+            }
+            results.put("mDL.structure", "Readable mDL CBOR structure");
+        }
+
+        private static String expectedValue(String field) {
+            if ("birth_date".equals(field)) {
+                return "Valid date (YYYY-MM-DD)";
+            }
+            if (ISSUE_AND_EXPIRY.contains(field)) {
+                return "issue_date".equals(field)
+                        ? "Valid date on or before MSO validFrom and today"
+                        : "Valid date after issue_date";
+            }
+            if ("portrait".equals(field)) {
+                return "JPEG or JPEG2000 image";
+            }
+            if ("driving_privileges".equals(field)) {
+                return "Driving privileges list (empty allowed; supplied entries valid)";
+            }
+            if ("issuing_country".equals(field)) return "Two-letter country code matching certificate C";
+            if ("issuing_authority".equals(field) || "un_distinguishing_sign".equals(field)) {
+                return "Non-blank text value";
+            }
+            return "Text value";
+        }
+
+        private static void validateValue(String identifier, DataItem value) {
+            if (TEXT.contains(identifier)) {
+                String text = requireText(value, identifier);
+                if (text.isBlank()) {
+                    throw invalid(identifier + " must not be blank");
+                }
+            } else if ("birth_date".equals(identifier)) {
+                requireFullDate(value, identifier);
+            } else if (ISSUE_AND_EXPIRY.contains(identifier)) {
+                requireFullDateOrTdate(value, identifier);
+            } else if ("portrait".equals(identifier)) {
+                if (!(value instanceof ByteString bytes) || !isDecodablePortrait(bytes.getBytes())) {
+                    throw invalid("portrait must be a decodable JPEG or JPEG2000 image");
+                }
+            } else if ("driving_privileges".equals(identifier)) {
+                Array privileges = requireArray(value, identifier);
+                for (DataItem privilege : privileges.getDataItems()) {
+                    co.nstant.in.cbor.model.Map fields = requireMap(privilege, "driving_privileges entry");
+                    for (DataItem key : fields.getKeys()) {
+                        if (!PRIVILEGE_KEYS.contains(requireText(key, "driving_privileges key"))) {
+                            throw invalid("driving_privileges has a non-ISO key");
+                        }
+                    }
+                    if (requireText(fields.get(new UnicodeString("vehicle_category_code")),
+                            "vehicle_category_code").isBlank()) {
+                        throw invalid("vehicle_category_code is blank");
+                    }
+                    for (String date : List.of("issue_date", "expiry_date")) {
+                        DataItem dateValue = fields.get(new UnicodeString(date));
+                        if (dateValue != null) {
+                            requireFullDate(dateValue, "driving_privileges." + date);
+                        }
+                    }
+                    DataItem codes = fields.get(new UnicodeString("codes"));
+                    if (codes != null) {
+                        Array entries = requireArray(codes, "driving_privileges.codes");
+                        if (entries.getDataItems().isEmpty()) throw invalid("driving_privileges.codes must not be empty");
+                        for (DataItem entry : entries.getDataItems()) {
+                            co.nstant.in.cbor.model.Map code = requireMap(entry, "driving_privileges.codes entry");
+                            for (DataItem key : code.getKeys()) {
+                                if (!CODE_KEYS.contains(requireText(key, "code key"))) throw invalid("codes has a non-ISO key");
+                            }
+                            if (requireText(code.get(new UnicodeString("code")), "code").isBlank()) throw invalid("code is blank");
+                            for (String optional : List.of("sign", "value")) {
+                                DataItem optionalValue = code.get(new UnicodeString(optional));
+                                if (optionalValue != null) requireText(optionalValue, optional);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void requireFullDate(DataItem value, String field) {
+            if (!(value instanceof UnicodeString text) || !value.hasTag()
+                    || value.getTag().getValue() != 1004) {
+                throw invalid(field + " must be a valid date (YYYY-MM-DD)");
+            }
+            if (!FULL_DATE.matcher(text.getString()).matches()) {
+                throw invalid(field + " must use YYYY-MM-DD");
+            }
+            try {
+                LocalDate.parse(text.getString());
+            } catch (DateTimeParseException e) {
+                throw invalid(field + " is not a valid YYYY-MM-DD date");
+            }
+        }
+
+        private static void requireFullDateOrTdate(DataItem value, String field) {
+            if (value instanceof UnicodeString text && value.hasTag()
+                    && value.getTag().getValue() == 0) {
+                if (!RFC_3339_DATE_TIME.matcher(text.getString()).matches()) {
+                    throw invalid(field + " must use an RFC 3339 date-time");
+                }
+                try {
+                    OffsetDateTime.parse(text.getString());
+                    return;
+                } catch (DateTimeParseException e) {
+                    throw invalid(field + " is not a valid date-time");
+                }
+            }
+            requireFullDate(value, field);
+        }
+
+        private record IssuerMetadata(String docType, String certificateCountry, Instant validFrom) { }
+
+        /** Read only the certificate country and MSO fields needed by the field checks. */
+        private static IssuerMetadata readIssuerMetadata(co.nstant.in.cbor.model.Map issuerSigned) {
+            Array cose = requireArray(issuerSigned.get(new UnicodeString("issuerAuth")), "issuerAuth");
+            if (cose.getDataItems().size() != 4) throw invalid("issuerAuth must be COSE_Sign1");
+            List<DataItem> parts = cose.getDataItems();
+            co.nstant.in.cbor.model.Map unprotected = requireMap(parts.get(1), "issuerAuth unprotected header");
+            DataItem x5chain = unprotected.get(new UnsignedInteger(33));
+            if (x5chain instanceof Array chain && !chain.getDataItems().isEmpty()) {
+                x5chain = chain.getDataItems().get(0);
+            }
+            byte[] certificateBytes = requireBytes(x5chain, "issuerAuth x5chain certificate");
+            byte[] payload = requireBytes(parts.get(2), "issuerAuth payload");
+            try {
+                X509Certificate certificate = (X509Certificate) CertificateFactory.getInstance("X.509")
+                        .generateCertificate(new ByteArrayInputStream(certificateBytes));
+                String country = null;
+                for (Rdn rdn : new LdapName(certificate.getSubjectX500Principal().getName()).getRdns()) {
+                    if ("C".equalsIgnoreCase(rdn.getType())) country = String.valueOf(rdn.getValue());
+                }
+                if (country == null) throw invalid("certificate has no C attribute");
+                DataItem taggedMso = decodeOne(payload, "issuerAuth payload");
+                if (!(taggedMso instanceof ByteString bytes) || !taggedMso.hasTag()
+                        || taggedMso.getTag().getValue() != 24) throw invalid("MSO must be tag 24 CBOR");
+                co.nstant.in.cbor.model.Map mso = requireMap(decodeOne(bytes.getBytes(), "MSO"), "MSO");
+                String docType = requireText(mso.get(new UnicodeString("docType")), "MSO docType");
+                co.nstant.in.cbor.model.Map validity = requireMap(mso.get(new UnicodeString("validityInfo")), "MSO validityInfo");
+                Instant validFrom = requireTdate(validity.get(new UnicodeString("validFrom")), "MSO validFrom");
+                return new IssuerMetadata(docType, country, validFrom);
+            } catch (CertificateException | javax.naming.InvalidNameException e) {
+                throw invalid("certificate country could not be read: " + e.getClass().getSimpleName());
+            }
+        }
+
+        private static Instant requireTdate(DataItem value, String path) {
+            if (!(value instanceof UnicodeString text) || !value.hasTag() || value.getTag().getValue() != 0) {
+                throw invalid(path + " must be a tagged date-time");
+            }
+            if (!RFC_3339_DATE_TIME.matcher(text.getString()).matches()) {
+                throw invalid(path + " must use an RFC 3339 date-time");
+            }
+            try { return OffsetDateTime.parse(text.getString()).toInstant(); }
+            catch (DateTimeParseException e) { throw invalid(path + " is invalid"); }
+        }
+
+        private static Instant dateInstant(DataItem value) {
+            if (value.getTag().getValue() == 0) return requireTdate(value, "date");
+            return LocalDate.parse(((UnicodeString) value).getString()).atStartOfDay(ZoneOffset.UTC).toInstant();
+        }
+
+        private static byte[] requireBytes(DataItem value, String path) {
+            if (!(value instanceof ByteString bytes)) throw invalid(path + " must be bytes");
+            return bytes.getBytes();
+        }
+
+        private static boolean isDecodablePortrait(byte[] bytes) {
+            if (!isJpegOrJpeg2000(bytes)) return false;
+            try (ImageInputStream stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+                if (stream == null) return false;
+                Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
+                if (!readers.hasNext()) return false;
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(stream);
+                    return reader.read(0) != null;
+                } finally { reader.dispose(); }
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+        }
+
+        private static boolean isJpegOrJpeg2000(byte[] bytes) {
+            boolean jpeg = bytes.length >= 2 && (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8;
+            boolean jp2 = bytes.length >= 12 && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0
+                    && bytes[3] == 12 && bytes[4] == 'j' && bytes[5] == 'P' && bytes[6] == ' '
+                    && bytes[7] == ' ' && bytes[8] == 13 && bytes[9] == 10
+                    && (bytes[10] & 0xff) == 0x87 && bytes[11] == 10;
+            boolean j2k = bytes.length >= 4 && (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0x4f
+                    && (bytes[2] & 0xff) == 0xff && (bytes[3] & 0xff) == 0x51;
+            return jpeg || jp2 || j2k;
+        }
+
+        private static DataItem decodeOne(byte[] bytes, String path) {
+            try {
+                List<DataItem> items = new CborDecoder(new ByteArrayInputStream(bytes)).decode();
+                if (items.size() != 1) {
+                    throw invalid(path + " must contain one encoded item");
+                }
+                return items.get(0);
+            } catch (CborException e) {
+                throw invalid(path + " could not be read");
+            }
+        }
+
+        private static co.nstant.in.cbor.model.Map requireMap(DataItem value, String path) {
+            if (!(value instanceof co.nstant.in.cbor.model.Map map)) {
+                throw invalid(path + " must be an object");
+            }
+            return map;
+        }
+
+        private static Array requireArray(DataItem value, String path) {
+            if (!(value instanceof Array array)) {
+                throw invalid(path + " must be a list");
+            }
+            return array;
+        }
+
+        private static String requireText(DataItem value, String path) {
+            if (!(value instanceof UnicodeString text)) {
+                throw invalid(path + " must be text");
+            }
+            return text.getString();
+        }
+
+        private static IllegalArgumentException invalid(String message) {
+            return new IllegalArgumentException("Issued mDL: " + message);
+        }
+    }
 	
 }
