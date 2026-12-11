@@ -61,7 +61,7 @@ That folder registers the client through MOSIP partner management, not through e
 
 Partner management assigns the client ID, derived from the public key, so there is no `newClientId`. The new key is a candidate (`privateKey_jwk_candidate`, `publicKey_jwk_candidate`) until the response confirms the client as `ACTIVE`; only then are the key and the returned client ID copied into `privateKey_jwk`, `publicKey_jwk` and `clientId`. The `mosip-pms-client` account needs a role that each call allows: `PARTNER_ADMIN` covers all of them.
 
-Partner management pushes the client to the eSignet set in its deployment (`mosip.esignet.service.url`). If `2. Authorize / OAuthdetails request V2` answers `invalid_client` with the new client, that eSignet isn't the one in `authServerUrl`.
+Partner management pushes the client to the eSignet set in its deployment (`mosip.esignet.service.url`). If `2. Authorize / OAuthdetails request V2` refuses the new client, read the error code before changing any deployment setting: `invalid_redirect_uri` means `redirectionUrl` isn't the value the client was registered with (it must not change after `7. Create OIDC client`); `invalid_client_id` means the eSignet in `authServerUrl` doesn't know the client, so it isn't the eSignet partner management pushed to.
 
 ## When a flow fails because Certify runs another plugin
 

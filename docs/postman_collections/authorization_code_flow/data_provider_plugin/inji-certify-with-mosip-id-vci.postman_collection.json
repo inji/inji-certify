@@ -785,7 +785,7 @@
 								"client"
 							]
 						},
-						"description": "Registers a client for partnerId under policyId, with a newly generated key pair. Partner management assigns the client ID (it is derived from the public key) and pushes the client to its eSignet and IDA.\n\nUntil partner management confirms the client as ACTIVE, the new key is a candidate (privateKey_jwk_candidate, publicKey_jwk_candidate). Only then is it copied into privateKey_jwk and publicKey_jwk, and the returned client ID into clientId, which the VCI requests use. A rejected registration drops the candidate and leaves the previous client in place. When no response arrives, the candidate is kept, and the next send sets it aside in privateKey_jwk_unconfirmed (older ones in privateKey_jwk_unconfirmed_archive), because partner management may have registered it.\n\nSend the requests one at a time, or turn on Keep variable values in the Collection Runner: otherwise the Runner discards the new client ID and key when the run ends.\n\nThe client is pushed to the eSignet in the deployment's mosip.esignet.service.url. It must be the eSignet in authServerUrl: if 2. Authorize / OAuthdetails request V2 answers invalid_client with the new client, partner management sent it to another eSignet."
+						"description": "Registers a client for partnerId under policyId, with a newly generated key pair. Partner management assigns the client ID (it is derived from the public key) and pushes the client to its eSignet and IDA.\n\nUntil partner management confirms the client as ACTIVE, the new key is a candidate (privateKey_jwk_candidate, publicKey_jwk_candidate). Only then is it copied into privateKey_jwk and publicKey_jwk, and the returned client ID into clientId, which the VCI requests use. A rejected registration drops the candidate and leaves the previous client in place. When no response arrives, the candidate is kept, and the next send sets it aside in privateKey_jwk_unconfirmed (older ones in privateKey_jwk_unconfirmed_archive), because partner management may have registered it.\n\nSend the requests one at a time, or turn on Keep variable values in the Collection Runner: otherwise the Runner discards the new client ID and key when the run ends.\n\nThe client is pushed to the eSignet in the deployment's mosip.esignet.service.url. It must be the eSignet in authServerUrl: if 2. Authorize / OAuthdetails request V2 refuses the new client, read the error code: invalid_redirect_uri means redirectionUrl changed after this request; invalid_client_id means partner management sent the client to another eSignet."
 					},
 					"response": []
 				}
@@ -878,9 +878,13 @@
 									"var errors = jsonData.errors || [];",
 									"",
 									"pm.test('no errors', function () {",
-									"    var hint = /invalid_client/.test(JSON.stringify(errors))",
-									"        ? 'clientId is not registered in the eSignet in authServerUrl, or redirectionUrl is not one of its redirect URIs'",
-									"        : 'eSignet refused the authorization request';",
+									"    var text = JSON.stringify(errors);",
+									"    var hint = 'eSignet refused the authorization request';",
+									"    if (/invalid_redirect_uri/.test(text)) {",
+									"        hint = 'redirectionUrl is not one of the redirect URIs registered for clientId';",
+									"    } else if (/invalid_client/.test(text)) {",
+									"        hint = 'clientId is not registered in the eSignet in authServerUrl';",
+									"    }",
 									"    pm.expect(JSON.stringify(errors), hint).to.equal('[]');",
 									"});",
 									"",
