@@ -167,14 +167,23 @@
 									"});",
 									"",
 									"var wanted = pm.environment.get('policyGroupName');",
-									"// The search filters by name with equals, which partner management compares without regard to case;",
-									"// only the exact name is accepted.",
+									"// The search filters by name with equals, which partner management compares without regard to case,",
+									"// so the result can also hold groups whose name differs only in case. Only the exact name is accepted.",
+									"// The request asks for one page of PAGE_SIZE: this search (release-1.3.x) applies the page offset twice",
+									"// (in the query, then in PageUtils.sortPage), so a second page is always empty and paging cannot help.",
+									"var PAGE_SIZE = 100;",
 									"var groups = ((body && body.response && body.response.data) || []).filter(Boolean);",
 									"var match = groups.filter(function (g) { return g.name === wanted; })[0];",
 									"pm.test('policy group \"' + wanted + '\" exists', function () {",
 									"    var names = groups.map(function (g) { return g.name; });",
-									"    pm.expect(match, names.length ? 'no exact match; groups whose name differs only in case: ' + JSON.stringify(names)",
-									"        : 'no policy group is named \"' + wanted + '\"').to.be.an('object');",
+									"    var why = 'no policy group is named \"' + wanted + '\"';",
+									"    if (names.length >= PAGE_SIZE) {",
+									"        why = 'the first ' + PAGE_SIZE + ' groups whose name differs only in case do not include the exact name, and ' +",
+									"            'this search cannot return more: set policyGroupId by hand';",
+									"    } else if (names.length) {",
+									"        why = 'no exact match; groups whose name differs only in case: ' + JSON.stringify(names);",
+									"    }",
+									"    pm.expect(match, why).to.be.an('object');",
 									"});",
 									"pm.test('policy group is active', function () {",
 									"    pm.expect(match && match.isActive, 'partner management publishes policies only in an active group').to.equal(true);",
@@ -204,7 +213,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"id\": \"string\",\n    \"metadata\": {},\n    \"request\": {\n        \"filters\": [\n            {\n                \"columnName\": \"name\",\n                \"type\": \"equals\",\n                \"value\": \"{{policyGroupName}}\"\n            }\n        ],\n        \"sort\": [\n            {\n                \"sortField\": \"name\",\n                \"sortType\": \"asc\"\n            }\n        ],\n        \"pagination\": {\n            \"pageStart\": 0,\n            \"pageFetch\": 20\n        }\n    },\n    \"requesttime\": \"{{$isoTimestamp}}\",\n    \"version\": \"string\"\n}",
+							"raw": "{\n    \"id\": \"string\",\n    \"metadata\": {},\n    \"request\": {\n        \"filters\": [\n            {\n                \"columnName\": \"name\",\n                \"type\": \"equals\",\n                \"value\": \"{{policyGroupName}}\"\n            }\n        ],\n        \"sort\": [\n            {\n                \"sortField\": \"name\",\n                \"sortType\": \"asc\"\n            }\n        ],\n        \"pagination\": {\n            \"pageStart\": 0,\n            \"pageFetch\": 100\n        }\n    },\n    \"requesttime\": \"{{$isoTimestamp}}\",\n    \"version\": \"string\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -224,7 +233,7 @@
 								"search"
 							]
 						},
-						"description": "Looks up the ID of the policy group named in policyGroupName and stores it in policyGroupId, which 4. Publish policy needs. The group must already exist; this folder does not create one.\n\nIt searches by name instead of listing every group: on a shared deployment the full list, with every group's policies, is large enough to stall Postman. The search filters on the name with equals, so the result doesn't depend on how many other groups have a similar name. Partner management compares names without regard to case, so the test then needs the one whose name matches policyGroupName exactly.\n\nPartner management allows this call to PARTNER_ADMIN, POLICYMANAGER, AUTH_PARTNER and CREDENTIAL_PARTNER."
+						"description": "Looks up the ID of the policy group named in policyGroupName and stores it in policyGroupId, which 4. Publish policy needs. The group must already exist; this folder does not create one.\n\nIt searches by name instead of listing every group: on a shared deployment the full list, with every group's policies, is large enough to stall Postman. The search filters on the name with equals, so the result doesn't depend on how many other groups have a similar name. Partner management compares names without regard to case, so the test then needs the one whose name matches policyGroupName exactly.\n\nOnly groups whose name differs from policyGroupName in case alone can share the result, and the request asks for 100 of them in one page. It doesn't page further: this search (release-1.3.x) applies the page offset twice, so every page after the first comes back empty. If the page is full and the exact name isn't in it, the test says so; set policyGroupId by hand in that case.\n\nPartner management allows this call to PARTNER_ADMIN, POLICYMANAGER, AUTH_PARTNER and CREDENTIAL_PARTNER."
 					},
 					"response": []
 				},
