@@ -52,6 +52,7 @@ The Inji Certify uses several configuration properties to control how credential
 | `mosip.certify.credential-config.credential-signing-alg-values-supported` | Supported signing algorithms per crypto suite, used to validate the `signatureAlgo` of an `ldp_vc` configuration. | `{ 'RsaSignature2018': {'RS256'}, 'Ed25519Signature2018': {'EdDSA'}, 'Ed25519Signature2020': {'EdDSA'}, 'EcdsaKoblitzSignature2016': {'ES256K'}, 'EcdsaSecp256k1Signature2019': {'ES256K'}, 'EcdsaSecp256r1Signature2019': {'ES256'}, 'ecdsa-rdfc-2019': {'ES256'}, 'ecdsa-jcs-2019': {'ES256'}}` |
 | `mosip.certify.credential-config.proof-types-supported`                | Supported proof types for credentials.                                    | `{'jwt': {'proof_signing_alg_values_supported': {'RS256', 'PS256', 'ES256', 'EdDSA'}}}`                                                                                                                                                                                                           |
 | `mosip.certify.signature-algo.key-alias-mapper`                       | Maps signature algorithms to list of key-aliases in key_alias table.      | `{'EdDSA': {{'CERTIFY_VC_SIGN_ED25519', ''}, {'CERTIFY_VC_SIGN_ED25519', 'ED25519_SIGN'}}`                                                                                                                                                                                                        |
+| `mosip.certify.claim169.qr-signing-algorithms`                         | Comma-separated algorithms a Claim 169 QR may be signed with. Defaults to `ES256,EdDSA`, the algorithms Inji Verify and the Inji Wallet (vc-verifier) verify a Claim 169 QR with. See [QR signing algorithm](#qr-signing-algorithm). | `ES256,EdDSA`                                                                                                                                                                                                                                                                                     |
 
 ## Validations and Rules
 
@@ -124,6 +125,12 @@ Inji Certify checks your configuration for required fields and possible duplicat
   - In this case, the did document for `did:mosip:12345:driver_license` can be copied from `did:mosip:12345` and hosted on this url.
     
 If you miss a required field or try to add a duplicate, Certify will return an error.
+
+## QR signing algorithm
+
+A Claim 169 QR is signed with `qrSignatureAlgo`, or with `signatureAlgo` when `qrSignatureAlgo` is not set. That algorithm must be listed in `mosip.certify.claim169.qr-signing-algorithms`, the algorithms Inji Verify and the Inji Wallet can verify a Claim 169 QR with.
+
+When `qrSettings` is set, Add and Update reject any other algorithm with `invalid_qr_signing_algorithm`. If `signatureAlgo` is not in the list, set `qrSignatureAlgo` to one that is. Issuance checks again, for configurations stored before this rule; see the [upgrade note](./Releases.md#claim-169-qr-codes-are-signed-with-es256-or-eddsa-only).
 
 ## `mso_mdoc` templates
 
