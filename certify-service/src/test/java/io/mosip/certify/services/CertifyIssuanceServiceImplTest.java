@@ -145,6 +145,7 @@ public class CertifyIssuanceServiceImplTest {
         ReflectionTestUtils.setField(issuanceService, "didUrl", "https://test.issuer.com");
         ReflectionTestUtils.setField(issuanceService, "domainUrl", "did:example:ldp");
         ReflectionTestUtils.setField(issuanceService, "defaultExpiryDuration", "P730D");
+        ReflectionTestUtils.setField(issuanceService, "qrSigningAlgorithms", List.of("ES256", "EdDSA"));
 
         when(parsedAccessToken.getAccessTokenHash()).thenReturn(TEST_ACCESS_TOKEN_HASH);
 
@@ -1247,6 +1248,81 @@ public class CertifyIssuanceServiceImplTest {
         CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
         assertEquals("error_signing_qr_data", ex.getErrorCode());
         assertEquals("Error during signing QR data", ex.getMessage());
+    }
+
+    /** Sets up an ldp_vc issuance that reaches QR signing with one QR entry, signed with the given algorithms. */
+    private W3CJsonLD prepareQrIssuance(String qrSignatureAlgo, String signatureAlgo) throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        when(vciCacheService.getNonceTransaction(anyString())).thenReturn(transaction);
+        when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
+        when(proofValidator.validate(anyString(), anyString(), anyString(), any())).thenReturn(true);
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
+
+        W3CJsonLD mockW3CJsonLD = mock(W3CJsonLD.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_LDP)).thenReturn(Optional.of(mockW3CJsonLD));
+        JSONArray qrData = new JSONArray();
+        JSONObject qrData1 = new JSONObject().put("qr", "data1");
+        qrData.put(qrData1);
+        when(mockW3CJsonLD.createQRData(anyMap(), anyString())).thenReturn(qrData);
+        when(pixelPass.getMappedData(eq(qrData1), anyMap(), anyMap(), eq(true))).thenReturn("mappedData1");
+
+        when(vcFormatter.getQRSignatureAlgo(anyString())).thenReturn(qrSignatureAlgo);
+        if (qrSignatureAlgo == null) {
+            when(vcFormatter.getProofAlgorithm(anyString())).thenReturn(signatureAlgo);
+        }
+        return mockW3CJsonLD;
+    }
+
+    @Test
+    public void getCredential_QrFallsBackToRsaSignatureAlgo_ThrowsInvalidQrSigningAlgorithm() throws Exception {
+        W3CJsonLD mockW3CJsonLD = prepareQrIssuance(null, "RS256");
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        assertEquals("The QR code cannot be signed with RS256. Supported algorithms: [ES256, EdDSA].", ex.getMessage());
+        verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(mockW3CJsonLD, never()).createCredential(anyMap(), anyString());
+    }
+
+    @Test
+    public void getCredential_StoredQrSignatureAlgoNotAllowed_ThrowsInvalidQrSigningAlgorithm() throws Exception {
+        for (String algo : List.of("RS256", "PS256", "ES256K")) {
+            W3CJsonLD mockW3CJsonLD = prepareQrIssuance(algo, null);
+
+            CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+            assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+            assertEquals("The QR code cannot be signed with " + algo + ". Supported algorithms: [ES256, EdDSA].", ex.getMessage());
+            verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    public void getCredential_QrSignatureAlgoEs256_SignsWithQrKey() throws Exception {
+        ReflectionTestUtils.setField(issuanceService, "keyAliasMapper",
+                Map.of("ES256", List.of(List.of("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN"))));
+        W3CJsonLD mockW3CJsonLD = prepareQrIssuance("ES256", null);
+        when(mockW3CJsonLD.signQRData("mappedData1", "ES256", "CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN", "did:example:ldp"))
+                .thenReturn("signedQR1");
+        when(pixelPass.generateQRData("signedQR1", "")).thenReturn("qrCodeData1");
+        when(mockW3CJsonLD.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"credential\"}");
+        when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("RS256");
+        when(vcFormatter.getAppID(anyString())).thenReturn("testAppIdLdp");
+        when(vcFormatter.getRefID(anyString())).thenReturn("testRefIdLdp");
+        when(vcFormatter.getDidUrl(anyString())).thenReturn("did:example:ldp");
+        when(vcFormatter.getSignatureCryptoSuite(anyString())).thenReturn("RsaSignature2018");
+        VCResult mockVcResultLdp = new VCResult<JsonLDObject>();
+        mockVcResultLdp.setCredential(JsonLDObject.fromJson("{\"signed\":\"credential\", \"proof\":{}}"));
+        when(mockW3CJsonLD.addProof(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(mockVcResultLdp);
+
+        CredentialResponse<?> response = issuanceService.getCredential(request);
+
+        assertNotNull(response);
+        verify(mockW3CJsonLD).signQRData("mappedData1", "ES256", "CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN", "did:example:ldp");
     }
 
 }
