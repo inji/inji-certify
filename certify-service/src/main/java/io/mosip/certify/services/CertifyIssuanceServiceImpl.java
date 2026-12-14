@@ -461,7 +461,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             String qrSignatureAlgo = vcFormatter.getQRSignatureAlgo(templateName);
             String qrSignAppId = vcFormatter.getAppID(templateName);
             String qrSignRefId = vcFormatter.getRefID(templateName);
-            boolean hasQrSpecificAlgo = qrSignatureAlgo != null && !qrSignatureAlgo.isEmpty();
+            boolean hasQrSpecificAlgo = StringUtils.isNotBlank(qrSignatureAlgo);
             if (!hasQrSpecificAlgo) {
                 log.warn("No QR specific signature algorithm configured for template: {}. Falling back to default signature algorithm.", templateName);
                 qrSignatureAlgo = vcFormatter.getProofAlgorithm(templateName);
