@@ -44,12 +44,12 @@ public class CredentialConfigMetadataValidator {
     }
 
     public static void validateBindingMethods(List<String> requested, String credentialFormat,
-                                              boolean withoutHolderBindingSupported,
+                                              boolean pluginModeAllowsBearerCredentials,
                                               Map<String, List<String>> declaredBindingMethodsByFormat,
                                               List<Error> errors) {
         if (requested == null || requested.isEmpty()) {
-            errors.add(halfBoundError(BINDING_METHODS_ATTRIBUTE,
-                    withoutHolderBindingPossible(credentialFormat, withoutHolderBindingSupported)));
+            errors.add(missingBindingAttributeError(BINDING_METHODS_ATTRIBUTE,
+                    isBearerCredentialAllowed(credentialFormat, pluginModeAllowsBearerCredentials)));
             return;
         }
 
@@ -151,12 +151,12 @@ public class CredentialConfigMetadataValidator {
     }
 
     public static void validateProofTypes(Map<String, Object> requested, String credentialFormat,
-                                          boolean withoutHolderBindingSupported,
+                                          boolean pluginModeAllowsBearerCredentials,
                                           Map<String, Object> declaredProofTypes,
                                           List<Error> errors) {
         if (requested == null || requested.isEmpty()) {
-            errors.add(halfBoundError(PROOF_TYPES_ATTRIBUTE,
-                    withoutHolderBindingPossible(credentialFormat, withoutHolderBindingSupported)));
+            errors.add(missingBindingAttributeError(PROOF_TYPES_ATTRIBUTE,
+                    isBearerCredentialAllowed(credentialFormat, pluginModeAllowsBearerCredentials)));
             return;
         }
 
@@ -246,8 +246,8 @@ public class CredentialConfigMetadataValidator {
      * or is a Bearer Credential, with neither. One of them missing, null or empty while the other has a value
      * is rejected. The caller only gets here when the other one has a value.
      */
-    private static Error halfBoundError(String attribute, boolean withoutHolderBindingPossible) {
-        if (!withoutHolderBindingPossible) {
+    private static Error missingBindingAttributeError(String attribute, boolean bearerCredentialAllowed) {
+        if (!bearerCredentialAllowed) {
             // Both attributes are plainly mandatory here, so the usual message applies.
             return missingOrEmptyError(attribute);
         }
@@ -266,8 +266,8 @@ public class CredentialConfigMetadataValidator {
      * A Bearer Credential, which omits both cryptographicBindingMethodsSupported and proofTypesSupported
      * or sends both empty, is not possible for a format that always requires holder binding.
      */
-    public static void validateWithoutHolderBinding(String credentialFormat, List<Error> errors) {
-        if (CredentialConfigMetadataResolver.isAlwaysHolderBound(credentialFormat)) {
+    public static void validateBearerCredentialFormat(String credentialFormat, List<Error> errors) {
+        if (!CredentialConfigMetadataResolver.canBeBearerCredential(credentialFormat)) {
             errors.add(buildError(ErrorConstants.INVALID_REQUEST,
                     "mso_mdoc cannot be a Bearer Credential: holder binding is always required, so cryptographicBindingMethodsSupported and proofTypesSupported must be provided with values."));
         }
@@ -277,8 +277,8 @@ public class CredentialConfigMetadataValidator {
      * Whether the credential can be a Bearer Credential, which decides if an error may suggest it:
      * the plugin mode supports it and the format does not always require holder binding.
      */
-    private static boolean withoutHolderBindingPossible(String credentialFormat, boolean withoutHolderBindingSupported) {
-        return withoutHolderBindingSupported && !CredentialConfigMetadataResolver.isAlwaysHolderBound(credentialFormat);
+    private static boolean isBearerCredentialAllowed(String credentialFormat, boolean pluginModeAllowsBearerCredentials) {
+        return pluginModeAllowsBearerCredentials && CredentialConfigMetadataResolver.canBeBearerCredential(credentialFormat);
     }
 
     private static Error buildError(String errorCode, String errorMessage) {

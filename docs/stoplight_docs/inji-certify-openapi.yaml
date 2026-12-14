@@ -1854,9 +1854,36 @@ components:
           type: string
         status:
           type: string
+        warnings:
+          type: array
+          description: |-
+            Present only when there is something to flag; left out of the response otherwise. A holder-bound
+            configuration carries no warning.
+            - `bearer_credential_configured`: `cryptographicBindingMethodsSupported` and `proofTypesSupported`
+              were both omitted, null or empty, so the configuration is saved as a Bearer Credential and is
+              issued without a holder-binding proof from the wallet. Returned on Add, and on an Update of a
+              configuration that was already a Bearer Credential.
+            - `holder_binding_removed`: returned instead of `bearer_credential_configured` when an Update turns a
+              holder-bound configuration into a Bearer Credential. Update replaces the whole record, so an Update
+              that leaves out both attributes removes holder binding.
+          items:
+            $ref: '#/components/schemas/Warning'
       required:
         - id
         - status
+    Warning:
+      type: object
+      properties:
+        warningCode:
+          type: string
+          enum:
+            - bearer_credential_configured
+            - holder_binding_removed
+        warningMessage:
+          type: string
+      required:
+        - warningCode
+        - warningMessage
     RequestWrapperUploadCertificateRequestDto:
       type: object
       properties:

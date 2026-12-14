@@ -24,14 +24,13 @@ import io.mosip.certify.utils.VCIssuanceUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@ConditionalOnProperty(value = "mosip.certify.plugin-mode", havingValue = "VCIssuance")
+@ConditionalOnProperty(value = "mosip.certify.plugin-mode", havingValue = Constants.VC_ISSUANCE_PLUGIN_MODE)
 public class VCIssuanceServiceImpl implements VCIssuanceService {
 
     private final ParsedAccessToken parsedAccessToken;
@@ -69,7 +68,7 @@ public class VCIssuanceServiceImpl implements VCIssuanceService {
 
         VCIssuanceUtil.validateCredentialRequestIds(credentialRequest);
         // The VC issuance plugin always requires holder binding, so proofs are required
-        if (CollectionUtils.isEmpty(credentialRequest.getProofs())) {
+        if (!VCIssuanceUtil.hasProofs(credentialRequest)) {
             throw new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required: holder binding is required for every credential in the VCIssuance plugin mode.");
         }
 

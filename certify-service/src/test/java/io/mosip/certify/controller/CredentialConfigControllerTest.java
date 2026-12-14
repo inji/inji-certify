@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
+import io.mosip.certify.core.constants.WarningConstants;
 import io.mosip.certify.core.dto.*;
 import io.mosip.certify.core.exception.CredentialConfigValidationException;
 import io.mosip.certify.config.AppConfig;
@@ -106,7 +107,44 @@ public class CredentialConfigControllerTest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").exists())
-                .andExpect(jsonPath("$.status").exists());
+                .andExpect(jsonPath("$.status").exists())
+                .andExpect(jsonPath("$.warnings").doesNotExist());
+    }
+
+    @Test
+    public void addBearerCredentialConfiguration_ReturnsWarning() throws Exception {
+        CredentialConfigResponse credentialConfigResponse = new CredentialConfigResponse();
+        credentialConfigResponse.setId("bearer-credential-config-001");
+        credentialConfigResponse.setStatus("active");
+        credentialConfigResponse.getWarnings().add(new Warning(WarningConstants.BEARER_CREDENTIAL_CONFIGURED,
+                WarningConstants.BEARER_CREDENTIAL_CONFIGURED_MESSAGE));
+        Mockito.when(credentialConfigurationService.addCredentialConfiguration(credentialConfigurationDTO)).thenReturn(credentialConfigResponse);
+
+        mockMvc.perform(post("/credential-configurations")
+                        .content(objectMapper.writeValueAsBytes(credentialConfigurationDTO))
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.warnings", Matchers.hasSize(1)))
+                .andExpect(jsonPath("$.warnings[0].warningCode").value(WarningConstants.BEARER_CREDENTIAL_CONFIGURED))
+                .andExpect(jsonPath("$.warnings[0].warningMessage").value(WarningConstants.BEARER_CREDENTIAL_CONFIGURED_MESSAGE));
+    }
+
+    @Test
+    public void updateRemovingHolderBinding_ReturnsWarning() throws Exception {
+        CredentialConfigResponse credentialConfigResponse = new CredentialConfigResponse();
+        credentialConfigResponse.setId("farmer-credential-config-001");
+        credentialConfigResponse.setStatus("active");
+        credentialConfigResponse.getWarnings().add(new Warning(WarningConstants.HOLDER_BINDING_REMOVED,
+                WarningConstants.HOLDER_BINDING_REMOVED_MESSAGE));
+        Mockito.when(credentialConfigurationService.updateCredentialConfiguration(Mockito.anyString(), eq(credentialConfigurationDTO))).thenReturn(credentialConfigResponse);
+
+        mockMvc.perform(put("/credential-configurations/1")
+                        .content(objectMapper.writeValueAsBytes(credentialConfigurationDTO))
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.warnings", Matchers.hasSize(1)))
+                .andExpect(jsonPath("$.warnings[0].warningCode").value(WarningConstants.HOLDER_BINDING_REMOVED))
+                .andExpect(jsonPath("$.warnings[0].warningMessage").value(WarningConstants.HOLDER_BINDING_REMOVED_MESSAGE));
     }
 
     @Test
@@ -135,7 +173,8 @@ public class CredentialConfigControllerTest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").exists())
-                .andExpect(jsonPath("$.status").exists());
+                .andExpect(jsonPath("$.status").exists())
+                .andExpect(jsonPath("$.warnings").doesNotExist());
     }
 
     @Test

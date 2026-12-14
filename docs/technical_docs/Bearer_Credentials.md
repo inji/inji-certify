@@ -38,6 +38,21 @@ A Bearer Credential is a normal credential configuration, created with the Add C
 
 These show only the fields that matter here. The other fields (template, key manager ids, display, and so on) are the same as for any configuration of that format. Complete request bodies are in the Postman collections listed below.
 
+The response flags the configuration as a Bearer Credential with a `warnings` list, so that leaving out both attributes by mistake does not go unnoticed:
+
+```json
+{
+  "id": "FarmerCredentialNoBinding",
+  "status": "active",
+  "warnings": [{
+    "warningCode": "bearer_credential_configured",
+    "warningMessage": "cryptographicBindingMethodsSupported and proofTypesSupported are omitted or empty, so this configuration is a Bearer Credential: it will be issued without a holder-binding proof from the wallet."
+  }]
+}
+```
+
+A configuration that requires holder binding gets no warning, and `warnings` is left out of its response.
+
 What is accepted and rejected:
 
 | Request sends `cryptographicBindingMethodsSupported` and `proofTypesSupported` | Result |
@@ -57,6 +72,14 @@ What is accepted and rejected:
 ## Changing an existing configuration
 Update replaces what is stored, with the same rules as Add. Send both attributes with values to require holder binding. Omit both, or send both empty, to make it a Bearer Credential. An Update that sends neither attribute turns a configuration that required holder binding into a Bearer Credential, so a script that must keep holder binding required has to send both attributes on every Update.
 
+The Update response carries the same `warnings` list as Add:
+
+| Update | Warning |
+|---|---|
+| Turns a configuration that required holder binding into a Bearer Credential | `holder_binding_removed`, with the message "Holder binding was removed from this configuration: cryptographicBindingMethodsSupported and proofTypesSupported are omitted or empty, so it is now a Bearer Credential and will be issued without a holder-binding proof from the wallet." |
+| Leaves a Bearer Credential a Bearer Credential | `bearer_credential_configured` |
+| Leaves holder binding required, or adds it to a Bearer Credential | None; `warnings` is left out |
+
 ## Getting a Bearer Credential
 The login is the same as for any credential. The credential request is the only difference: it has no `proofs`, and no nonce is needed.
 
@@ -72,7 +95,7 @@ Authorization: Bearer <access_token>
  - **Issued credential**:
    - `ldp_vc`: no `credentialSubject.id`. A template that renders `${_holderId}` unresolved or empty has the `id` removed before signing; guarding it with `#if($_holderId)"id": "${_holderId}",#end` keeps the intent explicit.
    - `dc+sd-jwt`: no `cnf` claim, and no key-binding JWT is expected. Certify adds `cnf` itself, not the template, so the template needs no change. Do not reference `${_holderId}` in an SD-JWT template: outside `credentialSubject.id` an unresolved reference is not removed.
- - **Audit**: issuing without a proof is recorded as `PROOF_VALIDATION_SKIPPED`.
+ - **Audit**: issuing without a proof is recorded as `BEARER_CREDENTIAL_PROOF_SKIPPED`.
 
 ## Nonce endpoint (deployment setting)
 A Bearer Credential needs no nonce. Certify advertises `nonce_endpoint` in `/.well-known/openid-credential-issuer` whenever `mosip.certify.allow-c-nonce` is `true`, whatever the credential configurations are. It does not check them at run time, so this is set at deployment.
@@ -92,6 +115,14 @@ Keep it `true` if **any** configuration requires holder binding. Certify require
  - **[Inji Certify Bearer-Credential](../postman_collections/authorization_code_flow/data_provider_plugin/)**: the issuance flow (login, then a credential request without proofs) for `ldp_vc` and `dc+sd-jwt`, and a Negative Scenarios folder with configurations that must be rejected. Use the `ENV Mock Identity Bearer` environment.
 
 ## Database Migration
-The `0.14.0_to_1.0.0` upgrade script makes `cryptographic_binding_methods_supported` and `proof_types_supported` nullable in `certify.credential_config`; NULL in both marks a Bearer Credential. Existing configurations are unchanged.
+The `0.14.0_to_1.0.0` upgrade script makes `cryptographic_binding_methods_supported` and `proof_types_supported` nullable in `certify.credential_config`; NULL (or empty) in both marks a Bearer Credential. Existing configurations are unchanged.
 
-The rollback script restores `NOT NULL`. It first gives every Bearer Credential configuration default values: `cose_key` for `mso_mdoc`, `did:jwk` and `did:key` for other formats, and the `jwt` proof type with `RS256`, `ES256`, `PS256` and `EdDSA`. After a rollback these configurations require holder binding again.
+The rollback script restores `NOT NULL`. It first gives every Bearer Credential configuration its format's 1.0.0 defaults, which the rest of the rollback then converts to the 0.14.0 form like any other configuration:
+
+| Format | Binding methods | Proof types |
+|---|---|---|
+| `ldp_vc` | `did:jwk`, `did:key` | `jwt` with `RS256`, `ES256`, `PS256`, `EdDSA`, which becomes the 0.14.0 deployment default (`{}`) |
+| `dc+sd-jwt` | `jwk`, which becomes `did:jwk`, `did:key` | same as `ldp_vc` |
+| `mso_mdoc` | `cose_key`, which becomes `jwk` | `jwt` with `ES256` only, kept as an explicit list |
+
+`mso_mdoc` cannot be a Bearer Credential, so its row only keeps the fill consistent with 1.0.0. After a rollback these configurations require holder binding again.

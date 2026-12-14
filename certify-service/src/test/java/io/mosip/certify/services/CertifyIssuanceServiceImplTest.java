@@ -346,7 +346,7 @@ public class CertifyIssuanceServiceImplTest {
         assertTrue("Response credential should be JsonLDObject", response.getCredentials().getFirst().getCredential() instanceof JsonLDObject);
         // Refined audit log matcher
         verify(auditWrapper).logAudit(eq(Action.VC_ISSUANCE), eq(ActionStatus.SUCCESS), any(), isNull());
-        verify(auditWrapper, never()).logAudit(eq(Action.PROOF_VALIDATION_SKIPPED), any(), any(), any());
+        verify(auditWrapper, never()).logAudit(eq(Action.BEARER_CREDENTIAL_PROOF_SKIPPED), any(), any(), any());
     }
 
     @Test
@@ -697,13 +697,13 @@ public class CertifyIssuanceServiceImplTest {
         assertNotNull(response);
         assertTrue(response.getCredentials().getFirst().getCredential() instanceof JsonLDObject);
         verifyNoInteractions(proofValidatorFactory, proofValidator);
-        verify(auditWrapper).logAudit(eq(Action.PROOF_VALIDATION_SKIPPED), eq(ActionStatus.SUCCESS), any(), isNull());
+        verify(auditWrapper).logAudit(eq(Action.BEARER_CREDENTIAL_PROOF_SKIPPED), eq(ActionStatus.SUCCESS), any(), isNull());
         verify(auditWrapper).logAudit(eq(Action.VC_ISSUANCE), eq(ActionStatus.SUCCESS), any(), isNull());
     }
 
     /**
      * A configuration advertising proof types but no binding methods still requires a proof, so it is
-     * never issued without holder binding.
+     * never issued as a Bearer Credential.
      */
     @Test
     public void getCredential_OnlyProofTypesAdvertised_MissingProofs_ThrowsInvalidProof() {
@@ -732,6 +732,25 @@ public class CertifyIssuanceServiceImplTest {
 
         CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
         assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        verifyNoInteractions(proofValidatorFactory);
+    }
+
+    /**
+     * {"jwt": []} carries no proof, so it gets the same message as no proofs at all rather than one
+     * suggesting a proof was checked and failed.
+     */
+    @Test
+    public void getCredential_HolderBindingRequired_EmptyProofList_ThrowsProofsRequired() {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(Map.of(ProofType.JWT, List.of()));
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        assertEquals("Proofs are required for this credential configuration.", ex.getMessage());
         verifyNoInteractions(proofValidatorFactory);
     }
 
@@ -926,12 +945,12 @@ public class CertifyIssuanceServiceImplTest {
         verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
         assertFalse("cnf claim must not be present when holder binding is not required",
                 templateParamsCaptor.getValue().containsKey(Constants.CONFIRMATION));
-        verify(auditWrapper).logAudit(eq(Action.PROOF_VALIDATION_SKIPPED), eq(ActionStatus.SUCCESS), any(), isNull());
+        verify(auditWrapper).logAudit(eq(Action.BEARER_CREDENTIAL_PROOF_SKIPPED), eq(ActionStatus.SUCCESS), any(), isNull());
         verify(auditWrapper).logAudit(eq(Action.VC_ISSUANCE), eq(ActionStatus.SUCCESS), any(), isNull());
     }
 
     /**
-     * A wallet that always sends a proof still gets a credential without holder binding: the proof is not
+     * A wallet that always sends a proof still gets a Bearer Credential: the proof is not
      * validated and the credential carries no holder id.
      */
     @Test

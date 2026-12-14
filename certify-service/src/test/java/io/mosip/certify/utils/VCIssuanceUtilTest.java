@@ -2,6 +2,8 @@ package io.mosip.certify.utils;
 
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.dto.CredentialConfigurationSupported;
+import io.mosip.certify.core.dto.CredentialRequest;
+import io.mosip.certify.core.dto.ProofType;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -37,7 +39,7 @@ public class VCIssuanceUtilTest {
 
     /**
      * The API never stores only one of the two attributes, but a row edited to declare only one still
-     * requires a proof rather than being issued without holder binding.
+     * requires a proof rather than being treated as a Bearer Credential.
      */
     @Test
     public void requiresProof_whenOnlyOneOfBindingMethodsAndProofTypesIsPresent() {
@@ -50,5 +52,23 @@ public class VCIssuanceUtilTest {
     @Test
     public void requiresProof_forMsoMdocEvenWithoutBindingMetadata() {
         assertTrue(VCIssuanceUtil.requiresProof(config(VCFormats.MSO_MDOC, null, null)));
+    }
+
+    @Test
+    public void hasProofs_isFalse_whenNoProofIsCarried() {
+        assertFalse(VCIssuanceUtil.hasProofs(request(null)));
+        assertFalse(VCIssuanceUtil.hasProofs(request(Collections.emptyMap())));
+        assertFalse(VCIssuanceUtil.hasProofs(request(Map.of(ProofType.JWT, List.of()))));
+    }
+
+    @Test
+    public void hasProofs_isTrue_whenAProofIsCarried() {
+        assertTrue(VCIssuanceUtil.hasProofs(request(Map.of(ProofType.JWT, List.of("proof")))));
+    }
+
+    private static CredentialRequest request(Map<ProofType, List<String>> proofs) {
+        CredentialRequest request = new CredentialRequest();
+        request.setProofs(proofs);
+        return request;
     }
 }

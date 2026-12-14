@@ -40,7 +40,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -185,8 +184,8 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         } else {
             log.info("Proof not required for credential_configuration_id {}, issuing as a Bearer Credential{}",
                     credentialRequest.getCredentialConfigId(),
-                    CollectionUtils.isEmpty(credentialRequest.getProofs()) ? "" : "; the submitted proof is ignored");
-            auditWrapper.logAudit(Action.PROOF_VALIDATION_SKIPPED, ActionStatus.SUCCESS,
+                    VCIssuanceUtil.hasProofs(credentialRequest) ? "; the submitted proof is ignored" : "");
+            auditWrapper.logAudit(Action.BEARER_CREDENTIAL_PROOF_SKIPPED, ActionStatus.SUCCESS,
                     AuditHelper.buildAuditDto(accessTokenHash, "accessTokenHash"), null);
             vcResults.add(getVerifiableCredential(credentialConfigurationSupported, null));
         }
@@ -200,7 +199,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                                                                CredentialConfigurationSupported credentialConfigurationSupported,
                                                                CredentialIssuerMetadataDTO credentialIssuerMetadataDTO,
                                                                String clientId, String accessTokenHash) {
-        if (CollectionUtils.isEmpty(credentialRequest.getProofs())) {
+        if (!VCIssuanceUtil.hasProofs(credentialRequest)) {
             throw new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required for this credential configuration.");
         }
         Map<String, Object> supportedProofTypes = credentialConfigurationSupported.getProofTypesSupported();

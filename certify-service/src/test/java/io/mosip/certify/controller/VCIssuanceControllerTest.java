@@ -254,7 +254,7 @@ public class VCIssuanceControllerTest {
 
     @Test
     public void should_rejectEmptyProofs_when_unknownFieldPresent() throws Exception {
-        // Proofs are optional for a configuration without holder binding, so the controller no longer rejects
+        // Proofs are optional for a Bearer Credential, so the controller no longer rejects
         // empty proofs itself: the issuance service decides, and answers invalid_proof when one is required.
         // An unknown field must not get in the way of that.
         Mockito.when(vcIssuanceService.getCredential(Mockito.any())).thenThrow(

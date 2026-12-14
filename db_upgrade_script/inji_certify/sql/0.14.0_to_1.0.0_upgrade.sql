@@ -157,7 +157,7 @@ WHERE credential_format = 'mso_mdoc';
 -- SECTION 6: Make holder binding optional per credential configuration
 -- Introduced in: 1.0.0-rc.2
 -- -------------------------------------------------------------------------------------------------
--- NULL in both columns means the configuration is issued without holder binding and no proof is
+-- NULL in both columns means the configuration is a Bearer Credential and no proof is
 -- required.
 ALTER TABLE certify.credential_config
     ALTER COLUMN cryptographic_binding_methods_supported DROP NOT NULL;

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
+import io.mosip.certify.core.constants.WarningConstants;
 import io.mosip.certify.core.dto.*;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.exception.CredentialConfigException;
@@ -106,10 +107,30 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         CredentialConfig savedConfig = credentialConfigRepository.save(credentialConfig);
         log.info("Added credential configuration: {}", savedConfig.getConfigId());
 
+        return toCredentialConfigResponse(savedConfig, credentialConfig, false);
+    }
+
+    /**
+     * The Add/Update response. A Bearer Credential configuration carries a warning, since leaving out both
+     * cryptographicBindingMethodsSupported and proofTypesSupported is all it takes to configure one. When
+     * an Update turns a holder-bound configuration into a Bearer Credential, the warning says holder
+     * binding was removed. A holder-bound configuration carries no warning.
+     *
+     * @param appliedConfig  the configuration as validated and passed to save
+     * @param wasHolderBound whether the stored configuration was holder-bound before this Update
+     */
+    private CredentialConfigResponse toCredentialConfigResponse(CredentialConfig savedConfig, CredentialConfig appliedConfig,
+                                                                boolean wasHolderBound) {
         CredentialConfigResponse credentialConfigResponse = new CredentialConfigResponse();
         credentialConfigResponse.setId(savedConfig.getCredentialConfigKeyId());
         credentialConfigResponse.setStatus(savedConfig.getStatus());
 
+        if (CredentialConfigMetadataResolver.isBearerCredential(appliedConfig.getCredentialFormat(),
+                appliedConfig.getCryptographicBindingMethodsSupported(), appliedConfig.getProofTypesSupported())) {
+            credentialConfigResponse.getWarnings().add(wasHolderBound
+                    ? new Warning(WarningConstants.HOLDER_BINDING_REMOVED, WarningConstants.HOLDER_BINDING_REMOVED_MESSAGE)
+                    : new Warning(WarningConstants.BEARER_CREDENTIAL_CONFIGURED, WarningConstants.BEARER_CREDENTIAL_CONFIGURED_MESSAGE));
+        }
         return credentialConfigResponse;
     }
 
@@ -209,7 +230,7 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
     }
 
     private void validateKeyAliasMapperConfiguration(CredentialConfigurationDTO credentialConfig) {
-        if(pluginMode.equals("VCIssuance")) {
+        if(Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode)) {
             return;
         }
         String signatureCryptoSuite = credentialConfig.getSignatureCryptoSuite();
@@ -286,21 +307,20 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         Map<String, Object> proofTypes = getDistinctProofSigningAlgs(request.getProofTypesSupported());
 
         // Both omitted, null or empty is a Bearer Credential. Nothing is derived from the properties. Only one of
-        // them, or only one empty, is rejected by the validators below.
-        boolean withoutHolderBinding = (bindingMethods == null || bindingMethods.isEmpty())
-                && (proofTypes == null || proofTypes.isEmpty());
-        boolean withoutHolderBindingSupported = !"VCIssuance".equals(pluginMode);
+        // them, or only one empty, is rejected by the validators below, and so is an mso_mdoc declaring neither.
+        boolean bearerCredentialRequested = CredentialConfigMetadataResolver.omitsBindingMethodsAndProofTypes(bindingMethods, proofTypes);
+        boolean pluginModeAllowsBearerCredentials = !Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode);
 
         List<io.mosip.certify.core.dto.Error> errors = new ArrayList<>();
-        if (withoutHolderBinding) {
-            CredentialConfigMetadataValidator.validateWithoutHolderBinding(credentialConfig.getCredentialFormat(), errors);
-            if (!withoutHolderBindingSupported) {
+        if (bearerCredentialRequested) {
+            CredentialConfigMetadataValidator.validateBearerCredentialFormat(credentialConfig.getCredentialFormat(), errors);
+            if (!pluginModeAllowsBearerCredentials) {
                 errors.add(new io.mosip.certify.core.dto.Error(ErrorConstants.UNSUPPORTED_IN_CURRENT_PLUGIN_MODE,
                         "Bearer Credentials are not supported in the VCIssuance plugin mode."));
             }
         } else {
             CredentialConfigMetadataValidator.validateBindingMethods(bindingMethods,
-                    credentialConfig.getCredentialFormat(), withoutHolderBindingSupported,
+                    credentialConfig.getCredentialFormat(), pluginModeAllowsBearerCredentials,
                     cryptographicBindingMethodsSupportedMap, errors);
         }
         int errorsBeforeSigningAlg = errors.size();
@@ -312,9 +332,9 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
             CredentialConfigMetadataValidator.validateCoseSigningAlg(signatureAlgo,
                     credentialConfig.getCredentialFormat(), COSE_ALGORITHM_INTEGER_MAP.keySet(), errors);
         }
-        if (!withoutHolderBinding) {
+        if (!bearerCredentialRequested) {
             CredentialConfigMetadataValidator.validateProofTypes(proofTypes, credentialConfig.getCredentialFormat(),
-                    withoutHolderBindingSupported, proofTypesSupported, errors);
+                    pluginModeAllowsBearerCredentials, proofTypesSupported, errors);
             CredentialConfigMetadataValidator.validateMdocProofSigningAlgs(credentialConfig.getCredentialFormat(),
                     proofTypes, proofTypesSupported, errors);
         }
@@ -325,7 +345,7 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
 
         credentialConfig.setCredentialSigningAlgValuesSupported(
                 CredentialConfigMetadataResolver.resolveAdvertisedSigningAlgs(credentialConfig));
-        if (withoutHolderBinding) {
+        if (bearerCredentialRequested) {
             credentialConfig.setCryptographicBindingMethodsSupported(null);
             credentialConfig.setProofTypesSupported(null);
             return;
@@ -369,7 +389,8 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         // The signing algorithm is returned as signatureAlgo. The stored binding methods and proof types are
         // returned as they are; a configuration created before these attributes were stored carries none, and
         // keeps returning the values it always has. A Bearer Credential returns neither.
-        if (CredentialConfigMetadataResolver.hasHolderBinding(credentialConfig)) {
+        if (!CredentialConfigMetadataResolver.isBearerCredential(credentialConfig.getCredentialFormat(),
+                credentialConfig.getCryptographicBindingMethodsSupported(), credentialConfig.getProofTypesSupported())) {
             if (credentialConfigurationDTO.getCryptographicBindingMethodsSupported() == null) {
                 credentialConfigurationDTO.setCryptographicBindingMethodsSupported(
                         CredentialConfigMetadataResolver.deriveBindingMethods(credentialConfig.getCredentialFormat(),
@@ -414,6 +435,9 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         }
 
         CredentialConfig credentialConfig = optional.get();
+        // Read before the update overwrites the stored values, to tell whether this Update removes holder binding.
+        boolean wasHolderBound = !CredentialConfigMetadataResolver.isBearerCredential(credentialConfig.getCredentialFormat(),
+                credentialConfig.getCryptographicBindingMethodsSupported(), credentialConfig.getProofTypesSupported());
         credentialConfigMapper.updateEntityFromDto(credentialConfigurationDTO, credentialConfig);
 
         validateCredentialConfiguration(credentialConfigMapper.toDto(credentialConfig), false);
@@ -423,11 +447,7 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         CredentialConfig savedConfig = credentialConfigRepository.save(credentialConfig);
         log.info("Updated credential configuration: {}", savedConfig.getConfigId());
 
-        CredentialConfigResponse credentialConfigResponse = new CredentialConfigResponse();
-        credentialConfigResponse.setId(savedConfig.getCredentialConfigKeyId());
-        credentialConfigResponse.setStatus(savedConfig.getStatus());
-
-        return credentialConfigResponse;
+        return toCredentialConfigResponse(savedConfig, credentialConfig, wasHolderBound);
     }
 
     /**
@@ -537,7 +557,8 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
         // A configuration written before these attributes were stored carries neither, so the same
         // defaults the Get API resolves are applied here too - what a wallet reads and what an
         // issuer reads back stay the same. A Bearer Credential advertises neither.
-        if (CredentialConfigMetadataResolver.hasHolderBinding(credentialConfig)) {
+        if (!CredentialConfigMetadataResolver.isBearerCredential(credentialConfig.getCredentialFormat(),
+                credentialConfig.getCryptographicBindingMethodsSupported(), credentialConfig.getProofTypesSupported())) {
             if (dto.getCryptographicBindingMethodsSupported() == null) {
                 dto.setCryptographicBindingMethodsSupported(
                         CredentialConfigMetadataResolver.deriveBindingMethods(credentialConfig.getCredentialFormat(),

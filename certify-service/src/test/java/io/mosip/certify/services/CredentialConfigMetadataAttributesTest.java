@@ -2,6 +2,8 @@ package io.mosip.certify.services;
 
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
+import io.mosip.certify.core.constants.WarningConstants;
+import io.mosip.certify.core.dto.CredentialConfigResponse;
 import io.mosip.certify.core.dto.CredentialConfigurationDTO;
 import io.mosip.certify.core.dto.CredentialConfigurationSupportedDTO;
 import io.mosip.certify.core.dto.CredentialIssuerMetadataDTO;
@@ -223,6 +225,12 @@ public class CredentialConfigMetadataAttributesTest {
         Assert.assertTrue(exception.getErrors().getFirst().getErrorMessage().contains(attribute));
     }
 
+    private static void assertSingleWarning(CredentialConfigResponse response, String warningCode, String warningMessage) {
+        Assert.assertEquals(1, response.getWarnings().size());
+        Assert.assertEquals(warningCode, response.getWarnings().getFirst().getWarningCode());
+        Assert.assertEquals(warningMessage, response.getWarnings().getFirst().getWarningMessage());
+    }
+
     // ---------- Both attributes are mandatory on add: missing, null and empty are rejected alike ----------
 
     /**
@@ -262,26 +270,28 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     /**
-     * A request that sends neither attribute creates a configuration without holder binding. Nothing is
+     * A request that sends neither attribute creates a Bearer Credential. Nothing is
      * filled in from the deployment configuration: both are stored as NULL.
      */
     @Test
-    public void should_createConfigurationWithoutHolderBinding_when_bothAreOmitted() {
+    public void should_createBearerCredential_when_bothAreOmitted() {
         CredentialConfig entity = ldpVcEntity();
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(entity);
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(entity);
 
-        credentialConfigurationService.addCredentialConfiguration(ldpVcConfig());
+        CredentialConfigResponse response = credentialConfigurationService.addCredentialConfiguration(ldpVcConfig());
 
         Assert.assertNull(entity.getCryptographicBindingMethodsSupported());
         Assert.assertNull(entity.getProofTypesSupported());
+        assertSingleWarning(response, WarningConstants.BEARER_CREDENTIAL_CONFIGURED,
+                WarningConstants.BEARER_CREDENTIAL_CONFIGURED_MESSAGE);
     }
 
     /**
      * A configuration cannot be half-bound: one attribute with a value and the other omitted is rejected.
      */
     @Test
-    public void should_rejectAsHalfBound_when_onlyBindingMethodsIsSent() {
+    public void should_rejectMissingBindingAttribute_when_onlyBindingMethodsIsSent() {
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(ldpVcEntity());
         CredentialConfigurationDTO request = ldpVcRequest();
         request.setProofTypesSupported(null);
@@ -297,7 +307,7 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     @Test
-    public void should_rejectAsHalfBound_when_onlyProofTypesIsSent() {
+    public void should_rejectMissingBindingAttribute_when_onlyProofTypesIsSent() {
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(ldpVcEntity());
         CredentialConfigurationDTO request = ldpVcRequest();
         request.setCryptographicBindingMethodsSupported(null);
@@ -1776,7 +1786,7 @@ public class CredentialConfigMetadataAttributesTest {
     // ---------- Optional holder binding: binding methods and proof types both empty ----------
 
     @Test
-    public void addWithBindingMethodsAndProofTypesEmpty_StoresConfigurationWithoutHolderBinding() {
+    public void addWithBindingMethodsAndProofTypesEmpty_StoresBearerCredential() {
         CredentialConfig entity = ldpVcEntity();
         CredentialConfigurationDTO request = ldpVcRequest();
         request.setCryptographicBindingMethodsSupported(List.of());
@@ -1784,14 +1794,28 @@ public class CredentialConfigMetadataAttributesTest {
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(entity);
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(entity);
 
-        credentialConfigurationService.addCredentialConfiguration(request);
+        CredentialConfigResponse response = credentialConfigurationService.addCredentialConfiguration(request);
 
         Assert.assertNull(entity.getCryptographicBindingMethodsSupported());
         Assert.assertNull(entity.getProofTypesSupported());
+        assertSingleWarning(response, WarningConstants.BEARER_CREDENTIAL_CONFIGURED,
+                WarningConstants.BEARER_CREDENTIAL_CONFIGURED_MESSAGE);
     }
 
     @Test
-    public void addWithoutHolderBinding_InVCIssuanceMode_IsRejected() {
+    public void addWithHolderBinding_ReturnsNoWarning() {
+        CredentialConfig entity = ldpVcEntity();
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(entity);
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(entity);
+
+        CredentialConfigResponse response = credentialConfigurationService.addCredentialConfiguration(ldpVcRequest());
+
+        Assert.assertNotNull(entity.getCryptographicBindingMethodsSupported());
+        Assert.assertTrue(response.getWarnings().isEmpty());
+    }
+
+    @Test
+    public void addBearerCredential_InVCIssuanceMode_IsRejected() {
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(ldpVcEntity());
         CredentialConfigurationDTO request = ldpVcRequest();
@@ -1843,11 +1867,11 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     /**
-     * Configurations without holder binding are rejected in VCIssuance mode, so the message for an empty
+     * A Bearer Credential is rejected in VCIssuance mode, so the message for an empty
      * attribute does not suggest configuring one.
      */
     @Test
-    public void addWithOnlyBindingMethodsEmpty_InVCIssuanceMode_IsRejectedWithoutWithoutHolderBindingHint() {
+    public void addWithOnlyBindingMethodsEmpty_InVCIssuanceMode_IsRejectedWithoutBearerCredentialHint() {
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(ldpVcEntity());
         CredentialConfigurationDTO request = ldpVcRequest();
@@ -1879,7 +1903,7 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     @Test
-    public void addWithOnlyBindingMethodsEmpty_IsRejectedWithWithoutHolderBindingHint() {
+    public void addWithOnlyBindingMethodsEmpty_IsRejectedWithBearerCredentialHint() {
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(ldpVcEntity());
         CredentialConfigurationDTO request = ldpVcRequest();
         request.setCryptographicBindingMethodsSupported(List.of());
@@ -1895,10 +1919,10 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     /**
-     * mso_mdoc cannot be configured without holder binding, so its message does not suggest it.
+     * mso_mdoc cannot be a Bearer Credential, so its message does not suggest it.
      */
     @Test
-    public void addMsoMdocWithOnlyBindingMethodsEmpty_IsRejectedWithoutWithoutHolderBindingHint() {
+    public void addMsoMdocWithOnlyBindingMethodsEmpty_IsRejectedWithoutBearerCredentialHint() {
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
         CredentialConfigurationDTO request = msoMdocRequest();
         request.setCryptographicBindingMethodsSupported(List.of());
@@ -1930,7 +1954,7 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     @Test
-    public void addWithoutHolderBinding_ForFormatWithoutDeclaredBindingMethods_IsStored() {
+    public void addBearerCredential_ForFormatWithoutDeclaredBindingMethods_IsStored() {
         ReflectionTestUtils.setField(credentialConfigurationService, "cryptographicBindingMethodsSupportedMap",
                 new LinkedHashMap<>(Map.of("mso_mdoc", List.of("cose_key"))));
         CredentialConfig entity = ldpVcEntity();
@@ -1961,19 +1985,67 @@ public class CredentialConfigMetadataAttributesTest {
         doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(stored);
 
-        credentialConfigurationService.updateCredentialConfiguration("test-credential", request);
+        CredentialConfigResponse response = credentialConfigurationService.updateCredentialConfiguration("test-credential", request);
 
         Assert.assertNull(stored.getCryptographicBindingMethodsSupported());
         Assert.assertNull(stored.getProofTypesSupported());
+        assertSingleWarning(response, WarningConstants.HOLDER_BINDING_REMOVED,
+                WarningConstants.HOLDER_BINDING_REMOVED_MESSAGE);
     }
 
     @Test
-    public void getConfigurationWithoutHolderBinding_ReturnsNeitherBindingMethodsNorProofTypes() {
+    public void updateOfBearerCredential_StillBearerCredential_WarnsBearerCredentialConfigured() {
+        CredentialConfig stored = ldpVcEntity();
+        stored.setCryptographicBindingMethodsSupported(null);
+        stored.setProofTypesSupported(null);
+        CredentialConfigurationDTO request = new CredentialConfigurationDTO();
+
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-credential")).thenReturn(Optional.of(stored));
+        when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(ldpVcRequest());
+        doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(stored);
+
+        CredentialConfigResponse response = credentialConfigurationService.updateCredentialConfiguration("test-credential", request);
+
+        assertSingleWarning(response, WarningConstants.BEARER_CREDENTIAL_CONFIGURED,
+                WarningConstants.BEARER_CREDENTIAL_CONFIGURED_MESSAGE);
+    }
+
+    @Test
+    public void updateOfBearerCredential_AddingHolderBinding_ReturnsNoWarning() {
+        CredentialConfig stored = ldpVcEntity();
+        stored.setCryptographicBindingMethodsSupported(null);
+        stored.setProofTypesSupported(null);
+
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-credential")).thenReturn(Optional.of(stored));
+        when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(ldpVcRequest());
+        doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(stored);
+
+        CredentialConfigResponse response = credentialConfigurationService.updateCredentialConfiguration("test-credential", ldpVcRequest());
+
+        Assert.assertNotNull(stored.getCryptographicBindingMethodsSupported());
+        Assert.assertTrue(response.getWarnings().isEmpty());
+    }
+
+    @Test
+    public void updateOfHolderBoundConfiguration_KeepingHolderBinding_ReturnsNoWarning() {
+        CredentialConfig stored = storedLdpVcEntity();
+        stubUpdateOf(stored);
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenReturn(stored);
+
+        CredentialConfigResponse response = credentialConfigurationService.updateCredentialConfiguration("test-credential", ldpVcRequest());
+
+        Assert.assertTrue(response.getWarnings().isEmpty());
+    }
+
+    @Test
+    public void getBearerCredential_ReturnsNeitherBindingMethodsNorProofTypes() {
         CredentialConfig stored = ldpVcEntity();
         stored.setCredentialSigningAlgValuesSupported(List.of("EdDSA"));
         stored.setCryptographicBindingMethodsSupported(null);
         stored.setProofTypesSupported(null);
-        // What the mapper returns for an entity stored without holder binding
+        // What the mapper returns for an entity stored as a Bearer Credential
         CredentialConfigurationDTO unbound = ldpVcRequest();
         unbound.setCryptographicBindingMethodsSupported(null);
         unbound.setProofTypesSupported(null);
@@ -1988,7 +2060,7 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     @Test
-    public void metadata_ForConfigurationWithoutHolderBinding_AdvertisesNeitherBindingMethodsNorProofTypes() {
+    public void metadata_ForBearerCredential_AdvertisesNeitherBindingMethodsNorProofTypes() {
         CredentialConfig stored = ldpVcEntity();
         stored.setCredentialSigningAlgValuesSupported(List.of("EdDSA"));
 

@@ -5,7 +5,7 @@ public enum Action {
 
     PROOF_VALIDATION("proof-validation"),
 
-    PROOF_VALIDATION_SKIPPED("proof-validation"),
+    BEARER_CREDENTIAL_PROOF_SKIPPED("proof-validation"),
 
     NONCE_VALIDATION("nonce-validation");
 
