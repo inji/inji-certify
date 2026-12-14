@@ -18,6 +18,10 @@
     "TC_InjiCertify_Config_Update_20": ["TC_InjiCertify_Config_Update_01"],
     "TC_InjiCertify_CSR_MetaAttrs_Add_02": ["TC_InjiCertify_UploadCertificate_04"],
     "TC_InjiCertify_Sd_jwt_MetaAttrs_Get_01": ["TC_InjiCertify_Sd_jwt_MetaAttrs_Add_01"],
+    "TC_InjiCertify_Sd_jwt_Signature_Get_01": ["TC_InjiCertify_Sd_jwt_Signature_01"],
+    "TC_InjiCertify_Sd_jwt_Signature_Get_02": ["TC_InjiCertify_Sd_jwt_Signature_04"],
+    "TC_InjiCertify_Sd_jwt_Signature_Get_03": ["TC_InjiCertify_Sd_jwt_Signature_06"],
+    "TC_InjiCertify_Sd_jwt_Signature_Get_04": ["TC_InjiCertify_Sd_jwt_Signature_09"],
     "TC_InjiCertify_CSR_MetaAttrs_Add_01": ["TC_InjiCertify_CSR_MetaAttrs_Delete_01", "TC_InjiCertify_UploadCertificate_04"],
     "TC_InjiCertify_CSR_MetaAttrs_GetCredential_01": ["TC_InjiCertify_CSR_MetaAttrs_Add_01", "TC_DBDependent_InsertQuery_01", "TC_esignetDependent_CreateOidc_For_EccR1_04", "TC_esignetDependent_GenerateToken_csrcertificate_01", "TC_landRegistryDependent_GenerateNonce_CSR_MetaAttrs_01"],
     "TC_landRegistryDependent_GenerateNonce_CSR_MetaAttrs_01": ["TC_esignetDependent_GenerateToken_csrcertificate_01"],
@@ -122,9 +126,6 @@
     ],
     "TC_InjiCertify_DeleteCredentialConfig_20": [
         "TC_InjiCertify_Sd_jwt_Signature_06"
-    ],
-    "TC_InjiCertify_DeleteCredentialConfig_21": [
-        "TC_InjiCertify_Sd_jwt_Signature_07"
     ],
     "TC_esignetDependent_AuthorizationCode_18": [
         "TC_esignetDependent_OAuthdetailsRequest_17",
@@ -515,13 +516,6 @@
         "TC_esignetDependent_CreateOidc_For_EccR1_04",
         "TC_landRegistryDependent_GenerateNonce_sd_jwt_01"
     ],
-    "TC_InjiCertify_GetCredentialFor_Sd_jwt_15": [
-        "TC_esignetDependent_GenerateToken_07",
-        "TC_DBDependent_InsertQuery_02",
-        "TC_esignetDependent_CreateOidc_For_EccR1_04",
-        "TC_InjiCertify_Sd_jwt_Signature_07",
-        "TC_landRegistryDependent_GenerateNonce_sd_jwt_01"
-    ],
     "TC_InjiCertify_GetCredentialForLandRegistry_38": [
         "TC_esignetDependent_GenerateToken_19",
         "TC_DBDependent_InsertQuery_02",
@@ -829,9 +823,6 @@
         "TC_esignetDependent_GenerateToken_14",
         "TC_esignetDependent_CreateOidc_03",
         "TC_landRegistryDependent_GenerateNonce_01"
-    ],
-    "TC_InjiCertify_Sd_jwt_Signature_07": [
-        "TC_InjiCertify_DeleteCredentialConfig_21"
     ],
     "TC_InjiCertify_GetCredentialForLandRegistry_10": [
         "TC_esignetDependent_GenerateToken_16",
