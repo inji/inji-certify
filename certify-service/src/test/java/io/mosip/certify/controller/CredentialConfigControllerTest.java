@@ -112,7 +112,7 @@ public class CredentialConfigControllerTest {
     }
 
     @Test
-    public void addBearerCredentialConfiguration_ReturnsWarning() throws Exception {
+    public void should_returnBearerCredentialWarning_when_addingBearerCredential() throws Exception {
         CredentialConfigResponse credentialConfigResponse = new CredentialConfigResponse();
         credentialConfigResponse.setId("bearer-credential-config-001");
         credentialConfigResponse.setStatus("active");
@@ -130,7 +130,7 @@ public class CredentialConfigControllerTest {
     }
 
     @Test
-    public void updateRemovingHolderBinding_ReturnsWarning() throws Exception {
+    public void should_returnHolderBindingRemovedWarning_when_updateRemovesHolderBinding() throws Exception {
         CredentialConfigResponse credentialConfigResponse = new CredentialConfigResponse();
         credentialConfigResponse.setId("farmer-credential-config-001");
         credentialConfigResponse.setStatus("active");

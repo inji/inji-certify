@@ -656,7 +656,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_HolderBindingNotRequired_SkipsProofValidation_Success() throws DataProviderExchangeException {
+    public void should_issueWithoutProofValidation_when_ldpVcBearerCredential() throws DataProviderExchangeException {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-ldp");
         request.setProofs(null); // no proofs submitted; holder binding not required
@@ -706,7 +706,7 @@ public class CertifyIssuanceServiceImplTest {
      * never issued as a Bearer Credential.
      */
     @Test
-    public void getCredential_OnlyProofTypesAdvertised_MissingProofs_ThrowsInvalidProof() {
+    public void should_throwInvalidProof_when_onlyProofTypesDeclaredAndProofsMissing() {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-ldp");
         request.setProofs(null);
@@ -722,7 +722,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_HolderBindingRequired_MissingProofs_ThrowsInvalidProof() {
+    public void should_throwInvalidProof_when_holderBoundAndProofsMissing() {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-ldp");
         request.setProofs(Collections.emptyMap()); // holder binding required (default stub), but no proofs submitted
@@ -740,7 +740,7 @@ public class CertifyIssuanceServiceImplTest {
      * suggesting a proof was checked and failed.
      */
     @Test
-    public void getCredential_HolderBindingRequired_EmptyProofList_ThrowsProofsRequired() {
+    public void should_throwProofsRequired_when_holderBoundAndProofListEmpty() {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-ldp");
         request.setProofs(Map.of(ProofType.JWT, List.of()));
@@ -755,7 +755,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_MsoMdocWithoutBindingMetadata_StillRequiresProof() {
+    public void should_requireProof_when_msoMdocHasNoBindingMetadata() {
         removeHolderBinding("test-credential-id-mdoc");
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-mdoc");
@@ -909,7 +909,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_SDJWT_HolderBindingNotRequired_SkipsProofValidation_Success() throws Exception {
+    public void should_issueWithoutProofValidation_when_sdJwtBearerCredential() throws Exception {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-sdjwt");
         request.setProofs(null); // no proofs submitted; holder binding not required
@@ -954,7 +954,7 @@ public class CertifyIssuanceServiceImplTest {
      * validated and the credential carries no holder id.
      */
     @Test
-    public void getCredential_LDP_HolderBindingNotRequired_ProofSubmitted_IgnoresProof() throws Exception {
+    public void should_ignoreSubmittedProof_when_ldpVcBearerCredential() throws Exception {
         request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
         when(parsedAccessToken.isActive()).thenReturn(true);
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
@@ -979,7 +979,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_SDJWT_HolderBindingNotRequired_ProofSubmitted_IgnoresProof() throws Exception {
+    public void should_ignoreSubmittedProof_when_sdJwtBearerCredential() throws Exception {
         request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
         when(parsedAccessToken.isActive()).thenReturn(true);
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
@@ -1005,7 +1005,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_SDJWT_BearerCredential_CnfFromDataProviderIsNotCarriedIntoTheCredential() throws Exception {
+    public void should_dropDataProviderCnf_when_sdJwtBearerCredential() throws Exception {
         request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
         when(parsedAccessToken.isActive()).thenReturn(true);
         when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
@@ -1031,7 +1031,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_SDJWT_HolderBinding_CnfFromDataProviderDoesNotReplaceTheHolderKey() throws Exception {
+    public void should_keepHolderKeyCnf_when_sdJwtHolderBoundAndDataProviderSendsCnf() throws Exception {
         request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
         stubValidProof();
         // the cnf the data provider returns must not override the key from the validated proof

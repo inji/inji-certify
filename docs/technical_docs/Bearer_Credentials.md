@@ -58,9 +58,9 @@ What is accepted and rejected:
 | Request sends `cryptographicBindingMethodsSupported` and `proofTypesSupported` | Result |
 |---|---|
 | Both omitted or `null` | Bearer Credential. Both are stored as NULL. Nothing is filled in from the deployment's properties. |
-| Both empty (`[]` and `{}`) | Bearer Credential, the same as omitting both. |
+| Both empty (`[]` and `{}`), or one empty and the other omitted or `null` | Bearer Credential, the same as omitting both. |
 | Both with values | Holder binding is required. The values are checked against the properties and stored as sent. |
-| Only one sent, or only one empty | Rejected with `invalid_request`: the two attributes must be given together. |
+| Only one with values, and the other omitted, `null` or empty | Rejected with `invalid_request`: the two attributes must be given together. |
 | A value the deployment does not declare | Rejected with `unsupported_cryptographic_binding_method`, `unsupported_proof_type` or `unsupported_proof_signing_alg`. |
 | A blank or whitespace value, or the wrong type (for example `""` instead of an array) | Rejected. A blank value never turns a configuration into a Bearer Credential. |
 
@@ -93,7 +93,7 @@ Authorization: Bearer <access_token>
  - **Issuer metadata**: the configuration omits `cryptographic_binding_methods_supported` and `proof_types_supported`, as OpenID4VCI 1.0 allows. Wallets read this to decide whether to send a proof.
  - **Credential request**: `proofs` may be omitted. A proof sent anyway is ignored and not validated, so wallets that always send one keep working. A configuration that requires holder binding still rejects a request without proofs with `invalid_proof`.
  - **Issued credential**:
-   - `ldp_vc`: no `credentialSubject.id`. A template that renders `${_holderId}` unresolved or empty has the `id` removed before signing; guarding it with `#if($_holderId)"id": "${_holderId}",#end` keeps the intent explicit.
+   - `ldp_vc`: Certify supplies no holder ID. Before signing, it removes a `credentialSubject.id` that is blank or still holds an unresolved `${_holderId}`; any other `credentialSubject.id` the template sets is kept. Guarding the holder ID with `#if($_holderId)"id": "${_holderId}",#end` keeps the intent explicit.
    - `dc+sd-jwt`: no `cnf` claim, and no key-binding JWT is expected. Certify adds `cnf` itself, not the template, so the template needs no change. Do not reference `${_holderId}` in an SD-JWT template: outside `credentialSubject.id` an unresolved reference is not removed.
  - **Audit**: issuing without a proof is recorded as `BEARER_CREDENTIAL_PROOF_SKIPPED`.
 

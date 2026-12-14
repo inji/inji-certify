@@ -545,7 +545,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_OmitsIdAndCnf_WhenHolderIdIsNull() {
+    public void should_omitIdAndCnf_when_holderIdIsNull() {
         registerMinimalTemplate();
 
         Map<String, Object> templateInput = new HashMap<>();
@@ -564,7 +564,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_IncludesId_WhenCredentialIdIsProvided() {
+    public void should_includeId_when_credentialIdIsProvided() {
         registerMinimalTemplate();
 
         Map<String, Object> templateInput = new HashMap<>();
@@ -581,7 +581,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_IncludesCnf_WhenHolderBindingParamsAreProvided() {
+    public void should_includeCnf_when_holderBindingParamsAreProvided() {
         registerMinimalTemplate();
 
         Map<String, Object> templateInput = new HashMap<>();
@@ -613,7 +613,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_SdJwtWithoutHolderConfirmation_RemovesTemplateRenderedCnf() {
+    public void should_removeTemplateCnf_when_sdJwtHasNoHolderConfirmation() {
         Map<String, Object> templateInput = new HashMap<>();
         templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
         templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
@@ -629,7 +629,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_SdJwtWithHolderConfirmation_ReplacesTemplateRenderedCnf() {
+    public void should_replaceTemplateCnf_when_sdJwtHasHolderConfirmation() {
         Map<String, Object> templateInput = new HashMap<>();
         templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
         templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
@@ -645,7 +645,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_LdpVcWithoutHolderConfirmation_KeepsTemplateRenderedCnf() {
+    public void should_keepTemplateCnf_when_ldpVcHasNoHolderConfirmation() {
         Map<String, Object> templateInput = new HashMap<>();
         templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
         templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
@@ -658,7 +658,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_GuardedHolderIdTemplate_OmitsCredentialSubjectIdWhenUnbound() {
+    public void should_omitCredentialSubjectId_when_guardedHolderIdTemplateIsUnbound() {
         String type = "GuardedVerifiableCredential,VerifiableCredential";
         String context = "https://www.w3.org/2018/credentials/v1";
         String format = "ldp_vc";
@@ -687,7 +687,7 @@ public class VelocityTemplatingEngineImplTest {
 
     @Test
     @SneakyThrows
-    public void testFormat_UnguardedHolderIdTemplate_OmitsCredentialSubjectIdWhenUnbound() {
+    public void should_omitCredentialSubjectId_when_unguardedHolderIdTemplateIsUnbound() {
         String type = "UnguardedVerifiableCredential,VerifiableCredential";
         String context = "https://www.w3.org/2018/credentials/v1";
         String format = "ldp_vc";
@@ -715,7 +715,7 @@ public class VelocityTemplatingEngineImplTest {
     }
 
     @Test
-    public void testFormat_UnguardedHolderIdTemplate_OmitsIdFromEverySubjectOfAnArrayWhenUnbound() {
+    public void should_omitIdFromEverySubject_when_unguardedHolderIdArrayTemplateIsUnbound() {
         String type = "UnguardedArrayVerifiableCredential,VerifiableCredential";
         String context = "https://www.w3.org/2018/credentials/v1";
         String format = "ldp_vc";

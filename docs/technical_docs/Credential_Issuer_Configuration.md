@@ -97,8 +97,8 @@ Inji Certify checks your configuration for required fields and possible duplicat
   - The two attributes go together in the Add and Update Credential Configuration requests, and a configuration can never have only one of them:
     - **Both with values**: holder binding is required. The values are checked against the properties and stored as sent.
     - **Both omitted or `null`**: the configuration is a Bearer Credential, and both are stored as NULL.
-    - **Both sent empty** (`[]` and `{}`): the same as omitting both, a Bearer Credential.
-    - **Only one sent, or only one empty**: rejected with `invalid_request`, because the two attributes must be given together.
+    - **Both sent empty** (`[]` and `{}`), or one empty and the other omitted or `null`: the same as omitting both, a Bearer Credential.
+    - **Only one with values**, and the other omitted, `null` or empty: rejected with `invalid_request`, because the two attributes must be given together.
     - **A value not declared in the properties**: rejected, as before.
   - The Get response returns both, except for a Bearer Credential.
   - The configuration properties above are the allow-list, and only the allow-list. A request can select from or narrow what the deployment declares; it can never exceed it, and nothing is filled in from the properties when a value is missing.

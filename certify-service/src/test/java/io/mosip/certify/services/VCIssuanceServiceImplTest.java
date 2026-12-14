@@ -587,7 +587,7 @@ public class VCIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_MissingProofs_ThrowsInvalidProof() {
+    public void should_throwInvalidProof_when_proofsMissing() {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-ldp");
         request.setProofs(null); // proofs are always mandatory for VCIssuanceServiceImpl
@@ -600,7 +600,7 @@ public class VCIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_EmptyProofList_ThrowsInvalidProof() {
+    public void should_throwInvalidProof_when_proofListEmpty() {
         request = new CredentialRequest();
         request.setCredentialConfigId("test-credential-id-ldp");
         request.setProofs(Map.of(ProofType.JWT, List.of()));

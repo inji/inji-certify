@@ -27,12 +27,12 @@ public class VCIssuanceUtilTest {
             Map.of("jwt", Map.of("proof_signing_alg_values_supported", List.of("ES256")));
 
     @Test
-    public void requiresProof_whenBindingMethodsAndProofTypesArePresent() {
+    public void should_requireProof_when_bindingMethodsAndProofTypesPresent() {
         assertTrue(VCIssuanceUtil.requiresProof(config(VCFormats.LDP_VC, List.of("did:jwk"), JWT_PROOF_TYPES)));
     }
 
     @Test
-    public void doesNotRequireProof_whenBindingMethodsAndProofTypesAreBothAbsentOrEmpty() {
+    public void should_notRequireProof_when_bindingMethodsAndProofTypesAbsentOrEmpty() {
         assertFalse(VCIssuanceUtil.requiresProof(config(VCFormats.LDP_VC, null, null)));
         assertFalse(VCIssuanceUtil.requiresProof(config(VCFormats.DC_SD_JWT, List.of(), Collections.emptyMap())));
     }
@@ -42,7 +42,7 @@ public class VCIssuanceUtilTest {
      * requires a proof rather than being treated as a Bearer Credential.
      */
     @Test
-    public void requiresProof_whenOnlyOneOfBindingMethodsAndProofTypesIsPresent() {
+    public void should_requireProof_when_onlyOneOfBindingMethodsAndProofTypesPresent() {
         assertTrue(VCIssuanceUtil.requiresProof(config(VCFormats.LDP_VC, null, JWT_PROOF_TYPES)));
         assertTrue(VCIssuanceUtil.requiresProof(config(VCFormats.DC_SD_JWT, List.of(), JWT_PROOF_TYPES)));
         assertTrue(VCIssuanceUtil.requiresProof(config(VCFormats.LDP_VC, List.of("did:jwk"), null)));
@@ -50,19 +50,19 @@ public class VCIssuanceUtilTest {
     }
 
     @Test
-    public void requiresProof_forMsoMdocEvenWithoutBindingMetadata() {
+    public void should_requireProof_when_msoMdocHasNoBindingMetadata() {
         assertTrue(VCIssuanceUtil.requiresProof(config(VCFormats.MSO_MDOC, null, null)));
     }
 
     @Test
-    public void hasProofs_isFalse_whenNoProofIsCarried() {
+    public void should_reportNoProofs_when_noProofCarried() {
         assertFalse(VCIssuanceUtil.hasProofs(request(null)));
         assertFalse(VCIssuanceUtil.hasProofs(request(Collections.emptyMap())));
         assertFalse(VCIssuanceUtil.hasProofs(request(Map.of(ProofType.JWT, List.of()))));
     }
 
     @Test
-    public void hasProofs_isTrue_whenAProofIsCarried() {
+    public void should_reportProofs_when_proofCarried() {
         assertTrue(VCIssuanceUtil.hasProofs(request(Map.of(ProofType.JWT, List.of("proof")))));
     }
 
