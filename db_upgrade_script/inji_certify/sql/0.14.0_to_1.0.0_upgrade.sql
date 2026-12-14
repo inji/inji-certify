@@ -146,7 +146,15 @@ SET cryptographic_binding_methods_supported = ARRAY['jwk']
 WHERE credential_format = 'dc+sd-jwt';
 
 -- -------------------------------------------------------------------------------------------------
--- SECTION 5: Make holder binding optional per credential configuration
+-- SECTION 5: mDL (mso_mdoc) binds the holder key as a COSE key
+-- Introduced in: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+UPDATE certify.credential_config
+SET cryptographic_binding_methods_supported = ARRAY['cose_key']
+WHERE credential_format = 'mso_mdoc';
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 6: Make holder binding optional per credential configuration
 -- Introduced in: 1.0.0-rc.2
 -- -------------------------------------------------------------------------------------------------
 -- NULL in both columns means the configuration is issued without holder binding and no proof is

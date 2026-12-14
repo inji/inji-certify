@@ -25,7 +25,7 @@
 
 # Postman Collections
 
-Ready-to-import collections and environments under [postman_collections/](./postman_collections/), organized into one folder per flow:
+Ready-to-import collections and environments under [postman_collections/](./postman_collections/), organized into one folder per flow. The [Postman collections README](./postman_collections/README.md) gives the order to run them in, the credential each flow issues and the plugin its sample is written for:
 
 ## [credential_configuration/](./postman_collections/credential_configuration/)
 Adds, gets, updates and deletes the credential configurations that the flow collections below issue, with one folder per format (`ldp_vc`, `dc+sd-jwt`, `mso_mdoc`) and a sample for each data provider plugin. Add the configuration a flow needs before running it; each flow collection's description names it.
@@ -35,11 +35,11 @@ Adds, gets, updates and deletes the credential configurations that the flow coll
 Collections that exercise the OAuth authorization code grant, split by which Certify plugin architecture they demonstrate (see [VCIssuance vs DataProvider](./technical_docs/VCIssuance_Vs_DataProvider.md) for the distinction):
 
 - **[data_provider_plugin/](./postman_collections/authorization_code_flow/data_provider_plugin/)** – exercises the **DataProviderPlugin** architecture.
-  - `inji-certify-with-mock-identity.postman_collection.json` + `.postman_environment.json` (`ENV Mock Identity Bearer`) – Bearer credential issuance against the mock identity system (CSV data-provider "farmer" credential).
-  - `inji-certify-bearer-credential.postman_collection.json` (uses `ENV Mock Identity Bearer`) – Bearer Credential issuance: the VCI flow for `ldp_vc` and `dc+sd-jwt` without a Nonce request or proofs, plus a **Negative Scenarios** folder of configurations that must be rejected. A Bearer Credential is configured by omitting or emptying both `cryptographicBindingMethodsSupported` and `proofTypesSupported`; add its configurations from the `Bearer-Credential` folders of the [credential configuration collection](./postman_collections/credential_configuration/).
-  - `inji-certify-with-mock-identity-dpop.postman_collection.json` + `inji-certify-with-mock-identity-dpop.postman_environment.json` (`ENV Mock Identity DPoP`) – DPoP-constrained credential issuance (RFC 9449). It has its own environment: the two flows write the same variable names, so sharing one lets either run silently clobber the other's client keys and tokens.
-  - `inji-certify-with-mock-mdoc-vci.postman_collection.json` – mock mDoc/mDL VCI collection; uses `ENV Mock Identity Bearer`.
-  - `inji-certify-with-mdoc-photoid-vci.postman_collection.json` – ISO/IEC TS 23220 Photo ID (`PhotoIDCredential`) VCI collection, for Certify set up as in [Photo ID Support](./technical_docs/Photo_ID_Support.md); uses `ENV Mock Identity Bearer`.
+  - `inji-certify-with-mock-identity-vci.postman_collection.json` + `.postman_environment.json` (`ENV Mock Identity Bearer`) – Bearer credential issuance against the mock identity system, written for `MockIdaDataProviderPlugin`: its `VCI` folder issues `MockVerifiableCredential` (`ldp_vc`), and its `VCI (SD-JWT)` folder issues `MockIdentitySdJwtCredential` (`dc+sd-jwt`).
+  - `inji-certify-bearer-credential.postman_collection.json` (uses `ENV Mock Identity Bearer`) – Bearer Credential issuance: the VCI flow for `ldp_vc` and `dc+sd-jwt` without a Nonce request or proofs, plus a **Negative Scenarios** folder of configurations that must be rejected. 
+  - `inji-certify-with-mock-identity-dpop-vci.postman_collection.json` + `inji-certify-with-mock-identity-dpop-vci.postman_environment.json` (`ENV Mock Identity DPoP`) – DPoP-constrained credential issuance (RFC 9449). It has its own environment: the two flows write the same variable names, so sharing one lets either run silently clobber the other's client keys and tokens.
+  - `inji-certify-with-mdoc-mdl-vci.postman_collection.json` – issues the mDL, `DrivingLicenseCredential` (`mso_mdoc`), written for `MockCSVDataProviderPlugin`; uses `ENV Mock Identity Bearer`.
+  - `inji-certify-with-mdoc-photoid-vci.postman_collection.json` – issues the ISO/IEC TS 23220 Photo ID, `PhotoIDCredential` (`mso_mdoc`), written for `MockCSVDataProviderPlugin` with Certify set up as in [Photo ID Support](./technical_docs/Photo_ID_Support.md); uses `ENV Mock Identity Bearer`.
   - [README-mock-identity-dpop.md](./postman_collections/authorization_code_flow/data_provider_plugin/README-mock-identity-dpop.md) – 26-scenario DPoP conformance suite covering the two mock-identity collections above.
 - **[vc_issuance_plugin/](./postman_collections/authorization_code_flow/vc_issuance_plugin/)** – exercises the **VCIssuancePlugin** architecture ("Sunbird VCI Plugin Mode"), using Sunbird RC as the sample integration.
   - `inji-certify-with-sunbird-insurance.postman_collection.json` + `.postman_environment.json`
