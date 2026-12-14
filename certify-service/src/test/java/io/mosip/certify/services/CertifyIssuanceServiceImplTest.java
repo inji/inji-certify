@@ -1269,7 +1269,7 @@ public class CertifyIssuanceServiceImplTest {
         when(pixelPass.getMappedData(eq(qrData1), anyMap(), anyMap(), eq(true))).thenReturn("mappedData1");
 
         when(vcFormatter.getQRSignatureAlgo(anyString())).thenReturn(qrSignatureAlgo);
-        if (qrSignatureAlgo == null) {
+        if (qrSignatureAlgo == null || qrSignatureAlgo.isBlank()) {
             when(vcFormatter.getProofAlgorithm(anyString())).thenReturn(signatureAlgo);
         }
         return mockW3CJsonLD;
@@ -1285,6 +1285,17 @@ public class CertifyIssuanceServiceImplTest {
         assertEquals("The QR code cannot be signed with RS256. Supported algorithms: [ES256, EdDSA].", ex.getMessage());
         verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
         verify(mockW3CJsonLD, never()).createCredential(anyMap(), anyString());
+    }
+
+    @Test
+    public void getCredential_BlankQrSignatureAlgo_FallsBackToSignatureAlgo() throws Exception {
+        W3CJsonLD mockW3CJsonLD = prepareQrIssuance("  ", "RS256");
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        assertEquals("The QR code cannot be signed with RS256. Supported algorithms: [ES256, EdDSA].", ex.getMessage());
+        verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
