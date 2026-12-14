@@ -273,9 +273,12 @@ public class VelocityTemplatingEngineImpl implements VCFormatter {
             jsonObject.put(VCTYPE, updatedTemplateParams.get(VCTYPE));
             jsonObject.put(ISSUER, updatedTemplateParams.get(ISSUER));
         }
-        // cnf is only present when holder binding is required
+        // cnf is only present when holder binding is required. A Bearer SD-JWT has no holder key, so a cnf
+        // rendered by the template itself is dropped rather than signed into the credential.
         if (updatedTemplateParams.containsKey(CONFIRMATION)) {
             jsonObject.put(CONFIRMATION, updatedTemplateParams.get(CONFIRMATION));
+        } else if (updatedTemplateParams.containsKey(VCTYPE)) {
+            jsonObject.remove(CONFIRMATION);
         }
 
         return jsonObject.toString();

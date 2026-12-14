@@ -598,6 +598,64 @@ public class VelocityTemplatingEngineImplTest {
         Assert.assertEquals("did:jwk:test-holder", actualJsonObj.getJSONObject(Constants.CONFIRMATION).getString("kid"));
     }
 
+    private String registerTemplateWithLiteralCnf() {
+        String type = "LiteralCnfVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        CredentialConfig literalCnfTemplate = initTemplate(
+                "{\"name\": \"${name}\", \"cnf\": {\"jwk\": {\"kty\": \"EC\", \"x\": \"template\", \"y\": \"key\"}}}",
+                type, context, format, "did:example:issuer-cnf", "appIdCnf", "refIdCnf", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(literalCnfTemplate));
+        return type + DELIMITER + context + DELIMITER + format;
+    }
+
+    @Test
+    @SneakyThrows
+    public void testFormat_SdJwtWithoutHolderConfirmation_RemovesTemplateRenderedCnf() {
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put(Constants.VCTYPE, "TestVct");
+        templateInput.put(Constants.ISSUER, "https://example.com/fake-issuer");
+        templateInput.put("name", "Alice");
+
+        JSONObject actualJsonObj = new JSONObject(formatter.format(templateInput));
+
+        assertFalse("a Bearer SD-JWT must not keep a template-rendered cnf", actualJsonObj.has(Constants.CONFIRMATION));
+        Assert.assertEquals("Alice", actualJsonObj.getString("name"));
+    }
+
+    @Test
+    @SneakyThrows
+    public void testFormat_SdJwtWithHolderConfirmation_ReplacesTemplateRenderedCnf() {
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put(Constants.VCTYPE, "TestVct");
+        templateInput.put(Constants.ISSUER, "https://example.com/fake-issuer");
+        templateInput.put(Constants.CONFIRMATION, Map.of("jwk", Map.of("kty", "EC", "x", "holder", "y", "key")));
+        templateInput.put("name", "Alice");
+
+        JSONObject actualJsonObj = new JSONObject(formatter.format(templateInput));
+
+        Assert.assertEquals("holder", actualJsonObj.getJSONObject(Constants.CONFIRMATION).getJSONObject("jwk").getString("x"));
+    }
+
+    @Test
+    @SneakyThrows
+    public void testFormat_LdpVcWithoutHolderConfirmation_KeepsTemplateRenderedCnf() {
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put("name", "Alice");
+
+        JSONObject actualJsonObj = new JSONObject(formatter.format(templateInput));
+
+        assertTrue("only SD-JWT strips a template-rendered cnf", actualJsonObj.has(Constants.CONFIRMATION));
+    }
+
     @Test
     @SneakyThrows
     public void testFormat_GuardedHolderIdTemplate_OmitsCredentialSubjectIdWhenUnbound() {
