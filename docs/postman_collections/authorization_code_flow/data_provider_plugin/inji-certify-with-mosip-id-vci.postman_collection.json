@@ -111,9 +111,9 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"// Cleared first: the policy of an earlier run must not reach 3. Get policy group, 4. Publish policy",
-									"// or 5. Map policy to partner when this request fails, and its mapping must not reach",
-									"// 6. Approve policy mapping, which would record that approval for the new policy.",
+									"// Cleared first: the policy of an earlier run must not reach 3. Get policy (group ID),",
+									"// 4. Publish policy or 5. Map policy to partner when this request fails, and its mapping must not",
+									"// reach 6. Approve policy mapping, which would record that approval for the new policy.",
 									"pm.environment.unset('policyId');",
 									"pm.environment.unset('policyGroupId');",
 									"pm.environment.unset('policyName');",
@@ -196,12 +196,12 @@
 								"policies"
 							]
 						},
-						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>-<random>, stored in policyName), and stores its ID in policyId.\n\nThe policy group must already exist and be active; this folder does not create one. Partner management finds the group by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created. It does create a policy in an inactive group, but 3. Get policy group then fails and stores no policyGroupId, because a policy can only be published in an active group.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
+						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>-<random>, stored in policyName), and stores its ID in policyId.\n\nThe policy group must already exist and be active; this folder does not create one. Partner management finds the group by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created. It does create a policy in an inactive group, but 3. Get policy (group ID) then fails and stores no policyGroupId, because a policy can only be published in an active group.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
 					},
 					"response": []
 				},
 				{
-					"name": "3. Get policy group",
+					"name": "3. Get policy (group ID)",
 					"event": [
 						{
 							"listen": "test",
@@ -1489,9 +1489,13 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"var body = pm.response.json();",
+									"var body = null;",
+									"try { body = pm.response.json(); } catch (e) { body = null; }",
+									"pm.test('the response is JSON', function () {",
+									"    pm.expect(body, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
+									"});",
 									"var configId = pm.environment.get('configId');",
-									"var config = (body.credential_configurations_supported || {})[configId];",
+									"var config = ((body && body.credential_configurations_supported) || {})[configId];",
 									"pm.test('configId is advertised', function () {",
 									"    pm.expect(config, configId + ' is not in credential_configurations_supported - add it from the Credential Configuration collection').to.be.an('object');",
 									"});",
@@ -1499,7 +1503,7 @@
 									"    pm.expect(config && config.scope, 'Certify picks the configuration from the access token scope').to.equal(pm.environment.get('scope'));",
 									"});",
 									"pm.test('audUrl is the credential issuer', function () {",
-									"    pm.expect(body.credential_issuer, 'proofs are checked against credential_issuer').to.equal(pm.environment.get('audUrl'));",
+									"    pm.expect(body && body.credential_issuer, 'proofs are checked against credential_issuer').to.equal(pm.environment.get('audUrl'));",
 									"});"
 								]
 							}
