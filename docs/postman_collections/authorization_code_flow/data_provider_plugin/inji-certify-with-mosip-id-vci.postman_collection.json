@@ -8,7 +8,7 @@
 	"item": [
 		{
 			"name": "OIDC Client Mgmt (MOSIP)",
-			"description": "Registers an OIDC client for this flow through MOSIP partner management, and stores its ID and key in clientId, privateKey_jwk and publicKey_jwk. Skip this folder when the environment already holds a client that was registered through partner management for the eSignet in authServerUrl.\n\nPartner management, not eSignet's own client API: IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused when Certify asks IDA for the holder's data.\n\nPartner management creates a client only for a policy that is mapped to its partner and approved, so the folder gets a token (1), creates a policy in the policy group (2), reads that group's ID from the policy (3), publishes the policy (4), maps it to the partner and approves the mapping (5, 6), then creates the client (7). Send them in order.\n\nSet first, in your environment: internalUrl, partnerSecret, partnerId (an existing Auth_Partner, which becomes the client's relying party), policyGroupName (an existing, active policy group) and redirectionUrl (the client's redirect URI).\n\nThe mosip-pms-client account needs a role each call allows: PARTNER_ADMIN covers all of them. 1. Authenticate (partner) logs the roles the token carries in the Postman Console.",
+			"description": "Registers an OIDC client for this flow through MOSIP partner management, and stores its ID and key in clientId, privateKey_jwk and publicKey_jwk. Skip this folder when the environment already holds a client that was registered through partner management for the eSignet in authServerUrl.\n\nPartner management, not eSignet's own client API: IDA checks the client against the partner and policy that partner management shares with it, so a client registered only in eSignet is refused when Certify asks IDA for the holder's data.\n\nPartner management creates a client only for a policy that is mapped to its partner and approved, so the folder gets a token (1), creates a policy in the policy group (2), reads that group's ID from the policy (3), publishes the policy (4), maps it to the partner and approves the mapping (5, 6), then creates the client (7). Send them in order. 7 is not sent until 6 has approved the mapping of the current policy.\n\nSet first, in your environment: internalUrl, partnerSecret, partnerId (an existing Auth_Partner, which becomes the client's relying party), policyGroupName (an existing, active policy group) and redirectionUrl (the client's redirect URI).\n\nThe mosip-pms-client account needs a role each call allows: PARTNER_ADMIN covers all of them. 1. Authenticate (partner) logs the roles the token carries in the Postman Console.",
 			"item": [
 				{
 					"name": "1. Authenticate (partner)",
@@ -130,10 +130,12 @@
 								"exec": [
 									"// Cleared first, before a missing variable can skip the request (nothing after skipRequest() runs):",
 									"// the policy of an earlier run must not reach 3. Get policy group, 4. Publish policy or",
-									"// 5. Map policy to partner when this request is not sent.",
+									"// 5. Map policy to partner when this request is not sent, and its mapping must not reach",
+									"// 6. Approve policy mapping, which would record that approval for the new policy.",
 									"pm.environment.unset('policyId');",
 									"pm.environment.unset('policyGroupId');",
 									"pm.environment.unset('policyName');",
+									"pm.environment.unset('mappingKey');",
 									"",
 									"var missing = [];",
 									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
@@ -577,10 +579,29 @@
 									"try { body = pm.response.json(); } catch (e) { body = null; }",
 									"// MOSIP services answer most failures with HTTP 200 and an errors array, so the status code alone proves nothing.",
 									"var errors = (body && body.errors) || [];",
-									"pm.test('no errors', function () {",
+									"var confirmation = body && body.response;",
+									"// A second send for the same mapping is answered with PMS_PM_034, \"Policy request already approved\".",
+									"// The mapping is approved, so that answer counts as approved too.",
+									"var alreadyApproved = Array.isArray(errors) && errors.length === 1 && /PMS_PM_034/.test(JSON.stringify(errors));",
+									"// One condition decides both the test and what is stored: HTTP 200, no errors and a confirmation,",
+									"// or the already-approved answer.",
+									"var approved = alreadyApproved ||",
+									"               (pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
+									"                typeof confirmation === 'string' && confirmation !== '');",
+									"pm.test('mapping approved', function () {",
 									"    pm.expect(body, 'no JSON body (HTTP ' + pm.response.code + ')').to.not.equal(null);",
-									"    pm.expect(JSON.stringify(errors), hint(errors)).to.equal('[]');",
-									"});"
+									"    pm.expect(approved, errors.length ? hint(errors) + ': ' + JSON.stringify(errors) : JSON.stringify(body)).to.equal(true);",
+									"});",
+									"",
+									"// approvedPolicyId names the policy whose mapping to the partner is approved. 7. Create OIDC client",
+									"// is sent only while it equals policyId, so a failed approval stops it, and so does a newer policy",
+									"// from 2. Create policy that is not approved yet.",
+									"var policyId = pm.environment.get('policyId');",
+									"if (approved && policyId) {",
+									"    pm.environment.set('approvedPolicyId', policyId);",
+									"} else {",
+									"    pm.environment.unset('approvedPolicyId');",
+									"}"
 								]
 							}
 						}
@@ -644,6 +665,17 @@
 									"if (missing.length) {",
 									"    pm.test('required variables are set', function () {",
 									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
+									"    });",
+									"    pm.execution.skipRequest();",
+									"}",
+									"",
+									"// Partner management creates a client only for a policy whose mapping to the partner is approved.",
+									"// 6. Approve policy mapping records that policy in approvedPolicyId. Without that record for this",
+									"// policyId, no key is generated and nothing is sent.",
+									"var approvedPolicyId = pm.environment.get('approvedPolicyId');",
+									"if (!missing.length && (!approvedPolicyId || approvedPolicyId !== pm.environment.get('policyId'))) {",
+									"    pm.test('the policy mapping is approved', function () {",
+									"        pm.expect.fail('Send 6. Approve policy mapping first, and check that it passes.');",
 									"    });",
 									"    pm.execution.skipRequest();",
 									"}",
