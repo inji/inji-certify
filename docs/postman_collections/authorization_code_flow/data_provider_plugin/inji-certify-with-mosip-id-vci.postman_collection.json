@@ -1159,12 +1159,16 @@
 									"// The token of an earlier login, possibly another holder's, must not outlive this request: clear it",
 									"// before anything below can fail, so 8. Get Credential only ever sends the token this exchange returns.",
 									"pm.environment.unset('access_token');",
+									"// The same for the client assertion and the nonce of an earlier run. A script error below does not stop",
+									"// the request under newman or the Postman CLI, so it must not find an old client assertion to send.",
+									"pm.collectionVariables.unset('client_assertion');",
+									"pm.environment.unset('c_nonce');",
 									"",
 									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));",
 									"",
 									"// The client assertion is signed below with the client's key. Without the key the signing throws,",
 									"// and under newman or the Postman CLI that does not stop the request: it would go out with the",
-									"// client assertion of an earlier run.",
+									"// authorization code and no client assertion.",
 									"var missing = [];",
 									"if (!pm.environment.get('clientId')) missing.push('clientId');",
 									"if (!pm.environment.get('privateKey_jwk')) missing.push('privateKey_jwk');",
@@ -1274,6 +1278,17 @@
 					"name": "7. Nonce Endpoint",
 					"event": [
 						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"// A nonce of an earlier request must not outlive this one: clear it before sending, so that when no",
+									"// response arrives 8. Get Credential does not sign a proof over it.",
+									"pm.environment.unset('c_nonce');"
+								]
+							}
+						},
+						{
 							"listen": "test",
 							"script": {
 								"type": "text/javascript",
@@ -1321,6 +1336,10 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
+									"// The proof of an earlier run must not be sent again: clear it before anything below can fail.",
+									"// A script error does not stop the request under newman or the Postman CLI.",
+									"pm.collectionVariables.unset('proof_jwt');",
+									"",
 									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));",
 									"",
 									"// Without a token from this run's 6. Get Tokens V2 there is nothing to send: that request clears",
