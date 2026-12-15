@@ -3,7 +3,7 @@
 		"_postman_id": "178d0c19-3f5e-5969-b2d6-b72831e87792",
 		"name": "Inji Certify With MOSIP ID VCI",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-		"description": "Issues a MOSIP ID credential (MOSIPVerifiableCredential, ldp_vc) from Inji Certify running the MOSIP DataProvider plugin, IdaDataProviderPluginImpl, after an eSignet login with the holder's UIN and an OTP.\n\nUses its own environment, \"ENV MOSIP ID\". Select it before running anything: a collection-level pre-request script checks env_flavor and stops the request if another environment is loaded. The flow environments share many variable names, so a wrong-environment run would write this flow's client key and tokens into the other file.\n\nThat check, and every request's check for the variables it needs, stops a request with pm.execution.skipRequest(). The Postman app and the Postman CLI support it; newman supports it from 6.1.0. An older newman sends the requests anyway, so don't run this collection with one.\n\nRuns against a deployment, not a local Certify: the plugin reads the holder's eSignet login session from the Redis cache Certify shares with eSignet, and then asks MOSIP IDA for the holder's data. The environment ships pointing at dev-int: its Certify (injicertify-mosipid.dev-int-inji.mosip.net) and the released deployment's eSignet, IDA and partner management, which dev-int uses. All of them are reachable only over the VPN. To use another deployment, change certifyUrl, audUrl and authServerUrl together. audUrl is Certify's credential_issuer, its domain without /v1/certify; a proof with another aud fails with invalid_proof.\n\nBefore running VCI:\n1. The credential configuration. dev-int already serves MOSIPVerifiableCredential, and MOSIPVerifiableCredential2.0 (VCDM 2.0) with the same scope: set configId to choose. On another deployment, add it from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): ldp_vc > MOSIP ID. configId and scope must name it; Well-known endpoints > VC issuer metadata checks both.\n2. A client registered through MOSIP partner management for the eSignet in authServerUrl: set clientId, privateKey_jwk and redirectionUrl, or run OIDC Client Mgmt (MOSIP), which registers one and sets them.\n3. A holder: individual_id is a UIN (or VID) in the deployment's MOSIP ID registry. This collection cannot create one.\n\nThen send VCI in order, one request at a time. After 3. Send OTP, set otp to the code IDA sent to the holder, then send 4 to 8.\n\nKeep partnerSecret, privateKey_jwk and real UINs in your own environment; never commit them.\n\nSee docs/postman_collections/README.md."
+		"description": "Issues a MOSIP ID credential (MOSIPVerifiableCredential, ldp_vc) from Inji Certify running the MOSIP DataProvider plugin, IdaDataProviderPluginImpl, after an eSignet login with the holder's UIN and an OTP.\n\nUses its own environment, \"ENV MOSIP ID\". Select it before running anything: a collection-level pre-request script checks env_flavor and stops the request if another environment is loaded. The flow environments share many variable names, so a wrong-environment run would write this flow's client key and tokens into the other file.\n\nThat check stops a request with pm.execution.skipRequest(), and so do the few request checks that keep data of an earlier run from being sent (7. Create OIDC client, 4. Authenticate User, 6. Get Tokens V2, 8. Get Credential). The Postman app and the Postman CLI support it; newman supports it from 6.1.0. An older newman sends the requests anyway, so don't run this collection with one.\n\nRuns against a deployment, not a local Certify: the plugin reads the holder's eSignet login session from the Redis cache Certify shares with eSignet, and then asks MOSIP IDA for the holder's data. The environment ships pointing at dev-int: its Certify (injicertify-mosipid.dev-int-inji.mosip.net) and the released deployment's eSignet, IDA and partner management, which dev-int uses. All of them are reachable only over the VPN. To use another deployment, change certifyUrl, audUrl and authServerUrl together. audUrl is Certify's credential_issuer, its domain without /v1/certify; a proof with another aud fails with invalid_proof.\n\nBefore running VCI:\n1. The credential configuration. dev-int already serves MOSIPVerifiableCredential, and MOSIPVerifiableCredential2.0 (VCDM 2.0) with the same scope: set configId to choose. On another deployment, add it from the \"Inji Certify Credential Configuration\" collection (docs/postman_collections/credential_configuration/): ldp_vc > MOSIP ID. configId and scope must name it; Well-known endpoints > VC issuer metadata checks both.\n2. A client registered through MOSIP partner management for the eSignet in authServerUrl: set clientId, privateKey_jwk and redirectionUrl, or run OIDC Client Mgmt (MOSIP), which registers one and sets them.\n3. A holder: individual_id is a UIN (or VID) in the deployment's MOSIP ID registry. This collection cannot create one.\n\nThen send VCI in order, one request at a time. After 3. Send OTP, set otp to the code IDA sent to the holder, then send 4 to 8.\n\nKeep partnerSecret, privateKey_jwk and real UINs in your own environment; never commit them.\n\nSee docs/postman_collections/README.md."
 	},
 	"item": [
 		{
@@ -13,23 +13,6 @@
 				{
 					"name": "1. Authenticate (partner)",
 					"event": [
-						{
-							"listen": "prerequest",
-							"script": {
-								"type": "text/javascript",
-								"exec": [
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('partnerSecret')) missing.push('partnerSecret');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
-								]
-							}
-						},
 						{
 							"listen": "test",
 							"script": {
@@ -128,32 +111,20 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"// Cleared first, before a missing variable can skip the request (nothing after skipRequest() runs):",
-									"// the policy of an earlier run must not reach 3. Get policy group, 4. Publish policy or",
-									"// 5. Map policy to partner when this request is not sent, and its mapping must not reach",
+									"// Cleared first: the policy of an earlier run must not reach 3. Get policy group, 4. Publish policy",
+									"// or 5. Map policy to partner when this request fails, and its mapping must not reach",
 									"// 6. Approve policy mapping, which would record that approval for the new policy.",
 									"pm.environment.unset('policyId');",
 									"pm.environment.unset('policyGroupId');",
 									"pm.environment.unset('policyName');",
 									"pm.environment.unset('mappingKey');",
 									"",
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('policyGroupName')) missing.push('policyGroupName');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}",
-									"",
-									"if (!missing.length) {",
-									"    // A policy name is unique within its group, so each send creates its own: the time keeps the",
-									"    // names readable and sortable, the random suffix keeps two sends in the same second apart.",
-									"    var t = new Date().toISOString().replace(/[-:]/g, '').replace(/\\..*/, '');",
-									"    pm.environment.set('policyName', 'mosip-id-vci-' + t + '-' + CryptoJS.lib.WordArray.random(4).toString());",
-									"}"
+									"// A policy name is unique within its group, so each send creates its own: the time keeps the",
+									"// names readable and sortable, the random suffix keeps two sends in the same second apart.",
+									"// The name is kept for this send only. The test script stores it in policyName once the policy",
+									"// is created, so 5. Map policy to partner never asks for the mapping of a policy that was not confirmed.",
+									"var t = new Date().toISOString().replace(/[-:]/g, '').replace(/\\..*/, '');",
+									"pm.variables.set('newPolicyName', 'mosip-id-vci-' + t + '-' + CryptoJS.lib.WordArray.random(4).toString());"
 								]
 							}
 						},
@@ -183,6 +154,7 @@
 									"});",
 									"if (created) {",
 									"    pm.environment.set('policyId', id);",
+									"    pm.environment.set('policyName', pm.variables.get('newPolicyName'));",
 									"} else {",
 									"    pm.environment.unset('policyId');",
 									"}"
@@ -206,7 +178,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"id\": \"string\",\n    \"version\": \"string\",\n    \"requesttime\": \"{{$isoTimestamp}}\",\n    \"metadata\": {},\n    \"request\": {\n        \"name\": \"{{policyName}}\",\n        \"desc\": \"Auth policy for the Inji Certify MOSIP ID VCI Postman collection\",\n        \"policyGroupName\": \"{{policyGroupName}}\",\n        \"policyType\": \"Auth\",\n        \"version\": \"1.0\",\n        \"policies\": {\n            \"authTokenType\": \"policy\",\n            \"allowedKycAttributes\": [\n                {\n                    \"attributeName\": \"fullName\"\n                },\n                {\n                    \"attributeName\": \"gender\"\n                },\n                {\n                    \"attributeName\": \"phone\"\n                },\n                {\n                    \"attributeName\": \"email\"\n                },\n                {\n                    \"attributeName\": \"dateOfBirth\"\n                },\n                {\n                    \"attributeName\": \"city\"\n                },\n                {\n                    \"attributeName\": \"face\"\n                },\n                {\n                    \"attributeName\": \"addressLine1\"\n                }\n            ],\n            \"allowedAuthTypes\": [\n                {\n                    \"authSubType\": \"IRIS\",\n                    \"authType\": \"bio\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"FINGER\",\n                    \"authType\": \"bio\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"otp\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"FACE\",\n                    \"authType\": \"bio\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"otp-request\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kyc\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"demo\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kycauth\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kycexchange\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"keybinding\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kbt\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"wla\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"vciexchange\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"pwd\",\n                    \"mandatory\": false\n                }\n            ]\n        }\n    }\n}",
+							"raw": "{\n    \"id\": \"string\",\n    \"version\": \"string\",\n    \"requesttime\": \"{{$isoTimestamp}}\",\n    \"metadata\": {},\n    \"request\": {\n        \"name\": \"{{newPolicyName}}\",\n        \"desc\": \"Auth policy for the Inji Certify MOSIP ID VCI Postman collection\",\n        \"policyGroupName\": \"{{policyGroupName}}\",\n        \"policyType\": \"Auth\",\n        \"version\": \"1.0\",\n        \"policies\": {\n            \"authTokenType\": \"policy\",\n            \"allowedKycAttributes\": [\n                {\n                    \"attributeName\": \"fullName\"\n                },\n                {\n                    \"attributeName\": \"gender\"\n                },\n                {\n                    \"attributeName\": \"phone\"\n                },\n                {\n                    \"attributeName\": \"email\"\n                },\n                {\n                    \"attributeName\": \"dateOfBirth\"\n                },\n                {\n                    \"attributeName\": \"city\"\n                },\n                {\n                    \"attributeName\": \"face\"\n                },\n                {\n                    \"attributeName\": \"addressLine1\"\n                }\n            ],\n            \"allowedAuthTypes\": [\n                {\n                    \"authSubType\": \"IRIS\",\n                    \"authType\": \"bio\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"FINGER\",\n                    \"authType\": \"bio\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"otp\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"FACE\",\n                    \"authType\": \"bio\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"otp-request\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kyc\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"demo\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kycauth\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kycexchange\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"keybinding\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"kbt\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"wla\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"vciexchange\",\n                    \"mandatory\": false\n                },\n                {\n                    \"authSubType\": \"\",\n                    \"authType\": \"pwd\",\n                    \"mandatory\": false\n                }\n            ]\n        }\n    }\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -224,32 +196,13 @@
 								"policies"
 							]
 						},
-						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>-<random>, stored in policyName), and stores its ID in policyId.\n\nThe policy group must already exist and be active; this folder does not create one. Partner management finds the group by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created. It does create a policy in an inactive group, but 3. Get policy group then stops the run, because a policy can only be published in an active group.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
+						"description": "Creates an Auth policy in policyGroupName, under a new name each time (mosip-id-vci-<time>-<random>, stored in policyName), and stores its ID in policyId.\n\nThe policy group must already exist and be active; this folder does not create one. Partner management finds the group by its exact name, so no lookup is needed first, and a name that doesn't exist is refused (PMS_POL_019) before anything is created. It does create a policy in an inactive group, but 3. Get policy group then fails and stores no policyGroupId, because a policy can only be published in an active group.\n\nThe policy decides what the client may ask IDA for. Partner management copies its allowedKycAttributes into the client's claims and its allowedAuthTypes into the client's login methods, and refuses to create a client for a policy with a mandatory auth type. The attributes and auth types here are the ones the inji-certify API tests use for the MOSIP ID use case.\n\nPartner management allows this call to PARTNER_ADMIN and POLICYMANAGER."
 					},
 					"response": []
 				},
 				{
 					"name": "3. Get policy group",
 					"event": [
-						{
-							"listen": "prerequest",
-							"script": {
-								"type": "text/javascript",
-								"exec": [
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('policyId')) missing.push('policyId');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.' +",
-									"            (missing.indexOf('policyId') >= 0 ? ' policyId comes from 2. Create policy.' : ''));",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
-								]
-							}
-						},
 						{
 							"listen": "test",
 							"script": {
@@ -277,8 +230,8 @@
 									"    pm.expect(policy.policyGroupStatus, 'a policy can be published only in an active group').to.equal(true);",
 									"});",
 									"// The ID is kept only when the lookup itself succeeded (HTTP 200, no errors) and every check above",
-									"// holds, so 4. Publish policy stops (policyGroupId is empty) rather than publishing in an inactive",
-									"// group or in one other than policyGroupName.",
+									"// holds, so 4. Publish policy has no group to publish in (policyGroupId is empty) when the group is",
+									"// inactive or is not policyGroupName.",
 									"var usable = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
 									"             typeof policy.policyGroupId === 'string' && policy.policyGroupId !== '' &&",
 									"             policy.policyGroupName === pm.environment.get('policyGroupName') &&",
@@ -324,25 +277,6 @@
 				{
 					"name": "4. Publish policy",
 					"event": [
-						{
-							"listen": "prerequest",
-							"script": {
-								"type": "text/javascript",
-								"exec": [
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('policyId')) missing.push('policyId');",
-									"if (!pm.environment.get('policyGroupId')) missing.push('policyGroupId');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
-								]
-							}
-						},
 						{
 							"listen": "test",
 							"script": {
@@ -401,23 +335,9 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"// Cleared first, before a missing variable can skip the request: a mapping from an earlier run",
-									"// must not reach 6. Approve policy mapping when this request is not sent.",
-									"pm.environment.unset('mappingKey');",
-									"",
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('partnerId')) missing.push('partnerId');",
-									"if (!pm.environment.get('policyName')) missing.push('policyName');",
-									"// policyName is set before 2. Create policy is sent; policyId only when it succeeded.",
-									"if (!pm.environment.get('policyId')) missing.push('policyId');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
+									"// Cleared first: a mapping from an earlier run must not reach 6. Approve policy mapping when",
+									"// this request fails.",
+									"pm.environment.unset('mappingKey');"
 								]
 							}
 						},
@@ -498,24 +418,6 @@
 				{
 					"name": "6. Approve policy mapping",
 					"event": [
-						{
-							"listen": "prerequest",
-							"script": {
-								"type": "text/javascript",
-								"exec": [
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('mappingKey')) missing.push('mappingKey');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
-								]
-							}
-						},
 						{
 							"listen": "test",
 							"script": {
@@ -603,15 +505,12 @@
 								"exec": [
 									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));",
 									"",
-									"var missing = [];",
-									"if (!pm.environment.get('internalUrl')) missing.push('internalUrl');",
-									"if (!pm.environment.get('authToken')) missing.push('authToken');",
-									"if (!pm.environment.get('policyId')) missing.push('policyId');",
-									"if (!pm.environment.get('partnerId')) missing.push('partnerId');",
-									"if (!pm.environment.get('redirectionUrl')) missing.push('redirectionUrl');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
+									"// Partner management's own request check accepts an empty entry in redirectUris, so an empty",
+									"// redirectionUrl must not reach it: a client registered that way could not complete a login.",
+									"var hasRedirect = !!pm.environment.get('redirectionUrl');",
+									"if (!hasRedirect) {",
+									"    pm.test('redirectionUrl is set', function () {",
+									"        pm.expect.fail('Set redirectionUrl in the environment first.');",
 									"    });",
 									"    pm.execution.skipRequest();",
 									"}",
@@ -620,14 +519,15 @@
 									"// 6. Approve policy mapping records that policy in approvedPolicyId. Without that record for this",
 									"// policyId, no key is generated and nothing is sent.",
 									"var approvedPolicyId = pm.environment.get('approvedPolicyId');",
-									"if (!missing.length && (!approvedPolicyId || approvedPolicyId !== pm.environment.get('policyId'))) {",
+									"var approved = !!approvedPolicyId && approvedPolicyId === pm.environment.get('policyId');",
+									"if (hasRedirect && !approved) {",
 									"    pm.test('the policy mapping is approved', function () {",
 									"        pm.expect.fail('Send 6. Approve policy mapping first, and check that it passes.');",
 									"    });",
 									"    pm.execution.skipRequest();",
 									"}",
 									"",
-									"if (!missing.length) {",
+									"if (hasRedirect && approved) {",
 									"    // The new key pair is a CANDIDATE until partner management confirms the client as ACTIVE.",
 									"    // clientId, privateKey_jwk and publicKey_jwk keep the client registered now; the test script",
 									"    // replaces them only on a confirmed registration. Writing the new key straight into them would",
@@ -883,8 +783,8 @@
 								"type": "text/javascript",
 								"exec": [
 									"// This request starts a new login, so nothing from an earlier one may outlive it. Cleared first,",
-									"// before anything below can fail or skip the request:",
-									"// - the transaction, so 3. Send OTP has nothing to send if this authorization is skipped or refused;",
+									"// before anything below can fail:",
+									"// - the transaction, so 3. Send OTP has no transaction to use if this authorization is refused;",
 									"// - the authorization code and the access token, which may belong to another holder, so that",
 									"//   6. Get Tokens V2 and 8. Get Credential cannot use them when a later step of this login is not sent.",
 									"pm.environment.unset('transaction_id');",
@@ -894,16 +794,6 @@
 									"pm.collectionVariables.unset('code');",
 									"",
 									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));",
-									"",
-									"var missing = [];",
-									"if (!pm.environment.get('clientId')) missing.push('clientId');",
-									"if (!pm.environment.get('redirectionUrl')) missing.push('redirectionUrl');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}",
 									"",
 									"const pkce = pmlib.pkceChallenge();",
 									"pm.collectionVariables.set('codeChallenge', pkce.code_challenge);",
@@ -933,7 +823,7 @@
 									"var opened = pm.response.code === 200 && Array.isArray(errors) && errors.length === 0 &&",
 									"             typeof transactionId === 'string' && transactionId !== '';",
 									"// This flow logs in with an OTP, so a transaction that does not offer one is not kept either:",
-									"// 3. Send OTP then stops instead of asking for an OTP the transaction cannot use.",
+									"// 3. Send OTP then has no transaction, and eSignet refuses it before any OTP is sent.",
 									"var usable = opened && otpOffered;",
 									"",
 									"pm.test('no errors', function () {",
@@ -1016,25 +906,9 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"// An OTP from an earlier run is never valid for this one. Cleared first, before a missing variable",
-									"// can skip the request, so that 4. Authenticate User stops until the new OTP is set.",
-									"pm.environment.unset('otp');",
-									"",
-									"var missing = [];",
-									"if (!pm.environment.get('individual_id')) missing.push('individual_id');",
-									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
-									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}",
-									"",
-									"if (!pm.environment.get('transaction_id')) {",
-									"    pm.test('an authorization transaction is open', function () {",
-									"        pm.expect.fail('Send 2. Authorize / OAuthdetails request V2 first, and check that it passes.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}"
+									"// An OTP from an earlier run is never valid for this one. Cleared first, so that",
+									"// 4. Authenticate User stops until the new OTP is set.",
+									"pm.environment.unset('otp');"
 								]
 							}
 						},
@@ -1288,11 +1162,14 @@
 									"",
 									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));",
 									"",
+									"// The client assertion is signed below with the client's key. Without the key the signing throws,",
+									"// and under newman or the Postman CLI that does not stop the request: it would go out with the",
+									"// client assertion of an earlier run.",
 									"var missing = [];",
 									"if (!pm.environment.get('clientId')) missing.push('clientId');",
 									"if (!pm.environment.get('privateKey_jwk')) missing.push('privateKey_jwk');",
 									"if (missing.length) {",
-									"    pm.test('required variables are set', function () {",
+									"    pm.test('the client and its key are set', function () {",
 									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
 									"    });",
 									"    pm.execution.skipRequest();",
@@ -1456,17 +1333,7 @@
 									"    pm.execution.skipRequest();",
 									"}",
 									"",
-									"// Certify checks the nonce in the proof, and 7. Nonce Endpoint clears c_nonce when it fails. Without",
-									"// one, no holder key is generated and no proof is signed.",
-									"var hasNonce = !!pm.environment.get('c_nonce');",
-									"if (hasToken && !hasNonce) {",
-									"    pm.test('a c_nonce is set', function () {",
-									"        pm.expect.fail('Send 7. Nonce Endpoint first, and check that it passes.');",
-									"    });",
-									"    pm.execution.skipRequest();",
-									"}",
-									"",
-									"if (hasToken && hasNonce) {",
+									"if (hasToken) {",
 									"    // A fresh holder key pair per run; the proof JWT binds the credential to it.",
 									"    var keyPair = pmlib.rs.KEYUTIL.generateKeypair('RSA', 2048);",
 									"    var jwkPrivateKey = pmlib.rs.KEYUTIL.getJWK(keyPair.prvKeyObj);",
