@@ -1408,7 +1408,7 @@
 									"",
 									"pm.test('status is 200', function () {",
 									"    var hints = {",
-									"        invalid_proof: 'the proof was refused - audUrl must equal the credential_issuer in the issuer metadata',",
+									"        invalid_proof: 'the proof was refused - send 7. Nonce Endpoint first, and check that audUrl equals the credential_issuer in the issuer metadata',",
 									"        invalid_scope: 'configId and scope do not name the same credential configuration',",
 									"        vci_exchange_failed: 'Certify could not get the holder\\'s data from IDA - see the Certify log'",
 									"    };",
