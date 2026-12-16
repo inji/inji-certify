@@ -69,6 +69,43 @@ CREATE TABLE IF NOT EXISTS ca_cert_store(
 	CONSTRAINT cert_thumbprint_unique UNIQUE (cert_thumbprint,partner_domain)
 );
 
+CREATE TABLE IF NOT EXISTS key_revoc(
+    id character varying(36) NOT NULL,
+    app_id character varying(36) NOT NULL,
+    ref_id character varying(128),
+    cert_serial character varying(64) NOT NULL,
+    cert_thumbprint character varying(128),
+    issuer_key_id character varying(64) NOT NULL,
+    revoc_dtimes timestamp NOT NULL,
+    reason_code smallint DEFAULT 0 NOT NULL,
+    cr_by character varying(256) NOT NULL,
+    cr_dtimes timestamp NOT NULL,
+    upd_by character varying(256),
+    upd_dtimes timestamp,
+    is_deleted boolean DEFAULT FALSE,
+    del_dtimes timestamp,
+    CONSTRAINT pk_keyrevoc_id PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_keyrevoc_issuer ON key_revoc (issuer_key_id);
+
+CREATE TABLE IF NOT EXISTS crl_store(
+    id character varying(36) NOT NULL,
+    issuer_alias character varying(36) NOT NULL,
+    issuer_key_id character varying(64) NOT NULL,
+    crl_number bigint NOT NULL,
+    this_update timestamp NOT NULL,
+    next_update timestamp NOT NULL,
+    crl_data character varying NOT NULL,
+    cr_by character varying(256) NOT NULL,
+    cr_dtimes timestamp NOT NULL,
+    upd_by character varying(256),
+    upd_dtimes timestamp,
+    is_deleted boolean DEFAULT FALSE,
+    del_dtimes timestamp,
+    CONSTRAINT pk_crlstore_id PRIMARY KEY (id),
+    CONSTRAINT uni_crlstore_issuer_num UNIQUE (issuer_key_id, crl_number)
+);
+
 CREATE TABLE IF NOT EXISTS rendering_template (
     id VARCHAR(128) NOT NULL,
     template VARCHAR NOT NULL,
