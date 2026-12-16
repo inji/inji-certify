@@ -1166,12 +1166,14 @@
 									"",
 									"eval(pm.environment.get('pmlib_code') || pm.globals.get('pmlib_code'));",
 									"",
-									"// The client assertion is signed below with the client's key. Without the key the signing throws,",
+									"// The client assertion is signed below with the client's key. Without a readable key the signing throws,",
 									"// and under newman or the Postman CLI that does not stop the request: it would go out with the",
 									"// authorization code and no client assertion.",
+									"var clientKey = null;",
+									"try { clientKey = JSON.parse(pm.environment.get('privateKey_jwk')); } catch (e) { clientKey = null; }",
 									"var missing = [];",
 									"if (!pm.environment.get('clientId')) missing.push('clientId');",
-									"if (!pm.environment.get('privateKey_jwk')) missing.push('privateKey_jwk');",
+									"if (!clientKey) missing.push('privateKey_jwk (a JWK, as JSON)');",
 									"if (missing.length) {",
 									"    pm.test('the client and its key are set', function () {",
 									"        pm.expect.fail('Set ' + missing.join(', ') + ' in the environment first.');",
@@ -1191,7 +1193,7 @@
 									"// The client assertion's aud is the token endpoint of the eSignet being called, derived from",
 									"// authServerUrl so the two cannot drift apart. The key is the one registered for clientId.",
 									"var tokenUrl = pm.environment.get('authServerUrl').replace(/\\/+$/, '') + '/oauth/v2/token';",
-									"const signed_jwt = pmlib.clientAssertPrivateKey(JSON.parse(pm.environment.get('privateKey_jwk')), pm.environment.get('clientId'), tokenUrl, 60, 'RS256');",
+									"const signed_jwt = pmlib.clientAssertPrivateKey(clientKey, pm.environment.get('clientId'), tokenUrl, 60, 'RS256');",
 									"pm.collectionVariables.set('client_assertion', signed_jwt);"
 								]
 							}
