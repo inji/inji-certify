@@ -64,6 +64,10 @@ public class VelocityTemplatingEngineImplTest {
     private String vc4TemplateKey;
 
 
+    private CredentialConfig minimalTemplate;
+    private String minimalTemplateKey;
+
+
     private final String FACE_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII";
 
 
@@ -524,4 +528,220 @@ public class VelocityTemplatingEngineImplTest {
 //        Assert.assertEquals(789012L, actualJsonObj.getJSONObject("credentialSubject").getLong("UIN"));
 //        Assert.assertEquals("https://example.com/fake-issuer", actualJsonObj.getString("issuer"));
 //    }
+
+    // Optional holder binding
+    private void registerMinimalTemplate() {
+        String type = "MinimalVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        minimalTemplateKey = type + DELIMITER + context + DELIMITER + format;
+        minimalTemplate = initTemplate(
+                "{\"@context\": [\"https://www.w3.org/2018/credentials/v1\"], \"type\": [\"VerifiableCredential\"]}",
+                type, context, format, "did:example:issuer-minimal", "appIdMin", "refIdMin", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(minimalTemplate));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_omitIdAndCnf_when_holderIdIsNull() {
+        registerMinimalTemplate();
+
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, minimalTemplateKey);
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        // No CREDENTIAL_ID, VCTYPE, CONFIRMATION or ISSUER supplied: mirrors what
+        // CertifyIssuanceServiceImpl/VCIssuanceServiceImpl now pass when holderId is null.
+
+        String result = formatter.format(templateInput);
+        assertNotNull(result);
+
+        JSONObject actualJsonObj = new JSONObject(result);
+        assertTrue("id must not be present when CREDENTIAL_ID was not supplied", !actualJsonObj.has(VCDMConstants.ID));
+        assertTrue("cnf must not be present when holder-binding params were not supplied", !actualJsonObj.has(Constants.CONFIRMATION));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_includeId_when_credentialIdIsProvided() {
+        registerMinimalTemplate();
+
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, minimalTemplateKey);
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put(VCDMConstants.CREDENTIAL_ID, "uurn:uuid:test-credential-id");
+
+        String result = formatter.format(templateInput);
+        JSONObject actualJsonObj = new JSONObject(result);
+
+        assertTrue("id must be present when CREDENTIAL_ID was supplied", actualJsonObj.has(VCDMConstants.ID));
+        Assert.assertEquals("uurn:uuid:test-credential-id", actualJsonObj.getString(VCDMConstants.ID));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_includeCnf_when_holderBindingParamsAreProvided() {
+        registerMinimalTemplate();
+
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, minimalTemplateKey);
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put(Constants.VCTYPE, "TestVct");
+        templateInput.put(Constants.CONFIRMATION, Map.of("kid", "did:jwk:test-holder"));
+        templateInput.put(Constants.ISSUER, "https://example.com/fake-issuer");
+
+        String result = formatter.format(templateInput);
+        JSONObject actualJsonObj = new JSONObject(result);
+
+        assertTrue("cnf must be present when holder-binding params were supplied", actualJsonObj.has(Constants.CONFIRMATION));
+        Assert.assertEquals("did:jwk:test-holder", actualJsonObj.getJSONObject(Constants.CONFIRMATION).getString("kid"));
+    }
+
+    private String registerTemplateWithLiteralCnf() {
+        String type = "LiteralCnfVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        CredentialConfig literalCnfTemplate = initTemplate(
+                "{\"name\": \"${name}\", \"cnf\": {\"jwk\": {\"kty\": \"EC\", \"x\": \"template\", \"y\": \"key\"}}}",
+                type, context, format, "did:example:issuer-cnf", "appIdCnf", "refIdCnf", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(literalCnfTemplate));
+        return type + DELIMITER + context + DELIMITER + format;
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_removeTemplateCnf_when_sdJwtHasNoHolderConfirmation() {
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put(Constants.VCTYPE, "TestVct");
+        templateInput.put(Constants.ISSUER, "https://example.com/fake-issuer");
+        templateInput.put("name", "Alice");
+
+        JSONObject actualJsonObj = new JSONObject(formatter.format(templateInput));
+
+        assertFalse("a Bearer SD-JWT must not keep a template-rendered cnf", actualJsonObj.has(Constants.CONFIRMATION));
+        Assert.assertEquals("Alice", actualJsonObj.getString("name"));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_replaceTemplateCnf_when_sdJwtHasHolderConfirmation() {
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put(Constants.VCTYPE, "TestVct");
+        templateInput.put(Constants.ISSUER, "https://example.com/fake-issuer");
+        templateInput.put(Constants.CONFIRMATION, Map.of("jwk", Map.of("kty", "EC", "x", "holder", "y", "key")));
+        templateInput.put("name", "Alice");
+
+        JSONObject actualJsonObj = new JSONObject(formatter.format(templateInput));
+
+        Assert.assertEquals("holder", actualJsonObj.getJSONObject(Constants.CONFIRMATION).getJSONObject("jwk").getString("x"));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_keepTemplateCnf_when_ldpVcHasNoHolderConfirmation() {
+        Map<String, Object> templateInput = new HashMap<>();
+        templateInput.put(Constants.TEMPLATE_NAME, registerTemplateWithLiteralCnf());
+        templateInput.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        templateInput.put("name", "Alice");
+
+        JSONObject actualJsonObj = new JSONObject(formatter.format(templateInput));
+
+        assertTrue("only SD-JWT strips a template-rendered cnf", actualJsonObj.has(Constants.CONFIRMATION));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_omitCredentialSubjectId_when_guardedHolderIdTemplateIsUnbound() {
+        String type = "GuardedVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        String templateKey = type + DELIMITER + context + DELIMITER + format;
+        CredentialConfig guardedTemplate = initTemplate(
+                "{\"@context\": [\"https://www.w3.org/2018/credentials/v1\"], \"type\": [\"VerifiableCredential\"], " +
+                        "\"credentialSubject\": {#if($_holderId)\"id\": \"${_holderId}\", #end\"name\": \"${name}\"}}",
+                type, context, format, "did:example:issuer-guarded", "appIdGuarded", "refIdGuarded", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(guardedTemplate));
+
+        Map<String, Object> unbound = new HashMap<>();
+        unbound.put(Constants.TEMPLATE_NAME, templateKey);
+        unbound.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        unbound.put("name", "Alice");
+        JSONObject unboundSubject = new JSONObject(formatter.format(unbound)).getJSONObject("credentialSubject");
+        Assert.assertFalse(unboundSubject.has("id"));
+        Assert.assertEquals("Alice", unboundSubject.getString("name"));
+
+        Map<String, Object> bound = new HashMap<>(unbound);
+        bound.put("_holderId", "did:jwk:test-holder");
+        JSONObject boundSubject = new JSONObject(formatter.format(bound)).getJSONObject("credentialSubject");
+        Assert.assertEquals("did:jwk:test-holder", boundSubject.getString("id"));
+    }
+
+    @Test
+    @SneakyThrows
+    public void should_omitCredentialSubjectId_when_unguardedHolderIdTemplateIsUnbound() {
+        String type = "UnguardedVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        String templateKey = type + DELIMITER + context + DELIMITER + format;
+        CredentialConfig unguardedTemplate = initTemplate(
+                "{\"@context\": [\"https://www.w3.org/2018/credentials/v1\"], \"type\": [\"VerifiableCredential\"], " +
+                        "\"credentialSubject\": {\"id\": \"${_holderId}\", \"name\": \"${name}\"}}",
+                type, context, format, "did:example:issuer-unguarded", "appIdUnguarded", "refIdUnguarded", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(unguardedTemplate));
+
+        Map<String, Object> unbound = new HashMap<>();
+        unbound.put(Constants.TEMPLATE_NAME, templateKey);
+        unbound.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        unbound.put("name", "Alice");
+        JSONObject unboundSubject = new JSONObject(formatter.format(unbound)).getJSONObject("credentialSubject");
+        Assert.assertFalse("an unresolved ${_holderId} must not be issued", unboundSubject.has("id"));
+        Assert.assertEquals("Alice", unboundSubject.getString("name"));
+
+        Map<String, Object> bound = new HashMap<>(unbound);
+        bound.put("_holderId", "did:jwk:test-holder");
+        JSONObject boundSubject = new JSONObject(formatter.format(bound)).getJSONObject("credentialSubject");
+        Assert.assertEquals("did:jwk:test-holder", boundSubject.getString("id"));
+    }
+
+    @Test
+    public void should_omitIdFromEverySubject_when_unguardedHolderIdArrayTemplateIsUnbound() {
+        String type = "UnguardedArrayVerifiableCredential,VerifiableCredential";
+        String context = "https://www.w3.org/2018/credentials/v1";
+        String format = "ldp_vc";
+        String templateKey = type + DELIMITER + context + DELIMITER + format;
+        CredentialConfig arrayTemplate = initTemplate(
+                "{\"@context\": [\"https://www.w3.org/2018/credentials/v1\"], \"type\": [\"VerifiableCredential\"], " +
+                        "\"credentialSubject\": [{\"id\": \"${_holderId}\", \"name\": \"${name}\"}, {\"id\": \"${_holderId}\", \"name\": \"second\"}]}",
+                type, context, format, "did:example:issuer-array", "appIdArray", "refIdArray", "EdDSA", null, "testCryptoSuite"
+        );
+        when(credentialConfigRepository.findByCredentialFormatAndCredentialTypeAndContext(format, type, context))
+                .thenReturn(Optional.of(arrayTemplate));
+
+        Map<String, Object> bearer = new HashMap<>();
+        bearer.put(Constants.TEMPLATE_NAME, templateKey);
+        bearer.put(Constants.DID_URL, "https://example.com/fake-issuer");
+        bearer.put("name", "Alice");
+        JSONArray bearerSubjects = new JSONObject(formatter.format(bearer)).getJSONArray("credentialSubject");
+        Assert.assertEquals(2, bearerSubjects.length());
+        for (int i = 0; i < bearerSubjects.length(); i++) {
+            Assert.assertFalse("an unresolved ${_holderId} must not be issued in subject " + i, bearerSubjects.getJSONObject(i).has("id"));
+        }
+        Assert.assertEquals("Alice", bearerSubjects.getJSONObject(0).getString("name"));
+
+        Map<String, Object> holderBound = new HashMap<>(bearer);
+        holderBound.put("_holderId", "did:jwk:test-holder");
+        JSONArray boundSubjects = new JSONObject(formatter.format(holderBound)).getJSONArray("credentialSubject");
+        Assert.assertEquals("did:jwk:test-holder", boundSubjects.getJSONObject(0).getString("id"));
+    }
 }

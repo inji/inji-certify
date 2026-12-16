@@ -47,9 +47,9 @@ Replace `$velocityCount` with `$foreach.count`, and `$velocityHasNext` with `$fo
 
 `SecureUberspector` is enabled. Templates can no longer call methods on classes like `Class`, `ClassLoader`, `Runtime` or `System`, so `$x.getClass().forName(...)` no longer works. Normal field access and the `$_dateTool` and `$_esc` tools are unaffected.
 
-## Credential configuration metadata attributes are mandatory
+## Credential configuration metadata attributes and Bearer Credentials
 
-`cryptographicBindingMethodsSupported`, `proofTypesSupported` and `signatureAlgo` are now mandatory in the Add (`POST /credential-configurations`) and Update (`PUT /credential-configurations/{credentialConfigKeyId}`) requests, for every credential format. A request that leaves one out, sends it as `null` or sends it empty is rejected, and nothing is filled in from the deployment properties any more. In particular, an `ldp_vc` configuration without `signatureAlgo` no longer takes the first algorithm declared for its crypto suite. `signatureAlgo` is mandatory in DataProvider plugin mode only: in VCIssuance plugin mode the plugin signs the credential, so it is optional, but a value that is sent is validated in both modes.
+In the Add (`POST /credential-configurations`) and Update (`PUT /credential-configurations/{credentialConfigKeyId}`) requests, `cryptographicBindingMethodsSupported` and `proofTypesSupported` must now be given together, and `signatureAlgo` is mandatory in DataProvider plugin mode, for every credential format. Both attributes with values means holder binding is required, and each is validated against the deployment properties. Both omitted, `null` or empty makes the configuration a Bearer Credential: no proof is needed to get it and it carries no holder key (see [Bearer Credentials](./Bearer_Credentials.md)). Sending only one of them is rejected with `invalid_request`. `mso_mdoc` and the VCIssuance plugin mode do not support Bearer Credentials. Nothing is filled in from the deployment properties any more. In particular, an `ldp_vc` configuration without `signatureAlgo` no longer takes the first algorithm declared for its crypto suite. `signatureAlgo` is mandatory in DataProvider plugin mode only: in VCIssuance plugin mode the plugin signs the credential, so it is optional, but a value that is sent is validated in both modes.
 
 | Format | Plugin mode | `signatureAlgo` | `signatureCryptoSuite` | `credential_signing_alg_values_supported` |
 |---|---|---|---|---|
@@ -71,7 +71,7 @@ Nothing is resolved from the properties for it any more. Existing configurations
 
 `mso_mdoc` is signed with `signatureAlgo` alone, so it now requires `signatureAlgo` in DataProvider plugin mode (optional in VCIssuance mode), and `signatureCryptoSuite` is optional. If one is sent for `mso_mdoc`, its value is not validated, and it is not stored.
 
-**Action for existing automation:** every Update request must send both attributes, and `signatureAlgo` in DataProvider plugin mode, even one that only changes an unrelated field such as the display name. This includes configurations created before these attributes were stored. `credentialSigningAlgValuesSupported` must be removed from every request body.
+**Action for existing automation:** an Update request must send `signatureAlgo` in DataProvider plugin mode, even one that only changes an unrelated field such as the display name. It must also send both `cryptographicBindingMethodsSupported` and `proofTypesSupported` to keep holder binding required: sending neither (or both empty) makes it a Bearer Credential, and sending only one is rejected. This includes configurations created before these attributes were stored. `credentialSigningAlgValuesSupported` must be removed from every request body.
 
 See [Credential Issuer Configuration](./Credential_Issuer_Configuration.md) for the validation rules.
 

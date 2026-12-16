@@ -587,6 +587,32 @@ public class VCIssuanceServiceImplTest {
     }
 
     @Test
+    public void should_throwInvalidProof_when_proofsMissing() {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(null); // proofs are always mandatory for VCIssuanceServiceImpl
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        verifyNoInteractions(proofValidatorFactory, credentialConfigurationService);
+    }
+
+    @Test
+    public void should_throwInvalidProof_when_proofListEmpty() {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(Map.of(ProofType.JWT, List.of()));
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        verifyNoInteractions(proofValidatorFactory, credentialConfigurationService);
+    }
+
+    @Test
     public void getDIDDocument_ThrowsUnsupportedException() {
         InvalidRequestException ex = assertThrows(InvalidRequestException.class, () -> issuanceService.getDIDDocument());
         assertEquals(ErrorConstants.UNSUPPORTED_IN_CURRENT_PLUGIN_MODE, ex.getErrorCode());

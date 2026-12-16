@@ -149,6 +149,25 @@ public class VCIssuanceUtil {
         }
     }
 
+    /**
+     * A proof is required unless the configuration is a Bearer Credential, as decided by
+     * CredentialConfigMetadataResolver.isBearerCredential.
+     */
+    public static boolean requiresProof(CredentialConfigurationSupported credentialConfigurationSupported) {
+        return !CredentialConfigMetadataResolver.isBearerCredential(credentialConfigurationSupported.getFormat(),
+                credentialConfigurationSupported.getCryptographicBindingMethodsSupported(),
+                credentialConfigurationSupported.getProofTypesSupported());
+    }
+
+    /**
+     * Whether the request carries at least one proof. proofs omitted, {} and {"jwt": []} all carry none,
+     * so they are rejected the same way for a configuration that requires a proof.
+     */
+    public static boolean hasProofs(CredentialRequest credentialRequest) {
+        Map<ProofType, List<String>> proofs = credentialRequest.getProofs();
+        return proofs != null && proofs.values().stream().anyMatch(values -> values != null && !values.isEmpty());
+    }
+
     public static Optional<CredentialConfigurationSupported> getScopeCredentialMapping(
             String scope,
             String credentialConfigId,
@@ -173,7 +192,14 @@ public class VCIssuanceUtil {
         credentialConfigurationSupported.setFormat(credentialConfig.getFormat());
         credentialConfigurationSupported.setScope(credentialConfig.getScope());
         credentialConfigurationSupported.setId(credentialConfigId);
-        credentialConfigurationSupported.setProofTypesSupported(credentialConfig.getProofTypesSupported());
+        credentialConfigurationSupported.setCryptographicBindingMethodsSupported(
+                credentialConfig.getCryptographicBindingMethodsSupported());
+        // proof_types_supported is NULL for a Bearer Credential. The empty map keeps every consumer,
+        // including the proof validators, free of a null check of its own.
+        credentialConfigurationSupported.setProofTypesSupported(
+                credentialConfig.getProofTypesSupported() != null
+                        ? credentialConfig.getProofTypesSupported()
+                        : Collections.emptyMap());
         if (credentialConfig.getCredentialDefinition() != null) {
             credentialConfigurationSupported.setTypes(credentialConfig.getCredentialDefinition().getType());
             credentialConfigurationSupported.setContext(credentialConfig.getCredentialDefinition().getContext());
