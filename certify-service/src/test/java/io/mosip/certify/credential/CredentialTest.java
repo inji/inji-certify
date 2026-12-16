@@ -92,7 +92,7 @@ public class CredentialTest {
         assertEquals(didUrl, sent.getIssuer());
 
         assertNotNull(sent.getProtectedHeader());
-        assertTrue(Boolean.TRUE.equals(sent.getProtectedHeader().get("x5c")));
+        assertTrue(Boolean.TRUE.equals(sent.getProtectedHeader().get("kid")));
     }
 
     @Test(expected = RuntimeException.class)
@@ -153,10 +153,11 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_NoEndpoint_FallsBackToX5c() {
+    public void testSignQRData_NoEndpoint_UsesKidOnly() {
         Map<String, Object> header = signQrAndCaptureProtectedHeader("app-1", "ref-1", "   ");
 
-        assertTrue(Boolean.TRUE.equals(header.get("x5c")));
+        assertTrue(Boolean.TRUE.equals(header.get("kid")));
+        assertFalse(header.containsKey("x5c"));
         assertFalse(header.containsKey("certificateUrl"));
         assertFalse(header.containsKey("includeCertificateHash"));
     }

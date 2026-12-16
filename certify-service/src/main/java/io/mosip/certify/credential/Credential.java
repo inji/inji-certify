@@ -115,7 +115,7 @@ public abstract class Credential{
      * RFC 9360: x5u must be paired with x5t in the protected header so the fetched cert is
      * integrity protected. certificateUrl is x5uBaseUrl?applicationId=..&referenceId=..&x5t=..
      * where x5t pins one certificate, so QRs keep verifying after key rotation.
-     * x5c is only a fallback when no x5u base URL is available.
+     * without x5u, verifiers use kid with the JWKS.
      */
     public String signQRData(String payload, String qrSignAlgorithm, String appID, String refID,
                              String didUrl, String x5uBaseUrl, String certThumbprint) {
@@ -130,8 +130,6 @@ public abstract class Credential{
         if (StringUtils.hasText(x5uBaseUrl)) {
             protectedHeaders.put("certificateUrl", buildX5uUrl(x5uBaseUrl, appID, refID, certThumbprint));
             protectedHeaders.put("includeCertificateHash", true);
-        } else {
-            protectedHeaders.put("x5c", true);
         }
         protectedHeaders.put("kid", true);
 

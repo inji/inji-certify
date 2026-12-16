@@ -201,7 +201,7 @@ VALUES (
     NULL,  -- claims (optional)
     '[{"mosip.certify.mock.data-provider.csv.identifier-column": "id", "mosip.certify.mock.data-provider.csv.data-columns": "id,fullName,mobileNumber,dateOfBirth,gender,state,district,villageOrTown,postalCode,landArea,landOwnershipType,primaryCropType,secondaryCropType,face,farmerID,secondaryFullName,secondaryLanguage,locationCode,legalStatus,countryOfIssuance", "mosip.certify.mock.data-provider.csv-registry-uri": "/home/mosip/config/farmer_identity_data.csv"}]'::JSONB,  -- plugin_configurations
     ARRAY['revocation'],  -- credential_status_purpose
-    '[{"Full Name": "${fullName}", "Phone Number": "${mobileNumber}", "Date of Birth": "${dateOfBirth}", "Gender": "${gender}", "Full Name - Secondary Language": "${secondaryFullName}", "Secondary Language": "${secondaryLanguage}", "Location Code": "${locationCode}", "Legal Status": "${legalStatus}", "Country of Issuance": "${countryOfIssuance}"}]'::JSONB,  -- qr_settings (optional)
+    '[{"Full Name": "${fullName}", "Phone Number": "${mobileNumber}", "Date of Birth": "${dateOfBirth}", "Gender": "${gender}", "Face": "${face}", "Full Name - Secondary Language": "${secondaryFullName}", "Secondary Language": "${secondaryLanguage}", "Location Code": "${locationCode}", "Legal Status": "${legalStatus}", "Country of Issuance": "${countryOfIssuance}"}]'::JSONB,  -- qr_settings (optional)
     'EdDSA',  -- qr_signature_algo (optional)
     NOW(),  -- cr_dtimes
     NULL  -- upd_dtimes (optional)
