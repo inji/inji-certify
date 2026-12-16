@@ -208,6 +208,9 @@ mosip.certify.data-provider-plugin.did-url=did:web:...
 # DB
 spring.datasource.url=jdbc:postgresql://localhost:5432/inji_certify?currentSchema=certify
 
+# Claim 169 QR signing: only these algorithms are accepted for qrSignatureAlgo
+mosip.certify.claim169.qr-signing-algorithms=ES256,EdDSA
+
 # Credential status (revocation)
 mosip.certify.data-provider-plugin.credential-status.allowed-status-purposes={'revocation'}
 mosip.certify.issuer.ledger-enabled=true

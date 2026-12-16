@@ -40,9 +40,9 @@ Inji Certify now includes support for generating and embedding QR codes in Verif
 To enable QR code support in your credential configurations, you need to include the `qrSettings` object in your credential configuration JSON.
 
 1. `credential_config` has a column named `qr_settings` of type `jsonb`. It is an optional field. It accepts a list of objects as a value such that each object corresponds to a single QR-code data.
-2. Additionally, `credential_config` also contains `qr_signature_algo` column which accepts String values. The value of this column should be a valid signature algorithm supported by Inji Certify for signing the QR code data. This field is also optional.
+2. Additionally, `credential_config` also contains `qr_signature_algo` column which accepts String values. It is optional, and must be one of `mosip.certify.claim169.qr-signing-algorithms`. See [QR signing algorithm](./Credential_Issuer_Configuration.md#qr-signing-algorithm).
 3. If the `qr_settings` field is not provided during the creation of a credential configuration, QR code generation will be disabled by default for that configuration.
-4. If the `qr_settings` field is provided, then QR code will be signed using the algorithm specified in `qr_signature_algo`. If `qr_signature_algo` is not provided, a `signature_algo` will be used to sign the QR code.
+4. If the `qr_settings` field is provided, the QR code is signed with the algorithm in `qr_signature_algo`. If `qr_signature_algo` is not set, the QR code is signed with the credential's own `signature_algo` instead. Either way, the algorithm used must be listed in `mosip.certify.claim169.qr-signing-algorithms`. If `signature_algo` is not in that list, set `qr_signature_algo` to an algorithm that is in list; otherwise the configuration is rejected with `invalid_qr_signing_algorithm`.
 5. Below is an example of how to include `qr_settings` and `qr_signature_algo` in your credential configuration JSON:
 ```json
 {
