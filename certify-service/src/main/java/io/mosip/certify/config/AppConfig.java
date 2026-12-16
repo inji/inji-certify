@@ -54,6 +54,9 @@ public class AppConfig implements ApplicationRunner {
     @Value("${mosip.certify.plugin-mode}")
     private String pluginMode;
 
+    @Value("${mosip.certify.mdoc.iaca.enabled:false}")
+    private boolean mdocIacaEnabled;
+
     public AppConfig(KeymanagerService keymanagerService) {
         this.keymanagerService = keymanagerService;
     }
@@ -152,8 +155,37 @@ public class AppConfig implements ApplicationRunner {
             ecR1Req.setApplicationId(Constants.CERTIFY_VC_SIGN_EC_R1);
             ecR1Req.setReferenceId(Constants.EC_SECP256R1_SIGN);
             keymanagerService.generateECSignKey("certificate", ecR1Req);
+
+            if (mdocIacaEnabled) {
+                initIacaKeys();
+            }
         }
         log.info("===================== CERTIFY KEY SETUP COMPLETED ========================");
         log.info("===================== INJI Certify -- Started ============================");
+    }
+
+    /**
+     * Generates the ISO/IEC 18013-5 IACA root key and the mDL Document Signer (DS) key, unless a current one exists.
+     * Keymanager rejects the request when the mosip.kernel.keymanager.iaca.* properties are incomplete, which stops
+     * Certify at startup; hence the mosip.certify.mdoc.iaca.enabled flag.
+     */
+    private void initIacaKeys() {
+        // The IACA root issues the DS certificate, so it must exist first
+        log.info("===================== IACA_ROOT KEY CHECK ========================");
+        KeyPairGenerateRequestDto iacaRootReq = new KeyPairGenerateRequestDto();
+        iacaRootReq.setApplicationId(Constants.IACA_ROOT);
+        iacaRootReq.setReferenceId(Constants.EMPTY_REF_ID);
+        // force=true would replace the key on every restart
+        iacaRootReq.setForce(false);
+        keymanagerService.generateIACAKey("certificate", iacaRootReq);
+        log.info("===================== IACA_ROOT KEY SETUP COMPLETED ========================");
+
+        log.info("===================== CERTIFY_ISO_MDL KEY CHECK ========================");
+        KeyPairGenerateRequestDto mdlDsReq = new KeyPairGenerateRequestDto();
+        mdlDsReq.setApplicationId(Constants.CERTIFY_ISO_MDL);
+        mdlDsReq.setReferenceId(Constants.EC_SECP256R1_SIGN);
+        mdlDsReq.setForce(false);
+        keymanagerService.generateIACAKey("certificate", mdlDsReq);
+        log.info("===================== CERTIFY_ISO_MDL KEY SETUP COMPLETED ========================");
     }
 }

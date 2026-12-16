@@ -213,3 +213,18 @@ Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key
 **Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies. It is safe to re-run.
 
 Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. The revocation records and the issued CRLs are lost.
+
+## The mDL IACA root and Document Signer keys are generated at startup, when enabled
+
+With `mosip.certify.mdoc.iaca.enabled=true`, Certify generates two keys at startup in `DataProvider` mode: the IACA root (`IACA_ROOT`), then the mDL Document Signer key (`CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`), whose certificate the root issues. A restart keeps the current keys. The property defaults to `false`, so an existing deployment starts as before.
+
+Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both certificates when it generates the keys:
+
+| Property | Goes into |
+|---|---|
+| `iaca.root.country`, `iaca.root.state-or-province` | `C=` and `ST=` of both subjects. `ST=` is optional. |
+| `iaca.root.common-name`, `iaca.ds.common-name` | `CN=` of the root and of the DS certificate. Keep the two different. |
+| `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
+| `iaca.crl-distribution-url` | CRL Distribution Point. Required. |
+
+**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
