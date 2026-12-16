@@ -21,6 +21,7 @@ import io.mosip.certify.api.spi.DataProviderPlugin;
 import io.mosip.certify.api.util.Action;
 import io.mosip.certify.api.util.ActionStatus;
 import io.mosip.certify.config.VelocityEnvConfig;
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.NonceErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.constants.VCIErrorConstants;
@@ -207,10 +208,23 @@ public class CertifyIssuanceServiceImplTest {
         supportedDTO_MDOC.setCredentialDefinition(credDefDtoForMDOC);
         supportedCredsMap.put("test-credential-id-mdoc", supportedDTO_MDOC);
 
+        supportedCredsMap.values().forEach(CertifyIssuanceServiceImplTest::requireHolderBinding);
         mockGlobalCredentialIssuerMetadataDTO.setCredentialConfigurationSupportedDTO(supportedCredsMap);
 
         when(credentialConfigurationService.fetchCredentialIssuerMetadata())
                 .thenReturn(mockGlobalCredentialIssuerMetadataDTO); // Default mock
+    }
+
+    private static void requireHolderBinding(CredentialConfigurationSupportedDTO dto) {
+        dto.setCryptographicBindingMethodsSupported(List.of("did:jwk"));
+        dto.setProofTypesSupported(Map.of("jwt", Map.of("proof_signing_alg_values_supported", List.of("ES256"))));
+    }
+
+    private void removeHolderBinding(String credentialConfigId) {
+        CredentialConfigurationSupportedDTO dto = mockGlobalCredentialIssuerMetadataDTO
+                .getCredentialConfigurationSupportedDTO().get(credentialConfigId);
+        dto.setCryptographicBindingMethodsSupported(null);
+        dto.setProofTypesSupported(null);
     }
 
     private CredentialRequest createValidCredentialRequest(String format) {
@@ -332,6 +346,7 @@ public class CertifyIssuanceServiceImplTest {
         assertTrue("Response credential should be JsonLDObject", response.getCredentials().getFirst().getCredential() instanceof JsonLDObject);
         // Refined audit log matcher
         verify(auditWrapper).logAudit(eq(Action.VC_ISSUANCE), eq(ActionStatus.SUCCESS), any(), isNull());
+        verify(auditWrapper, never()).logAudit(eq(Action.BEARER_CREDENTIAL_PROOF_SKIPPED), any(), any(), any());
     }
 
     @Test
@@ -641,6 +656,120 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
+    public void should_issueWithoutProofValidation_when_ldpVcBearerCredential() throws DataProviderExchangeException {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(null); // no proofs submitted; holder binding not required
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        removeHolderBinding("test-credential-id-ldp");
+
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("subjectKey", "subjectValue"));
+
+        W3CJsonLD mockW3CJsonLD = mock(W3CJsonLD.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_LDP)).thenReturn(Optional.of(mockW3CJsonLD));
+        when(mockW3CJsonLD.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"credential\"}");
+
+        when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("EdDSA");
+        when(vcFormatter.getAppID(anyString())).thenReturn("testAppIdLdp");
+        when(vcFormatter.getRefID(anyString())).thenReturn("testRefIdLdp");
+        when(vcFormatter.getDidUrl(anyString())).thenReturn("did:example:ldp");
+        when(vcFormatter.getSignatureCryptoSuite(anyString())).thenReturn("testSignatureCryptoSuite");
+
+        VCResult mockVcResultLdp = new VCResult<JsonLDObject>();
+        JsonLDObject signedCredObj = JsonLDObject.fromJson("{\"signed\":\"credential\", \"proof\":{}}");
+        mockVcResultLdp.setCredential(signedCredObj);
+
+        // holderId is null here (no proof validation ran); the service still passes "" to addProof for LDP.
+        when(mockW3CJsonLD.addProof(
+                eq("{\"unsigned\":\"credential\"}"),
+                eq(""),
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString()
+        )).thenReturn(mockVcResultLdp);
+
+        CredentialResponse<?> response = issuanceService.getCredential(request);
+
+        assertNotNull(response);
+        assertTrue(response.getCredentials().getFirst().getCredential() instanceof JsonLDObject);
+        verifyNoInteractions(proofValidatorFactory, proofValidator);
+        verify(auditWrapper).logAudit(eq(Action.BEARER_CREDENTIAL_PROOF_SKIPPED), eq(ActionStatus.SUCCESS), any(), isNull());
+        verify(auditWrapper).logAudit(eq(Action.VC_ISSUANCE), eq(ActionStatus.SUCCESS), any(), isNull());
+    }
+
+    /**
+     * A configuration advertising proof types but no binding methods still requires a proof, so it is
+     * never issued as a Bearer Credential.
+     */
+    @Test
+    public void should_throwInvalidProof_when_onlyProofTypesDeclaredAndProofsMissing() {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(null);
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        mockGlobalCredentialIssuerMetadataDTO.getCredentialConfigurationSupportedDTO()
+                .get("test-credential-id-ldp").setCryptographicBindingMethodsSupported(List.of());
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        verifyNoInteractions(dataProviderPlugin);
+    }
+
+    @Test
+    public void should_throwInvalidProof_when_holderBoundAndProofsMissing() {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(Collections.emptyMap()); // holder binding required (default stub), but no proofs submitted
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        verifyNoInteractions(proofValidatorFactory);
+    }
+
+    /**
+     * {"jwt": []} carries no proof, so it gets the same message as no proofs at all rather than one
+     * suggesting a proof was checked and failed.
+     */
+    @Test
+    public void should_throwProofsRequired_when_holderBoundAndProofListEmpty() {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-ldp");
+        request.setProofs(Map.of(ProofType.JWT, List.of()));
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        assertEquals("Proofs are required for this credential configuration.", ex.getMessage());
+        verifyNoInteractions(proofValidatorFactory);
+    }
+
+    @Test
+    public void should_requireProof_when_msoMdocHasNoBindingMetadata() {
+        removeHolderBinding("test-credential-id-mdoc");
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-mdoc");
+        request.setProofs(null);
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
+        assertEquals(VCIErrorConstants.INVALID_PROOF, ex.getErrorCode());
+        verifyNoInteractions(proofValidatorFactory);
+    }
+
+    @Test
     public void getCredential_SDJWT_Success() throws Exception {
         request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
 
@@ -777,6 +906,158 @@ public class CertifyIssuanceServiceImplTest {
         when(proofValidatorFactory.getProofValidator(anyString())).thenReturn(proofValidator);
         when(proofValidator.validate(anyString(), eq(TEST_CNONCE), anyString(), any())).thenReturn(true);
         when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
+    }
+
+    @Test
+    public void should_issueWithoutProofValidation_when_sdJwtBearerCredential() throws Exception {
+        request = new CredentialRequest();
+        request.setCredentialConfigId("test-credential-id-sdjwt");
+        request.setProofs(null); // no proofs submitted; holder binding not required
+
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        removeHolderBinding("test-credential-id-sdjwt");
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+
+        VCResult mockVcResultSdJwt = new VCResult<String>();
+        mockVcResultSdJwt.setCredential("signed.sdjwt.string~disclosure1~disclosure2");
+
+        when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("EdDSA");
+        when(vcFormatter.getAppID(anyString())).thenReturn("testAppId");
+        when(vcFormatter.getRefID(anyString())).thenReturn("testRefId");
+        when(vcFormatter.getDidUrl(anyString())).thenReturn("did:example:123");
+        when(vcFormatter.getSignatureCryptoSuite(anyString())).thenReturn("testSignatureCryptoSuite");
+
+        when(mockSdJwt.addProof(anyString(), eq(""), anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(mockVcResultSdJwt);
+
+        CredentialResponse<?> response = issuanceService.getCredential(request);
+
+        assertNotNull(response);
+        assertTrue(response.getCredentials().getFirst().getCredential() instanceof String);
+        verifyNoInteractions(proofValidatorFactory, proofValidator);
+
+        ArgumentCaptor<Map> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertFalse("cnf claim must not be present when holder binding is not required",
+                templateParamsCaptor.getValue().containsKey(Constants.CONFIRMATION));
+        verify(auditWrapper).logAudit(eq(Action.BEARER_CREDENTIAL_PROOF_SKIPPED), eq(ActionStatus.SUCCESS), any(), isNull());
+        verify(auditWrapper).logAudit(eq(Action.VC_ISSUANCE), eq(ActionStatus.SUCCESS), any(), isNull());
+    }
+
+    /**
+     * A wallet that always sends a proof still gets a Bearer Credential: the proof is not
+     * validated and the credential carries no holder id.
+     */
+    @Test
+    public void should_ignoreSubmittedProof_when_ldpVcBearerCredential() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_LDP);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        removeHolderBinding("test-credential-id-ldp");
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
+        stubSigningDetails();
+
+        W3CJsonLD mockW3CJsonLD = mock(W3CJsonLD.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_LDP)).thenReturn(Optional.of(mockW3CJsonLD));
+        when(mockW3CJsonLD.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"credential\"}");
+        VCResult vcResult = new VCResult<JsonLDObject>();
+        vcResult.setCredential(JsonLDObject.fromJson("{\"signed\":\"credential\"}"));
+        when(mockW3CJsonLD.addProof(anyString(), eq(""), anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(vcResult);
+
+        issuanceService.getCredential(request);
+
+        verifyNoInteractions(proofValidatorFactory, proofValidator);
+        ArgumentCaptor<Map> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockW3CJsonLD).createCredential(templateParamsCaptor.capture(), anyString());
+        assertFalse(templateParamsCaptor.getValue().containsKey(Constants._HOLDER_ID));
+    }
+
+    @Test
+    public void should_ignoreSubmittedProof_when_sdJwtBearerCredential() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        removeHolderBinding("test-credential-id-sdjwt");
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value"));
+        stubSigningDetails();
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult vcResult = new VCResult<String>();
+        vcResult.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), eq(""), anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(vcResult);
+
+        issuanceService.getCredential(request);
+
+        verifyNoInteractions(proofValidatorFactory, proofValidator);
+        ArgumentCaptor<Map> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertFalse(templateParamsCaptor.getValue().containsKey(Constants.CONFIRMATION));
+        assertFalse(templateParamsCaptor.getValue().containsKey(Constants._HOLDER_ID));
+    }
+
+    @Test
+    public void should_dropDataProviderCnf_when_sdJwtBearerCredential() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        when(parsedAccessToken.isActive()).thenReturn(true);
+        when(parsedAccessToken.getClaims()).thenReturn(claimsFromAccessToken);
+        removeHolderBinding("test-credential-id-sdjwt");
+        // a data provider that returns a holder key of its own must not give a Bearer Credential a cnf claim
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value")
+                .put("cnf", new JSONObject().put("jwk", new JSONObject().put("kty", "EC"))));
+        stubSigningDetails();
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult vcResult = new VCResult<String>();
+        vcResult.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), eq(""), anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(vcResult);
+
+        issuanceService.getCredential(request);
+
+        ArgumentCaptor<Map> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertFalse(templateParamsCaptor.getValue().containsKey(Constants.CONFIRMATION));
+    }
+
+    @Test
+    public void should_keepHolderKeyCnf_when_sdJwtHolderBoundAndDataProviderSendsCnf() throws Exception {
+        request = createValidCredentialRequest(DEFAULT_FORMAT_SDJWT);
+        stubValidProof();
+        // the cnf the data provider returns must not override the key from the validated proof
+        when(dataProviderPlugin.fetchData(claimsFromAccessToken)).thenReturn(new JSONObject().put("key", "value")
+                .put("cnf", new JSONObject().put("jwk", new JSONObject().put("kty", "EC").put("x", "provider").put("y", "key"))));
+
+        SDJWT mockSdJwt = mock(SDJWT.class);
+        when(credentialFactory.getCredential(DEFAULT_FORMAT_SDJWT)).thenReturn(Optional.of(mockSdJwt));
+        when(mockSdJwt.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"sdjwt_payload\"}");
+        VCResult signedSdJwt = new VCResult<String>();
+        signedSdJwt.setCredential("signed.sdjwt.string~disclosure1");
+        when(mockSdJwt.addProof(anyString(), anyString(), any(), any(), any(), any(), any())).thenReturn(signedSdJwt);
+
+        issuanceService.getCredential(request);
+
+        ArgumentCaptor<Map<String, Object>> templateParamsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mockSdJwt).createCredential(templateParamsCaptor.capture(), anyString());
+        assertEquals(Map.of("jwk", HOLDER_PUBLIC_JWK), cnfOf(templateParamsCaptor.getValue()));
+    }
+
+    private void stubSigningDetails() {
+        when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("EdDSA");
+        when(vcFormatter.getAppID(anyString())).thenReturn("testAppId");
+        when(vcFormatter.getRefID(anyString())).thenReturn("testRefId");
+        when(vcFormatter.getDidUrl(anyString())).thenReturn("did:example:123");
+        when(vcFormatter.getSignatureCryptoSuite(anyString())).thenReturn("testSignatureCryptoSuite");
     }
 
     @Test

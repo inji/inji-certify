@@ -6,6 +6,36 @@
 -- -------------------------------------------------------------------------------------------------
 
 -- -------------------------------------------------------------------------------------------------
+-- SECTION 6: Revert optional holder binding
+-- Reverts: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+-- Runs first: 0.14.0 requires holder binding for every credential configuration, so Bearer Credential
+-- configurations (NULL) get their format's 1.0.0 defaults, which the later sections then convert to
+-- the 0.14.0 form like every other configuration. Runs before SECTION 1 renames dc+sd-jwt.
+-- Binding methods mirror mosip.certify.credential-config.cryptographic-binding-methods-supported;
+-- SECTION 4 and SECTION 5 convert the SD-JWT and mDL values.
+UPDATE certify.credential_config
+SET cryptographic_binding_methods_supported = CASE credential_format
+        WHEN 'mso_mdoc'  THEN ARRAY['cose_key']
+        WHEN 'dc+sd-jwt' THEN ARRAY['jwk']
+        ELSE ARRAY['did:jwk', 'did:key']   -- ldp_vc
+    END
+WHERE cryptographic_binding_methods_supported IS NULL;
+
+UPDATE certify.credential_config
+SET proof_types_supported = CASE credential_format
+        WHEN 'mso_mdoc' THEN '{"jwt": {"proof_signing_alg_values_supported": ["ES256"]}}'::jsonb
+        ELSE '{"jwt": {"proof_signing_alg_values_supported": ["RS256", "ES256", "PS256", "EdDSA"]}}'::jsonb
+    END
+WHERE proof_types_supported IS NULL;
+
+ALTER TABLE certify.credential_config
+    ALTER COLUMN cryptographic_binding_methods_supported SET NOT NULL;
+
+ALTER TABLE certify.credential_config
+    ALTER COLUMN proof_types_supported SET NOT NULL;
+
+-- -------------------------------------------------------------------------------------------------
 -- SECTION 1: Revert credential_config OpenID4VCI 1.0 alignment
 -- Reverts: 1.0.0-alpha.1
 -- -------------------------------------------------------------------------------------------------
@@ -100,3 +130,11 @@ DROP TABLE IF EXISTS certify.authorization_request_details;
 UPDATE certify.credential_config
 SET cryptographic_binding_methods_supported = ARRAY['did:jwk', 'did:key']
 WHERE credential_format = 'vc+sd-jwt';
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 5: Restore jwk binding method for mDL (mso_mdoc)
+-- Reverts: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+UPDATE certify.credential_config
+SET cryptographic_binding_methods_supported = ARRAY['jwk']
+WHERE credential_format = 'mso_mdoc';

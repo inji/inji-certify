@@ -33,6 +33,34 @@ public class CredentialConfigMetadataResolver {
     }
 
     /**
+     * The single rule for whether a configuration is a Bearer Credential, it declares neither cryptographic_binding_methods_supported
+     * nor proof_types_supported (each null or empty), and is not an mso_mdoc. A Bearer Credential is issued
+     * without a proof, advertises neither and gets no derived defaults.
+     */
+    public static boolean isBearerCredential(String credentialFormat, Collection<?> bindingMethods,
+                                             Map<?, ?> proofTypes) {
+        return canBeBearerCredential(credentialFormat) && omitsBindingMethodsAndProofTypes(bindingMethods, proofTypes);
+    }
+
+    /**
+     * Whether neither cryptographic_binding_methods_supported nor proof_types_supported is declared, each
+     * null or empty, regardless of format. Request validation uses this so an mso_mdoc that declares
+     * neither is rejected with its own error rather than validated as holder-bound.
+     */
+    public static boolean omitsBindingMethodsAndProofTypes(Collection<?> bindingMethods, Map<?, ?> proofTypes) {
+        return (bindingMethods == null || bindingMethods.isEmpty())
+                && (proofTypes == null || proofTypes.isEmpty());
+    }
+
+    /**
+     * mso_mdoc cannot be a Bearer Credential: ISO/IEC 18013-5 requires deviceKeyInfo in the
+     * mobile security object.
+     */
+    public static boolean canBeBearerCredential(String credentialFormat) {
+        return !VCFormats.MSO_MDOC.equals(credentialFormat);
+    }
+
+    /**
      * The binding methods declared for a credential format, empty when the deployment declares none.
      */
     public static List<String> deriveBindingMethods(String credentialFormat,

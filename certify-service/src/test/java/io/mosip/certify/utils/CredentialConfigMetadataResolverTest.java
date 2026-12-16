@@ -5,13 +5,59 @@ import io.mosip.certify.entity.CredentialConfig;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Covers what a configuration advertises in credential_signing_alg_values_supported, which is read from
  * the configuration alone and never from the deployment configuration.
  */
 public class CredentialConfigMetadataResolverTest {
+
+    private static final Map<String, Object> JWT_PROOF_TYPES =
+            Map.of("jwt", Map.of("proof_signing_alg_values_supported", List.of("ES256")));
+
+    @Test
+    public void should_beBearerCredential_when_neitherBindingMethodsNorProofTypesDeclared() {
+        Assert.assertTrue(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.LDP_VC, null, null));
+        Assert.assertTrue(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.DC_SD_JWT,
+                List.of(), Collections.emptyMap()));
+        Assert.assertTrue(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.LDP_VC, null, Collections.emptyMap()));
+    }
+
+    @Test
+    public void should_notBeBearerCredential_when_eitherIsDeclared() {
+        Assert.assertFalse(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.LDP_VC, List.of("did:jwk"), null));
+        Assert.assertFalse(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.DC_SD_JWT, List.of(), JWT_PROOF_TYPES));
+        Assert.assertFalse(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.LDP_VC,
+                List.of("did:jwk"), JWT_PROOF_TYPES));
+    }
+
+    @Test
+    public void should_notBeBearerCredential_when_msoMdocDeclaresNeither() {
+        Assert.assertFalse(CredentialConfigMetadataResolver.isBearerCredential(VCFormats.MSO_MDOC, null, null));
+        Assert.assertTrue(CredentialConfigMetadataResolver.omitsBindingMethodsAndProofTypes(null, null));
+    }
+
+    /**
+     * A stored configuration follows the same rule as a request: empty is treated like NULL.
+     */
+    @Test
+    public void should_treatEmptyLikeNull_when_checkingStoredValues() {
+        CredentialConfig stored = config(VCFormats.LDP_VC, null, "EdDSA");
+        Assert.assertTrue(CredentialConfigMetadataResolver.isBearerCredential(stored.getCredentialFormat(),
+                stored.getCryptographicBindingMethodsSupported(), stored.getProofTypesSupported()));
+
+        stored.setCryptographicBindingMethodsSupported(List.of());
+        stored.setProofTypesSupported(Collections.emptyMap());
+        Assert.assertTrue(CredentialConfigMetadataResolver.isBearerCredential(stored.getCredentialFormat(),
+                stored.getCryptographicBindingMethodsSupported(), stored.getProofTypesSupported()));
+
+        stored.setCryptographicBindingMethodsSupported(List.of("did:jwk"));
+        Assert.assertFalse(CredentialConfigMetadataResolver.isBearerCredential(stored.getCredentialFormat(),
+                stored.getCryptographicBindingMethodsSupported(), stored.getProofTypesSupported()));
+    }
 
     @Test
     public void should_advertiseCryptoSuite_when_formatIsLdpVc() {

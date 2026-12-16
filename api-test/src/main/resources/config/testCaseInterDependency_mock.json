@@ -313,12 +313,12 @@
         "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
         "TC_mockDependent_GenerateNonce_Mock_01"
     ],
-    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_UnboundToken": [
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_BearerTokenAsDPoP": [
         "TC_esignetDependent_CreateOidc_05",
         "TC_esignetDependent_GenerateToken_23",
         "TC_mockDependent_GenerateNonce_Mock_01"
     ],
-    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_Bearer_01": [
+    "TC_InjiCertify_GetCredentialForMockIDA_DPoP_Bearer_DPoPTokenAsBearer": [
         "TC_esignetDependent_CreateOidc_DPoP_Mock_01",
         "TC_esignetDependent_GenerateToken_DPoP_Mock_01",
         "TC_mockDependent_GenerateNonce_Mock_01"
