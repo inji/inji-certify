@@ -195,3 +195,21 @@ This fallback is returned when the plugin throws `VCIExchangeException(errorCode
 **Action for clients:** match on `error`, not on `error_description`, which is human-readable text and may change.
 
 **Action for plugin authors:** the `errorMessage` passed to `VCIExchangeException(String errorCode, String errorMessage)` now reaches the wallet as is. Keep it a short sentence a user may see, with no stack traces, URLs, hostnames or other internal details.
+
+## New tables and key policies for the mDL IACA root and Document Signer keys
+
+Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key and mDL Document Signer (DS) keys ([#1132](https://github.com/inji/inji-certify/issues/1132), [#1145](https://github.com/inji/inji-certify/issues/1145)). Keymanager runs inside Certify and keeps its tables in Certify's `certify` schema, so its two new tables and two new key policies are added there:
+
+| Table | Holds |
+|---|---|
+| `key_revoc` | One row per revoked IACA root or DS key. The CRL is built from it. |
+| `crl_store` | Each CRL issued by an IACA root, with its CRL number, `thisUpdate` and `nextUpdate`. |
+
+| `key_policy_def.app_id` | Key validity (days) | Pre-expire (days) | ISO/IEC 18013-5 limit |
+|---|---|---|---|
+| `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
+| `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
+
+**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 6 creates both tables and adds both key policies. It is safe to re-run.
+
+Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. The revocation records and the issued CRLs are lost.
