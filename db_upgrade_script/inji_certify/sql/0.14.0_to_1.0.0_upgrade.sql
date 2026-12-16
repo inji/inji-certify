@@ -154,7 +154,19 @@ SET cryptographic_binding_methods_supported = ARRAY['cose_key']
 WHERE credential_format = 'mso_mdoc';
 
 -- -------------------------------------------------------------------------------------------------
--- SECTION 6: ISO/IEC 18013-5 IACA root and mDL Document Signer keys (keymanager 1.4.2)
+-- SECTION 6: Make holder binding optional per credential configuration
+-- Introduced in: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+-- NULL in both columns means the configuration is a Bearer Credential and no proof is
+-- required.
+ALTER TABLE certify.credential_config
+    ALTER COLUMN cryptographic_binding_methods_supported DROP NOT NULL;
+
+ALTER TABLE certify.credential_config
+    ALTER COLUMN proof_types_supported DROP NOT NULL;
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 7: ISO/IEC 18013-5 IACA root and mDL Document Signer keys (keymanager 1.4.2)
 -- Introduced in: 1.0.0-rc.2
 -- -------------------------------------------------------------------------------------------------
 -- key_revoc: revoked IACA root / Document Signer keys, used to build the CRL

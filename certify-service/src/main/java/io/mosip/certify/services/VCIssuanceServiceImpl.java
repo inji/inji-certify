@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@ConditionalOnProperty(value = "mosip.certify.plugin-mode", havingValue = "VCIssuance")
+@ConditionalOnProperty(value = "mosip.certify.plugin-mode", havingValue = Constants.VC_ISSUANCE_PLUGIN_MODE)
 public class VCIssuanceServiceImpl implements VCIssuanceService {
 
     private final ParsedAccessToken parsedAccessToken;
@@ -67,6 +67,11 @@ public class VCIssuanceServiceImpl implements VCIssuanceService {
             throw new NotAuthenticatedException();
 
         VCIssuanceUtil.validateCredentialRequestIds(credentialRequest);
+        // The VC issuance plugin always requires holder binding, so proofs are required
+        if (!VCIssuanceUtil.hasProofs(credentialRequest)) {
+            throw new CertifyException(VCIErrorConstants.INVALID_PROOF, "Proofs are required: holder binding is required for every credential in the VCIssuance plugin mode.");
+        }
+
         String scopeClaim = (String) parsedAccessToken.getClaims().getOrDefault("scope", "");
         CredentialConfigurationSupported credentialConfigurationSupported = null;
         CredentialIssuerMetadataDTO credentialIssuerMetadataDTO = credentialConfigurationService.fetchCredentialIssuerMetadata();
