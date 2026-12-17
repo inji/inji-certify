@@ -2221,7 +2221,7 @@ public static void configureOtp() {
 			String testCaseName) throws SecurityXSSException {
 		if (url.contains("/issuance/credential") && !isDpopCase(testCaseName)
 				&& new JSONObject(jsonInput).has("idpAccessToken")) {
-			JSONObject body = new JSONObject(jsonInput);
+			JSONObject body = new JSONObject(inputJsonKeyWordHandeler(jsonInput, testCaseName));
 			String accessToken = body.getString("idpAccessToken");
 			String payload = body.has("rawCredentialRequest")
 					? body.getString("rawCredentialRequest")
@@ -2233,7 +2233,7 @@ public static void configureOtp() {
 				payload = body.toString();
 			}
 			Map<String, String> headers = Map.of("Authorization", "Bearer " + accessToken);
-			GlobalMethods.reportRequest(headers.toString(), payload, url);
+			GlobalMethods.reportRequest("Authorization header omitted", payload, url);
 			Response response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
 					MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
 			GlobalMethods.checkXSSProtectionHeader(response, url);
@@ -2271,7 +2271,7 @@ public static void configureOtp() {
 			}
 		}
 		String payload = body.toString();
-		GlobalMethods.reportRequest(headers.toString(), payload, url);
+		GlobalMethods.reportRequest("Authorization header omitted", payload, url);
 		Response response;
 		if (testCaseName.contains("_DPoP_TwoProofs_")) {
 			// The shared helper takes a Map, which cannot carry the same header name twice.

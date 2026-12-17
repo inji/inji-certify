@@ -83,26 +83,31 @@
     "TC_InjiCertify_GetCredentialFormDoc_UnknownParams": [
         "TC_esignetDependent_GenerateToken_04",
         "TC_esignetDependent_CreateOidc_01",
-        "TC_mdlDependent_GenerateNonce_01"
+        "TC_mdlDependent_GenerateNonce_01",
+        "TC_InjiCertify_addCredentialtypeformdoc_01"
     ],
     "TC_InjiCertify_GetCredentialFormDoc_MissingConfigId": [
         "TC_esignetDependent_GenerateToken_04",
         "TC_esignetDependent_CreateOidc_01",
-        "TC_mdlDependent_GenerateNonce_01"
+        "TC_mdlDependent_GenerateNonce_01",
+        "TC_InjiCertify_addCredentialtypeformdoc_01"
     ],
     "TC_InjiCertify_GetCredentialFormDoc_MissingProofs": [
         "TC_esignetDependent_GenerateToken_04",
         "TC_esignetDependent_CreateOidc_01",
-        "TC_mdlDependent_GenerateNonce_01"
+        "TC_mdlDependent_GenerateNonce_01",
+        "TC_InjiCertify_addCredentialtypeformdoc_01"
     ],
     "TC_InjiCertify_GetCredentialFormDoc_EmptyProofs": [
         "TC_esignetDependent_GenerateToken_04",
         "TC_esignetDependent_CreateOidc_01",
-        "TC_mdlDependent_GenerateNonce_01"
+        "TC_mdlDependent_GenerateNonce_01",
+        "TC_InjiCertify_addCredentialtypeformdoc_01"
     ],
     "TC_InjiCertify_GetCredentialFormDoc_MalformedJson": [
         "TC_esignetDependent_GenerateToken_04",
         "TC_esignetDependent_CreateOidc_01",
-        "TC_mdlDependent_GenerateNonce_01"
+        "TC_mdlDependent_GenerateNonce_01",
+        "TC_InjiCertify_addCredentialtypeformdoc_01"
     ]
 }
