@@ -210,9 +210,9 @@ Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key
 | `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
 | `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
 
-**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies. It is safe to re-run.
+**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
 
-Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. The revocation records and the issued CRLs are lost.
+Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. A configuration that signs with `CERTIFY_ISO_MDL` goes back to `CERTIFY_VC_SIGN_EC_R1`, so it keeps issuing. The revocation records and the issued CRLs are lost.
 
 ## The mDL IACA root and Document Signer keys are generated at startup, when enabled
 
