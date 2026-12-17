@@ -1,11 +1,20 @@
 package io.mosip.certify.credential;
 
+import java.security.cert.X509Certificate;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import io.mosip.certify.api.dto.VCResult;
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.core.constants.ErrorConstants;
+import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.utils.X509CertificateUtil;
 import io.mosip.certify.vcformatters.VCFormatter;
+import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
+import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CWTSignRequestDto;
 import io.mosip.kernel.signature.dto.CoseSignResponseDto;
 import io.mosip.kernel.signature.dto.JWSSignatureRequestDto;
@@ -15,28 +24,40 @@ import io.mosip.kernel.signature.service.SignatureService;
 import io.mosip.kernel.signature.service.impl.CoseSignatureServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONArray;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.util.StringUtils;
+import org.springframework.web.util.UriComponentsBuilder;
 
 
 @Slf4j
 public abstract class Credential{
-    
+
     protected VCFormatter vcFormatter;
 
     protected SignatureService signatureService;
 
     private final CoseSignatureService coseSignatureService;
 
+    private final KeymanagerService keymanagerService;
+
+    // Reuses Keymanager's CWT expiry property and 180-day default as the upper limit
+    // for QR validity. The expireDays we send overrides Keymanager's own value.
+    @Value("${mosip.kernel.keymanager.signature.cwt.exp:180}")
+    private int maxQrValidityDays;
+
     /**
      * Constructor for credentials
      * @param vcFormatter
      * @param signatureService
      * @param coseSignatureService
+     * @param keymanagerService
      */
     protected Credential(VCFormatter vcFormatter, SignatureService signatureService,
-                         CoseSignatureService coseSignatureService){
+                         CoseSignatureService coseSignatureService, KeymanagerService keymanagerService){
         this.vcFormatter = vcFormatter;
         this.signatureService = signatureService;
         this.coseSignatureService = coseSignatureService;
+        this.keymanagerService = keymanagerService;
     }
 
     /**
@@ -77,11 +98,11 @@ public abstract class Credential{
     }
 
     /**
-     * Creates a signature/proof and based on the actual implementation the input 
+     * Creates a signature/proof and based on the actual implementation the input
      * could be different, for eg: Base64, Sringified JSON etc.
-     * <p>In the defaulat abstract implementation we assume 
+     * <p>In the defaulat abstract implementation we assume
      * ```Base64.getUrlEncoder().encodeToString(vcInBytes)``` </p>
-     * @param vcToSign actual vc bytes 
+     * @param vcToSign actual vc bytes
      * @param headers headers to be added. Can be null.
      * @param signAlgorithm Signature algorithm RS256, PS256, ES256, etc
      * @param appID application id as per the keymanager table
@@ -93,7 +114,7 @@ public abstract class Credential{
         JWSSignatureRequestDto payload = new JWSSignatureRequestDto();
         payload.setDataToSign(vcToSign);
         payload.setApplicationId(appID);
-        payload.setReferenceId(refID); 
+        payload.setReferenceId(refID);
         payload.setIncludePayload(false);
         payload.setIncludeCertificate(false);
         payload.setIncludeCertHash(true);
@@ -110,23 +131,28 @@ public abstract class Credential{
     }
 
     /*
-    * Signs the QR data payload using CWT signature
-    * @param payload The QR data payload to be signed
-    * @param qrSignAlgorithm The QR signing algorithm
-    * @param appID Application ID for key retrieval
-    * @param refID Reference ID for key retrieval
-    * @param didUrl DID URL of the issuer
-    */
-    public String signQRData(String payload, String qrSignAlgorithm, String appID, String refID, String didUrl) {
+     * RFC 9360: x5u must be paired with x5t in the protected header so the fetched cert is
+     * integrity protected. certificateUrl is x5uBaseUrl?applicationId=..&referenceId=..&x5t=..
+     * where x5t pins one certificate, so QRs keep verifying after key rotation.
+     * without x5u, verifiers use kid with the JWKS.
+     */
+    public String signQRData(String payload, String qrSignAlgorithm, String appID, String refID,
+                             String didUrl, String x5uBaseUrl) {
+        X509Certificate signingCert = getSigningCertificate(appID, refID);
+
         CWTSignRequestDto cwtSignRequestDto = new CWTSignRequestDto();
         cwtSignRequestDto.setClaim169Payload(payload);
         cwtSignRequestDto.setApplicationId(appID);
         cwtSignRequestDto.setReferenceId(refID);
         cwtSignRequestDto.setAlgorithm(qrSignAlgorithm);
         cwtSignRequestDto.setIssuer(didUrl);
+        cwtSignRequestDto.setExpireDays(qrValidityDays(signingCert, appID, refID));
 
         Map<String, Object> protectedHeaders = new HashMap<>();
-        protectedHeaders.put("x5c", true);
+        if (StringUtils.hasText(x5uBaseUrl)) {
+            protectedHeaders.put("certificateUrl", buildX5uUrl(x5uBaseUrl, appID, refID, thumbprintOf(signingCert)));
+            protectedHeaders.put("includeCertificateHash", true);
+        }
         protectedHeaders.put("kid", true);
 
         cwtSignRequestDto.setProtectedHeader(protectedHeaders);
@@ -134,6 +160,54 @@ public abstract class Credential{
         CoseSignResponseDto coseSignResponseDto = coseSignatureService.cwtSign(cwtSignRequestDto);
 
         return coseSignResponseDto.getSignedData();
+    }
+
+    // Keymanager rotates the key lazily while signing. getCertificate applies the same rotation
+    // rule, so this certificate belongs to the key cwtSign is about to use.
+    private X509Certificate getSigningCertificate(String appID, String refID) {
+        try {
+            KeyPairGenerateResponseDto key = keymanagerService.getCertificate(appID, Optional.ofNullable(refID));
+            if (key == null || !StringUtils.hasText(key.getCertificate())) {
+                throw new CertifyException(ErrorConstants.INVALID_CERTIFICATE,
+                        "No signing certificate returned for " + appID + "/" + refID);
+            }
+            return X509CertificateUtil.parse(key.getCertificate());
+        } catch (CertifyException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new CertifyException(ErrorConstants.INVALID_CERTIFICATE,
+                    "Unable to read the QR signing certificate for " + appID + "/" + refID, e);
+        }
+    }
+
+    // Rounded down so the QR always expires before its certificate does.
+    private int qrValidityDays(X509Certificate cert, String appID, String refID) {
+        long remainingDays = Duration.between(Instant.now(), cert.getNotAfter().toInstant()).toDays();
+        if (remainingDays < 1) {
+            throw new CertifyException(ErrorConstants.INVALID_CERTIFICATE,
+                    "Signing certificate for " + appID + "/" + refID + " expires in under a day");
+        }
+        return (int) Math.min(maxQrValidityDays, remainingDays);
+    }
+
+    private static String thumbprintOf(X509Certificate cert) {
+        try {
+            return X509CertificateUtil.x5tS256(cert);
+        } catch (Exception e) {
+            throw new CertifyException(ErrorConstants.INVALID_CERTIFICATE, "Unable to hash the signing certificate", e);
+        }
+    }
+
+    private static String buildX5uUrl(String baseUrl, String appID, String refID, String certThumbprint) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl)
+                .queryParam(Constants.APPLICATION_ID, appID);
+        if (StringUtils.hasText(refID)) {
+            builder.queryParam(Constants.REFERENCE_ID, refID);
+        }
+        if (StringUtils.hasText(certThumbprint)) {
+            builder.queryParam(Constants.X5T, certThumbprint);
+        }
+        return builder.build().encode().toUriString();
     }
 
 }
