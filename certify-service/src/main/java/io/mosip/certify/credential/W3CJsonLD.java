@@ -24,6 +24,7 @@ import io.mosip.certify.utils.CredentialUtils;
 import io.mosip.certify.utils.DIDDocumentUtil;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.kernel.signature.service.SignatureService;
+import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.service.CoseSignatureService;
 import io.mosip.kernel.signature.service.SignatureServicev2;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,10 +60,11 @@ public class W3CJsonLD extends Credential{
      *                           signatureService here, which hides the base class's
      */
     public W3CJsonLD(VCFormatter vcFormatter, SignatureService signatureService,
-                     CoseSignatureService coseSignatureService, ProofGeneratorFactory proofGeneratorFactory,
+                     CoseSignatureService coseSignatureService, KeymanagerService keymanagerService,
+                     ProofGeneratorFactory proofGeneratorFactory,
                      SignatureServicev2 signatureServiceV2, DIDDocumentUtil didDocumentUtil,
                      StaticContextLoader staticContextLoader) {
-        super(vcFormatter, signatureService, coseSignatureService);
+        super(vcFormatter, signatureService, coseSignatureService, keymanagerService);
         this.proofGeneratorFactory = proofGeneratorFactory;
         this.signatureService = signatureServiceV2;
         this.didDocumentUtil = didDocumentUtil;
