@@ -728,6 +728,7 @@ paths:
         - `ldp_vc`: `signatureCryptoSuite` must be declared in `mosip.certify.credential-config.credential-signing-alg-values-supported` (`unsupported_crypto_suite`), and `signatureAlgo` must be one of its algorithms (`unsupported_signature_algo`). Data Integrity suites: `eddsa-rdfc-2022` and `eddsa-jcs-2022` use `EdDSA`; `ecdsa-rdfc-2019` and `ecdsa-jcs-2019` use `ES256K` or `ES256`.
         - `mso_mdoc` and `dc+sd-jwt`: `signatureAlgo` must have a key in `mosip.certify.signature-algo.key-alias-mapper` (`key_chooser_config_not_found`). `mso_mdoc` accepts only `ES256` (`unsupported_credential_signing_alg`), and ignores `signatureCryptoSuite`.
         - `ldp_vc` and `mso_mdoc` in DataProvider plugin mode: `keyManagerAppId` and `keyManagerRefId` must be a pair the key-alias mapper gives for `signatureAlgo` (`key_chooser_app_ref_not_found`).
+        - `CERTIFY_ISO_MDL`, the mDL Document Signer key, signs `mso_mdoc` only: in DataProvider plugin mode an `ldp_vc` or `dc+sd-jwt` configuration that names it as `keyManagerAppId` is rejected (`key_not_allowed_for_format`).
         - The issuer metadata advertises `signatureAlgo` in `credential_signing_alg_values_supported` (as its COSE identifier for `mso_mdoc`), or `signatureCryptoSuite` for `ldp_vc`. The request doesn't accept `credentialSigningAlgValuesSupported` (`invalid_request`).
 
         #### Binding methods and proof types
@@ -1718,7 +1719,7 @@ components:
         keyManagerAppId:
           type: string
           description: |-
-            Key manager application ID of the signing key. With `keyManagerRefId`, it must be a pair that `mosip.certify.signature-algo.key-alias-mapper` gives for `signatureAlgo`.
+            Key manager application ID of the signing key. With `keyManagerRefId`, it must be a pair that `mosip.certify.signature-algo.key-alias-mapper` gives for `signatureAlgo`. `CERTIFY_ISO_MDL` is accepted only for `mso_mdoc`.
         keyManagerRefId:
           type: string
           description: |-

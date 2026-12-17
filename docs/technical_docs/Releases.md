@@ -228,3 +228,17 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 | `iaca.crl-distribution-url` | CRL Distribution Point. Required. |
 
 **Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
+
+## The mDL Document Signer key is a signing key for `mso_mdoc` configurations only
+
+`mosip.certify.signature-algo.key-alias-mapper` lists the Document Signer key as a second pair under `ES256`:
+
+```properties
+    'ES256': {{'CERTIFY_VC_SIGN_EC_R1', 'EC_SECP256R1_SIGN'}, {'CERTIFY_ISO_MDL', 'EC_SECP256R1_SIGN'}}\
+```
+
+- An `mso_mdoc` configuration can now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as `keyManagerAppId` / `keyManagerRefId`.
+- In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only.
+- `/.well-known/jwks.json` publishes the certificates of every listed pair, so it includes the Document Signer certificate once the key exists.
+
+**Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
