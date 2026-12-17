@@ -94,7 +94,7 @@ public class MDocCredentialPhotoIdTest {
     public void setUp() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
         MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService);
-        mDocCredential = new MDocCredential(vcFormatter, mock(SignatureService.class), coseSignatureService, objectMapper, processor);
+        mDocCredential = new MDocCredential(vcFormatter, mock(SignatureService.class), coseSignatureService, keymanagerService, objectMapper, processor);
 
         issuerKey = p256KeyPair();
         issuerCertificate = certificate(issuerKey);
