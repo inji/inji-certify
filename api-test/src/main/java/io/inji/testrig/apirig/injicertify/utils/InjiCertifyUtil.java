@@ -2233,7 +2233,7 @@ public static void configureOtp() {
 				payload = body.toString();
 			}
 			Map<String, String> headers = Map.of("Authorization", "Bearer " + accessToken);
-			GlobalMethods.reportRequest("Authorization header omitted", payload, url);
+			GlobalMethods.reportRequest(headers.toString(), payload, url);
 			Response response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
 					MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
 			GlobalMethods.checkXSSProtectionHeader(response, url);
@@ -2271,7 +2271,7 @@ public static void configureOtp() {
 			}
 		}
 		String payload = body.toString();
-		GlobalMethods.reportRequest("Authorization header omitted", payload, url);
+		GlobalMethods.reportRequest(headers.toString(), payload, url);
 		Response response;
 		if (testCaseName.contains("_DPoP_TwoProofs_")) {
 			// The shared helper takes a Map, which cannot carry the same header name twice.
