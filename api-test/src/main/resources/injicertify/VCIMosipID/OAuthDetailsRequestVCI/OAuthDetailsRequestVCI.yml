@@ -166,3 +166,30 @@ OAuthDetailsRequestVCI:
       output: '{
        
 }'
+
+   InjiCertify_ESignet_OAuthDetailsRequest_VCI_MOSIPID_uin_UnknownParams_sid:
+      endPoint: $ESIGNETMOSIPIDBASEURL$/v1/esignet/authorization/v2/oauth-details
+      uniqueIdentifier: TC_esignetDependent_OAuthdetailsRequest_UnknownParams
+      description: Start a separate MOSIP ID authorization for the unknown parameter credential case
+      role: resident
+      restMethod: post
+      checkErrorsOnlyInResponse: true
+      inputTemplate: injicertify/VCIMosipID/OAuthDetailsRequestVCI/OAuthDetailsRequestVCI
+      outputTemplate: injicertify/VCIMosipID/OAuthDetailsRequestVCI/OAuthDetailsRequestVCIResult
+      input: '{
+        "requestTime": "$TIMESTAMP$",
+        "clientId": "$ID:CreateOIDCClient_MOSIPID_all_Valid_Smoke_sid_clientId$",
+        "scope": "mosip_identity_vc_ldp",
+        "responseType": "code",
+        "redirectUri": "$IDPREDIRECTURI$",
+        "display": "popup",
+        "prompt": "login",
+        "acrValues": "mosip:idp:acr:generated-code mosip:idp:acr:linked-wallet mosip:idp:acr:biometrics",
+        "nonce": "$UNIQUENONCEVALUE$",
+        "state": "eree2311",
+        "claimsLocales": "en",
+        "codeChallenge": "$CODECHALLENGE$",
+        "codeChallengeMethod": "S256"
+}'
+      output: '{
+}'

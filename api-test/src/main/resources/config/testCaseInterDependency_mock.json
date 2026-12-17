@@ -330,5 +330,30 @@
     "TC_esignetDependent_CreateOidc_DPoP_Mock_01": [],
     "TC_esignetDependent_OAuthdetailsRequest_DPoP_Mock_01": [
         "TC_esignetDependent_CreateOidc_DPoP_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_UnknownParams": [
+        "TC_esignetDependent_CreateOidc_05",
+        "TC_esignetDependent_GenerateToken_23",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_MissingConfigId": [
+        "TC_esignetDependent_CreateOidc_05",
+        "TC_esignetDependent_GenerateToken_23",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_MissingProofs": [
+        "TC_esignetDependent_CreateOidc_05",
+        "TC_esignetDependent_GenerateToken_23",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_EmptyProofs": [
+        "TC_esignetDependent_CreateOidc_05",
+        "TC_esignetDependent_GenerateToken_23",
+        "TC_mockDependent_GenerateNonce_Mock_01"
+    ],
+    "TC_InjiCertify_GetCredentialForMockIDA_MalformedJson": [
+        "TC_esignetDependent_CreateOidc_05",
+        "TC_esignetDependent_GenerateToken_23",
+        "TC_mockDependent_GenerateNonce_Mock_01"
     ]
 }
