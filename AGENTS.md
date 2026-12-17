@@ -87,6 +87,7 @@ suites: `Ed25519Signature2018/2020`, `EcdsaSecp256r1Signature2019`, `EcdsaSecp25
 | `CredentialLedgerController` | `/ledger-search` | Search issued credentials |
 | `RenderingTemplateController` | `/rendering-template` | SVG/HTML templates for credential display |
 | `SystemInfoController` | `/system-info/certificate` | Fetch signing certificates (key export) |
+| `IacaCrlController` | `/crl/iaca.crl` | Public IACA CRL (DER, `application/pkix-crl`) for the mDL Document Signer certificates |
 
 > **Note:** The vd11 and vd12 versioned issuance endpoints (`/issuance/vd11/credential`, `/issuance/vd12/credential`) and `CredentialConfigControllerV2` have been removed as part of the OpenID4VCI 1.0 cleanup.
 

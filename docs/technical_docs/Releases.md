@@ -225,7 +225,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 | `iaca.root.country`, `iaca.root.state-or-province` | `C=` and `ST=` of both subjects. `ST=` is optional. |
 | `iaca.root.common-name`, `iaca.ds.common-name` | `CN=` of the root and of the DS certificate. Keep the two different. |
 | `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
-| `iaca.crl-distribution-url` | CRL Distribution Point. Required. |
+| `iaca.crl-distribution-url` | CRL Distribution Point. Required. It must be the public URL of the IACA CRL endpoint (see below). |
 
 **Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
 
@@ -259,3 +259,20 @@ The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true
 3. Update the configuration with `keyManagerAppId` `CERTIFY_ISO_MDL` and `keyManagerRefId` `EC_SECP256R1_SIGN`.
 
 A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.
+
+## The IACA CRL is served at `GET /crl/iaca.crl`
+
+`GET /v1/certify/crl/iaca.crl` returns the Certificate Revocation List (CRL) of the IACA root, DER encoded, with `Content-Type: application/pkix-crl`. It needs no access token, and the `Accept` header is ignored. A verifier follows the CRL Distribution Point of the Document Signer certificate to this endpoint to check that the certificate is not revoked.
+
+| Response | When |
+|---|---|
+| `200` with the CRL | An IACA root exists. Keymanager issues a new CRL when the stored one is within `mosip.kernel.keymanager.iaca.crl.refresh-before-hours` of its `nextUpdate`, or a key was revoked since. |
+| `404`, no body | No IACA root was ever generated (`mosip.certify.mdoc.iaca.enabled` is `false`). |
+| `500`, no body | Keymanager could not build the CRL, for example `mosip.kernel.keymanager.iaca.crl.validity-days` is not between 1 and 90. |
+
+`mosip.kernel.keymanager.iaca.crl-distribution-url` now defaults to this endpoint: `${mosip.certify.domain.url}${server.servlet.path}/crl/iaca.crl`. Behind a gateway that exposes the endpoint under another URL, set that public URL instead.
+
+**Action for existing deployments:**
+
+1. Add `**/crl/**` to `mosip.certify.security.ignore-auth-urls`. Without it the endpoint answers `401`.
+2. Set `mosip.kernel.keymanager.iaca.crl-distribution-url` to the endpoint's public URL before the IACA root and Document Signer keys are generated. Certificates that already exist keep the URL they were generated with.

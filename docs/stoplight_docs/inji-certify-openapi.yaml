@@ -1293,6 +1293,28 @@ paths:
       servers:
         - url: 'http://localhost:8090/v1/certify'
           description: Generated server url
+  /crl/iaca.crl:
+    get:
+      tags:
+        - System Information
+      summary: IACA Certificate Revocation List
+      description: 'This endpoint returns the Certificate Revocation List (CRL) of the ISO/IEC 18013-5 IACA root, DER encoded. The IACA root and mDL Document Signer certificates carry its public URL in their CRL Distribution Points extension, so a verifier calls it without an access token to check that a Document Signer certificate is not revoked. The Accept header is ignored. An error is answered with a status and no body.'
+      operationId: getIacaCrl
+      responses:
+        '200':
+          description: The current CRL
+          content:
+            application/pkix-crl:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No IACA root key is generated (mosip.certify.mdoc.iaca.enabled is false)
+        '500':
+          description: Keymanager could not build the CRL
+      servers:
+        - url: 'http://localhost:8090/v1/certify'
+          description: Generated server url
   /.well-known/openid-credential-issuer:
     get:
       tags:
@@ -1648,7 +1670,7 @@ tags:
   - name: Rendering Template
     description: Operations for rendering template
   - name: System Information
-    description: Operations to upload and fetch signature certificates
+    description: Operations to upload and fetch signature certificates, and to fetch the IACA CRL
   - name: VC Issuance
     description: Verifiable credential issuance and issuer metadata APIs
   - name: Well-known
