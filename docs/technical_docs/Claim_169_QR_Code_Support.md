@@ -187,8 +187,7 @@ To enable QR code support in your credential configurations, you need to include
 **Signing certificate and QR validity**
 - When an `x5u` link is added, it pins the signing certificate with `x5t` (SHA-256 thumbprint).
 - The certificate is read with Keymanager's `getCertificate` just before signing, which applies any pending key rotation.
-- QR validity in days is `min(mosip.kernel.keymanager.signature.cwt.exp, whole days left on the certificate)`.
-- Keep `cwt.exp` at or below `PRE_EXPIRE_DAYS` of the signing key.
+- QR validity in days is `min(mosip.kernel.keymanager.signature.cwt.exp, whole days left on the certificate)`, so `cwt.exp` is the maximum and a QR never outlives the signing certificate.
 - Issuance fails if the certificate can't be read or has less than one day left.
 
 **Sequence Diagram**
