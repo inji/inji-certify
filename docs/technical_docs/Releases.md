@@ -242,3 +242,20 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 - `/.well-known/jwks.json` publishes the certificates of every listed pair, so it includes the Document Signer certificate once the key exists.
 
 **Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
+
+## The shipped mDL configuration is signed with the Document Signer key
+
+These now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as the signing key, instead of `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN`:
+
+- the `DrivingLicenseCredential` configuration that Docker Compose seeds (`certify_init.sql`);
+- the Mobile Driving Licence requests of the credential configuration Postman collection.
+
+The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID configuration keeps `CERTIFY_VC_SIGN_EC_R1`.
+
+**Action for existing deployments:** a stored mDL configuration keeps its key. To move it to the Document Signer key:
+
+1. Apply `0.14.0_to_1.0.0_upgrade.sql` (the tables and key policies above).
+2. Set the `mosip.kernel.keymanager.iaca.*` properties and `mosip.certify.mdoc.iaca.enabled=true`, add the `CERTIFY_ISO_MDL` pair to the key-alias-mapper, and restart Certify.
+3. Update the configuration with `keyManagerAppId` `CERTIFY_ISO_MDL` and `keyManagerRefId` `EC_SECP256R1_SIGN`.
+
+A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.

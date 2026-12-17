@@ -288,7 +288,7 @@ VALUES (
     NULL,  -- credential_type (not used by mso_mdoc)
     'mso_mdoc',  -- credential_format
     'did:web:inji.github.io:inji-config:dev-int-inji:mock-mdl',  -- did_url
-    'CERTIFY_VC_SIGN_EC_R1',  -- key_manager_app_id
+    'CERTIFY_ISO_MDL',  -- key_manager_app_id: the mDL Document Signer key (needs mosip.certify.mdoc.iaca.enabled=true)
     'EC_SECP256R1_SIGN',  -- key_manager_ref_id
     'ES256',  -- signature_algo
     NULL,  -- signature_crypto_suite (not used by mso_mdoc)
