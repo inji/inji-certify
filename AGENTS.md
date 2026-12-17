@@ -88,6 +88,7 @@ suites: `Ed25519Signature2018/2020`, `EcdsaSecp256r1Signature2019`, `EcdsaSecp25
 | `RenderingTemplateController` | `/rendering-template` | SVG/HTML templates for credential display |
 | `SystemInfoController` | `/system-info/certificate` | Fetch signing certificates (key export) |
 | `IacaCrlController` | `/crl/iaca.crl` | Public IACA CRL (DER, `application/pkix-crl`) for the mDL Document Signer certificates |
+| `IacaKeyController` | `/iaca/revoke-key` | Revoke the IACA root or an mDL Document Signer key; needs a token with the `mosip.certify.mdoc.iaca.revoke-key-scope` scope |
 
 > **Note:** The vd11 and vd12 versioned issuance endpoints (`/issuance/vd11/credential`, `/issuance/vd12/credential`) and `CredentialConfigControllerV2` have been removed as part of the OpenID4VCI 1.0 cleanup.
 

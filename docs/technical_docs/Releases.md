@@ -276,3 +276,43 @@ A Docker Compose database created before this change has neither the key policie
 
 1. Add `**/crl/**` to `mosip.certify.security.ignore-auth-urls`. Without it the endpoint answers `401`.
 2. Set `mosip.kernel.keymanager.iaca.crl-distribution-url` to the endpoint's public URL before the IACA root and Document Signer keys are generated. Certificates that already exist keep the URL they were generated with.
+
+## An IACA root or Document Signer key is revoked with `PUT /iaca/revoke-key`
+
+`PUT /v1/certify/iaca/revoke-key` revokes the current IACA root key or mDL Document Signer (DS) key. The key stops being current, and the next CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued.
+
+```json
+{
+  "request": {
+    "applicationId": "CERTIFY_ISO_MDL",
+    "referenceId": "EC_SECP256R1_SIGN",
+    "reasonCode": "KEY_COMPROMISE",
+    "autoGenNewKey": true
+  }
+}
+```
+
+| Field | Value |
+|---|---|
+| `applicationId` | `CERTIFY_ISO_MDL` or `IACA_ROOT`. Required. |
+| `referenceId` | `EC_SECP256R1_SIGN` for the DS key, empty for the root. |
+| `reasonCode` | `UNSPECIFIED` (default), `KEY_COMPROMISE`, `CA_COMPROMISE`, `AFFILIATION_CHANGED`, `SUPERSEDED`, `CESSATION_OF_OPERATION` or `PRIVILEGE_WITHDRAWN`. |
+| `autoGenNewKey` | `true` generates the replacement key at once and returns its certificate. Otherwise the next mDL issuance generates the next DS key. |
+
+The response holds `status`, `revokedCertificateSerialNumber`, `certificate` (with `autoGenNewKey`) and `timestamp`.
+
+The request needs an access token that carries the scope in `mosip.certify.mdoc.iaca.revoke-key-scope` (default `revoke_iaca_key`). A token for a credential scope is not enough.
+
+| Response | When |
+|---|---|
+| `401` | No access token. |
+| `403` | The access token does not carry the revoke scope. |
+| `200` with `invalid_request` | `applicationId` is missing, or `reasonCode` is unknown. |
+| `200` with `invalid_iaca_key` | The pair is not the IACA root or a DS key. |
+| `200` with `iaca_key_not_found` | There is not exactly one current key for the pair. |
+| `200` with `iaca_key_revocation_failed` | Keymanager failed for another reason. |
+
+**Action for existing deployments:**
+
+1. Keep `/iaca/**` out of `mosip.certify.security.ignore-auth-urls`, and add `**/iaca/**` to `mosip.certify.security.ignore-csrf-urls`.
+2. Have the authorization server in `mosip.certify.authn.jwk-set-uri` issue the revoke scope to administrators only.
