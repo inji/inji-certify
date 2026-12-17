@@ -184,6 +184,13 @@ To enable QR code support in your credential configurations, you need to include
 - The QR code signer method can be overridden in `W3CJsonLD`, `SDJWT` and `MDocCredential` classes if any specific implementation is required for QR code signing for a particular credential format in the future.
 - Add custom headers or claims to the QR code payload by updating the protective headers map.
 
+**Signing certificate and QR validity**
+- When an `x5u` link is added, it pins the signing certificate with `x5t` (SHA-256 thumbprint).
+- The certificate is read with Keymanager's `getCertificate` just before signing, which applies any pending key rotation.
+- QR validity in days is `min(mosip.kernel.keymanager.signature.cwt.exp, whole days left on the certificate)`.
+- Keep `cwt.exp` at or below `PRE_EXPIRE_DAYS` of the signing key.
+- Issuance fails if the certificate can't be read or has less than one day left.
+
 **Sequence Diagram**
 ```mermaid
 sequenceDiagram
@@ -203,7 +210,9 @@ sequenceDiagram
         loop For each QR data object
             CredentialAPI->>PixelPass: Generate unsigned claim169 payload
             PixelPass-->>CredentialAPI: Return unsigned claim169 payload
-            CredentialAPI->>Credential: signQRData(claim169Payload, qrSignAlgorithm, appID, refID, didUrl)
+            CredentialAPI->>Credential: signQRData(claim169Payload, qrSignAlgorithm, appID, refID, didUrl, x5uBaseUrl)
+            Credential->>KeyManager: getCertificate(appID, refID)
+            KeyManager-->>Credential: Return signing certificate
             Credential->>KeyManager: cwtSign(cwtSignRequest)
             KeyManager-->>Credential: Return signed QR data
             Credential-->>CredentialAPI: Return signed QR data

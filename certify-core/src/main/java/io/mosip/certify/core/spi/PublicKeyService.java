@@ -23,10 +23,4 @@ public interface PublicKeyService {
      * or empty when the pair is not a signing key or has no matching valid certificate.
      */
     Optional<PublicCertificateDTO> getCertificate(String applicationId, String referenceId, String thumbprint, String accept);
-
-    /**
-     * @return the thumbprint of the certificate Certify currently signs QRs with for this pair,
-     * or empty when the key does not exist yet.
-     */
-    Optional<String> getSigningCertificateThumbprint(String applicationId, String referenceId);
 }

@@ -549,26 +549,6 @@ public class PublicKeyServiceImplTest {
         assertFalse(jwksService.getCertificate("APP1", "REF1", "does-not-match", null).isPresent());
     }
 
-    @Test
-    public void testGetSigningCertificateThumbprint_IsTheNewestCertificate() throws Exception {
-        LocalDateTime expiry = LocalDateTime.now().plusDays(90);
-        String oldPem = generateRsaSelfSignedPem("CN=old", LocalDateTime.now().minusDays(30), expiry);
-        String newPem = generateRsaSelfSignedPem("CN=new", LocalDateTime.now().minusDays(1), expiry);
-        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))
-                .thenReturn(buildAllCertificatesDto(expiry, oldPem, newPem));
-
-        assertEquals(Optional.of(thumbprintOf(newPem)), jwksService.getSigningCertificateThumbprint("APP1", "REF1"));
-    }
-
-    @Test
-    public void testGetSigningCertificateThumbprint_NoKeyYet_ReturnsEmpty() {
-        AllCertificatesDataResponseDto none = new AllCertificatesDataResponseDto();
-        none.setAllCertificates(new CertificateDataResponseDto[]{});
-        when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1"))).thenReturn(none);
-
-        assertFalse(jwksService.getSigningCertificateThumbprint("APP1", "REF1").isPresent());
-    }
-
     private AllCertificatesDataResponseDto buildAllCertificatesDto(LocalDateTime expiryAt, String... pems) {
         CertificateDataResponseDto[] dtos = new CertificateDataResponseDto[pems.length];
         for (int i = 0; i < pems.length; i++) {

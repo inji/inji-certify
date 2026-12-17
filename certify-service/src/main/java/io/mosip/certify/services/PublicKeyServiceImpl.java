@@ -11,6 +11,7 @@ import io.mosip.certify.core.dto.PublicCertificateDTO;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.entity.CredentialConfig;
+import io.mosip.certify.utils.X509CertificateUtil;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
@@ -24,7 +25,6 @@ import org.springframework.util.StringUtils;
 import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
@@ -138,7 +138,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
             return null;
         }
 
-        X509Certificate cert = parseCertificate(certificateData);
+        X509Certificate cert = X509CertificateUtil.parse(certificateData);
         /* ---------- ED25519 ---------- */
         if (isEd25519(cert)) {
             return buildEd25519Jwk(keyId, cert, expiryAt);
@@ -167,17 +167,6 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         return map;
     }
 
-    private X509Certificate parseCertificate(String pem) throws Exception {
-        String cleanPem = pem
-                .replace("-----BEGIN CERTIFICATE-----", "")
-                .replace("-----END CERTIFICATE-----", "")
-                .replaceAll("\\s", "");
-
-        byte[] certBytes = Base64.getDecoder().decode(cleanPem);
-        CertificateFactory cf = CertificateFactory.getInstance("X.509");
-        return (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(certBytes));
-    }
-
     private boolean isEd25519(X509Certificate cert) {
         String algorithm = cert.getPublicKey().getAlgorithm();
         return JWSAlgorithm.EdDSA.getName().equalsIgnoreCase(algorithm) ||
@@ -188,12 +177,6 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         return List.of(
                 Base64.getEncoder().encodeToString(cert.getEncoded())
         );
-    }
-
-    private String buildX5tS256(X509Certificate cert) throws Exception {
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
-        byte[] digest = md.digest(cert.getEncoded());
-        return Base64URL.encode(digest).toString();
     }
 
     private Map<String, Object> buildEd25519Jwk(String keyId, X509Certificate cert, LocalDateTime expiryAt) throws Exception {
@@ -219,7 +202,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         map.put("x", okp.getX().toString());
         map.put("use", "sig");
         map.put("x5c", buildX5c(cert));
-        map.put("x5t#S256", buildX5tS256(cert));
+        map.put("x5t#S256", X509CertificateUtil.x5tS256(cert));
         if (expiryAt != null) {
             map.put("exp", expiryAt.toEpochSecond(ZoneOffset.UTC));
         }
@@ -260,17 +243,6 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         }
     }
 
-    @Override
-    public Optional<String> getSigningCertificateThumbprint(String applicationId, String referenceId) {
-        try {
-            Optional<X509Certificate> cert = findCertificate(applicationId, referenceId, null);
-            return cert.isPresent() ? Optional.of(buildX5tS256(cert.get())) : Optional.empty();
-        } catch (Exception e) {
-            log.warn("Unable to resolve the signing certificate thumbprint for {}/{}: {}", applicationId, referenceId, e.getMessage());
-            return Optional.empty();
-        }
-    }
-
     // Same sources the QR signer reads: the algo key-alias map and each credential config's key.
     private boolean isQrSigningKey(String applicationId, String referenceId) {
         String refId = referenceId == null ? "" : referenceId;
@@ -302,9 +274,9 @@ public class PublicKeyServiceImpl implements PublicKeyService {
                     || dto.getExpiryAt() == null || !dto.getExpiryAt().isAfter(now)) {
                 continue;
             }
-            X509Certificate cert = parseCertificate(dto.getCertificateData());
+            X509Certificate cert = X509CertificateUtil.parse(dto.getCertificateData());
             if (thumbprint != null) {
-                if (thumbprint.equals(buildX5tS256(cert))) {
+                if (thumbprint.equals(X509CertificateUtil.x5tS256(cert))) {
                     return Optional.of(cert);
                 }
             } else if (newest == null || cert.getNotBefore().after(newest.getNotBefore())) {

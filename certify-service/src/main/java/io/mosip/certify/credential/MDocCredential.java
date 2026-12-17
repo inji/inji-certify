@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.mosip.certify.api.dto.VCResult;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.kernel.signature.service.SignatureService;
+import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.service.CoseSignatureService;
 import lombok.extern.slf4j.Slf4j;
 
@@ -30,9 +31,9 @@ public class MDocCredential extends Credential {
     private final MDocProcessor mDocProcessor;
 
     public MDocCredential(VCFormatter vcFormatter, SignatureService signatureService,
-                          CoseSignatureService coseSignatureService, ObjectMapper objectMapper,
-                          MDocProcessor mDocProcessor) {
-        super(vcFormatter, signatureService, coseSignatureService);
+                          CoseSignatureService coseSignatureService, KeymanagerService keymanagerService,
+                          ObjectMapper objectMapper, MDocProcessor mDocProcessor) {
+        super(vcFormatter, signatureService, coseSignatureService, keymanagerService);
         this.objectMapper = objectMapper;
         this.mDocProcessor = mDocProcessor;
     }

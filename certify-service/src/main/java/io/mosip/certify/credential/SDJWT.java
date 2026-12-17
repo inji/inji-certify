@@ -25,6 +25,7 @@ import io.mosip.certify.utils.SDJsonUtils;
 import io.mosip.certify.vcformatters.VCFormatter;
 import io.mosip.kernel.signature.dto.JWTSignatureResponseDto;
 import io.mosip.kernel.signature.service.SignatureService;
+import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.service.CoseSignatureService;
 import lombok.extern.slf4j.Slf4j;
 
@@ -36,8 +37,9 @@ public class SDJWT extends Credential{
     private final ObjectMapper objectMapper;
 
     public SDJWT(VCFormatter vcFormatter, SignatureService signatureService,
-                 CoseSignatureService coseSignatureService, ObjectMapper objectMapper){
-        super(vcFormatter, signatureService, coseSignatureService);
+                 CoseSignatureService coseSignatureService, KeymanagerService keymanagerService,
+                 ObjectMapper objectMapper){
+        super(vcFormatter, signatureService, coseSignatureService, keymanagerService);
         this.objectMapper = objectMapper;
     }
 
@@ -50,19 +52,19 @@ public class SDJWT extends Credential{
     }
 
 
-        /**
-         * createCredential method is resposible to convert the given template and
-         * templateparams into the requested credential format. This not just a
-         * template replacement but should also have all logics necessary to conver
-         * this to a proper verifiable credential.Any additional VC level atributes
-         * or context or etc should be handled by the inherrited class.
-         * upon error it returns an empty JWT.
-         * upon success it returns the unsiged sd-jwt with disclosure
-         *
-         * @param updatedTemplateParams The params map that would be used to replace the
-         *                       template
-         * @param templateName   The actual template
-         */
+    /**
+     * createCredential method is resposible to convert the given template and
+     * templateparams into the requested credential format. This not just a
+     * template replacement but should also have all logics necessary to conver
+     * this to a proper verifiable credential.Any additional VC level atributes
+     * or context or etc should be handled by the inherrited class.
+     * upon error it returns an empty JWT.
+     * upon success it returns the unsiged sd-jwt with disclosure
+     *
+     * @param updatedTemplateParams The params map that would be used to replace the
+     *                       template
+     * @param templateName   The actual template
+     */
     @Override
     public String createCredential(Map<String, Object> updatedTemplateParams, String templateName) {
         SDObjectBuilder sdObjectBuilder = new SDObjectBuilder();
@@ -72,9 +74,9 @@ public class SDJWT extends Credential{
         String currentPath = "$";
 
         String templatedJSON = super.createCredential(updatedTemplateParams, templateName);
-        List<String> sdPaths = super.vcFormatter.getSelectiveDisclosureInfo(templateName);   
+        List<String> sdPaths = super.vcFormatter.getSelectiveDisclosureInfo(templateName);
         try {
-            
+
             node = objectMapper.readTree(templatedJSON);
             List<String> presentSdPaths = new ArrayList<>();
             String template = null;
@@ -124,12 +126,12 @@ public class SDJWT extends Credential{
     }
 
     /**
-     * Adds a signature/proof. Based on the actual implementation the input 
-     * could be different, its recommended that the input matches the output 
+     * Adds a signature/proof. Based on the actual implementation the input
+     * could be different, its recommended that the input matches the output
      * of the respective createCredential, for eg: Base64, Sringified JSON etc.
-     * <p>In the defaulat abstract implementation we assume 
+     * <p>In the defaulat abstract implementation we assume
      * ```Base64.getUrlEncoder().encodeToString(vcToSign)``` </p>
-     * @param vcToSign actual vc as returned by the `createCredential` method. 
+     * @param vcToSign actual vc as returned by the `createCredential` method.
      * @param headers headers to be added. Can be null.
      * @param signAlgorithm as defined in com.danubetech.keyformats.jose.JWSAlgorithm
      * @param appID app id from the keymanager tables

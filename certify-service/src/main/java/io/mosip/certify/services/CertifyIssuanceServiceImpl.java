@@ -16,7 +16,6 @@ import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.exception.NotAuthenticatedException;
 import io.mosip.certify.core.spi.CredentialConfigurationService;
 import io.mosip.certify.core.spi.CredentialLedgerService;
-import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.core.spi.VCIssuanceService;
 import io.mosip.certify.credential.Credential;
 import io.mosip.certify.credential.CredentialFactory;
@@ -127,8 +126,6 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
 
     private final VelocityEnvConfig velocityEnvConfig;
 
-    private final PublicKeyService publicKeyService;
-
     public CertifyIssuanceServiceImpl(ParsedAccessToken parsedAccessToken,
                                       VCFormatter vcFormatter,
                                       CredentialFactory credentialFactory,
@@ -142,8 +139,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
                                       DIDDocumentUtil didDocumentUtil,
                                       LedgerUtils ledgerUtils,
                                       CredentialLedgerService credentialLedgerService,
-                                      VelocityEnvConfig velocityEnvConfig,
-                                      PublicKeyService publicKeyService) {
+                                      VelocityEnvConfig velocityEnvConfig) {
         this.parsedAccessToken = parsedAccessToken;
         this.vcFormatter = vcFormatter;
         this.credentialFactory = credentialFactory;
@@ -158,7 +154,6 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
         this.ledgerUtils = ledgerUtils;
         this.credentialLedgerService = credentialLedgerService;
         this.velocityEnvConfig = velocityEnvConfig;
-        this.publicKeyService = publicKeyService;
     }
 
     @PostConstruct
@@ -453,16 +448,13 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             }
             try {
                 // call addCWTProof to sign this QR payload; adapt params if Signature/API differs
-                String certThumbprint = publicKeyService
-                        .getSigningCertificateThumbprint(qrSignAppId, qrSignRefId).orElse(null);
                 String qrSignedResult = cred.signQRData(
                         claim169MappedData,
                         qrSignatureAlgo,
                         qrSignAppId,
                         qrSignRefId,
                         domainUrl,
-                        domainUrl + servletPath + Constants.QR_SIGNING_CERT_PATH,
-                        certThumbprint
+                        domainUrl + servletPath + Constants.QR_SIGNING_CERT_PATH
                 );
                 log.info("Signed QR data for entry index {}", i);
                 if (qrSignedResult != null && !qrSignedResult.isEmpty()) {
