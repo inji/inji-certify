@@ -227,7 +227,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 | `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
 | `iaca.crl-distribution-url` | CRL Distribution Point. Required. It must be the public URL of the IACA CRL endpoint (see below). |
 
-**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
+**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. The startup failure names the key, keymanager's error code and what to correct: the `iaca.*` properties, or the key policies of the upgrade script. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
 
 ## The mDL Document Signer key is a signing key for `mso_mdoc` configurations only
 
@@ -261,6 +261,8 @@ The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true
 3. Update the configuration with `keyManagerAppId` `CERTIFY_ISO_MDL` and `keyManagerRefId` `EC_SECP256R1_SIGN`.
 
 A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.
+
+An mdoc request whose signing key has no current key is still answered with `MDOC_CREATION_FAILED`, and its description now gives the reason: "Failed to create mDoc credential: the issuer's signing key for this credential is not available". An example is an mDL configuration that names `CERTIFY_ISO_MDL` while `mosip.certify.mdoc.iaca.enabled` is `false`. The log names the key.
 
 ## The IACA CRL is served at `GET /crl/iaca.crl`
 
@@ -316,7 +318,7 @@ The request needs an access token that carries the scope in `mosip.certify.mdoc.
 | `200` with `invalid_request` | `applicationId` is missing, or `reasonCode` is unknown. |
 | `200` with `invalid_iaca_key` | The pair is not the IACA root or a DS key. |
 | `200` with `iaca_key_not_found` | There is not exactly one current key for the pair. |
-| `200` with `iaca_key_revocation_failed` | Keymanager failed for another reason. |
+| `200` with `iaca_key_revocation_failed` | Keymanager failed for another reason; the message is keymanager's, for example a missing key policy for the replacement key. |
 
 **Action for existing deployments:**
 

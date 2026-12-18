@@ -21,6 +21,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.module.afterburner.AfterburnerModule;
 
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.kernel.core.exception.BaseUncheckedException;
+import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
@@ -187,7 +189,7 @@ public class AppConfig implements ApplicationRunner {
         iacaRootReq.setReferenceId(Constants.EMPTY_REF_ID);
         // force=true would replace the key on every restart
         iacaRootReq.setForce(false);
-        KeyPairGenerateResponseDto iacaRoot = keymanagerService.generateIACAKey("certificate", iacaRootReq);
+        KeyPairGenerateResponseDto iacaRoot = generateIacaKey(iacaRootReq);
         warnIfNewIacaRoot(rootsBefore, iacaRoot);
         log.info("===================== IACA_ROOT KEY SETUP COMPLETED ========================");
 
@@ -196,8 +198,41 @@ public class AppConfig implements ApplicationRunner {
         mdlDsReq.setApplicationId(Constants.CERTIFY_ISO_MDL);
         mdlDsReq.setReferenceId(Constants.EC_SECP256R1_SIGN);
         mdlDsReq.setForce(false);
-        keymanagerService.generateIACAKey("certificate", mdlDsReq);
+        generateIacaKey(mdlDsReq);
         log.info("===================== CERTIFY_ISO_MDL KEY SETUP COMPLETED ========================");
+    }
+
+    /**
+     * A failure stops Certify at startup, so it names what to correct and keeps keymanager's own error as the cause.
+     */
+    private KeyPairGenerateResponseDto generateIacaKey(KeyPairGenerateRequestDto request) {
+        try {
+            return keymanagerService.generateIACAKey("certificate", request);
+        } catch (BaseUncheckedException e) {
+            throw new IllegalStateException("The " + request.getApplicationId() + " key could not be generated ("
+                    + e.getErrorCode() + ", " + e.getErrorText() + "). " + iacaKeyGenerationHint(e.getErrorCode()), e);
+        }
+    }
+
+    private static String iacaKeyGenerationHint(String keymanagerErrorCode) {
+        if (KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorCode().equals(keymanagerErrorCode)) {
+            return "The key_policy_def table has no row for this application id: apply the database upgrade script, "
+                    + "which adds the IACA_ROOT and CERTIFY_ISO_MDL key policies.";
+        }
+        if (KeymanagerErrorConstant.INVALID_REQUEST.getErrorCode().equals(keymanagerErrorCode)) {
+            return "Set the mosip.kernel.keymanager.iaca.* properties: the issuer contact, the CRL URL and the common "
+                    + "names are required, and crl.validity-days must be between 1 and 90.";
+        }
+        if (KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode().equals(keymanagerErrorCode)) {
+            return "The key_alias table holds more than one current key for this application id.";
+        }
+        if (KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode().equals(keymanagerErrorCode)) {
+            return "There is no current IACA root to issue the Document Signer certificate.";
+        }
+        if (KeymanagerErrorConstant.REFERENCE_ID_NOT_SUPPORTED.getErrorCode().equals(keymanagerErrorCode)) {
+            return "Keymanager does not accept this application id and reference id as an IACA root or Document Signer key.";
+        }
+        return "To start without the IACA keys, set mosip.certify.mdoc.iaca.enabled=false.";
     }
 
     /**

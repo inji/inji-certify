@@ -244,4 +244,32 @@ public class IacaKeyControllerTest {
 
         verify(certificateData).clear();
     }
+
+    @Test
+    public void should_returnRevocationFailedWithKeymanagersReason_when_replacementKeyHasNoKeyPolicy() throws Exception {
+        authenticateWithScopes("SCOPE_revoke_iaca_key");
+        when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
+                KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorCode(),
+                KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorMessage()));
+
+        revoke(REVOKE_DS_KEY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_revocation_failed"))
+                .andExpect(jsonPath("$.errors[0].errorMessage")
+                        .value(KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorMessage()));
+    }
+
+    @Test
+    public void should_returnRevocationFailedWithKeymanagersReason_when_keymanagerDoesNotAllowTheRevocation() throws Exception {
+        authenticateWithScopes("SCOPE_revoke_iaca_key");
+        when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
+                KeymanagerErrorConstant.REVOKE_NOT_ALLOWED.getErrorCode(),
+                KeymanagerErrorConstant.REVOKE_NOT_ALLOWED.getErrorMessage()));
+
+        revoke(REVOKE_DS_KEY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_revocation_failed"))
+                .andExpect(jsonPath("$.errors[0].errorMessage")
+                        .value(KeymanagerErrorConstant.REVOKE_NOT_ALLOWED.getErrorMessage()));
+    }
 }

@@ -9,6 +9,7 @@ import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
+import io.mosip.kernel.keymanagerservice.exception.KeymanagerServiceException;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -167,5 +170,45 @@ class AppConfigTest {
                 .filter(event -> event.getLevel() == Level.WARN)
                 .map(ILoggingEvent::getFormattedMessage)
                 .toList();
+    }
+
+    @Test
+    void should_stopStartupNamingTheUpgradeScript_when_keyPolicyIsMissing() {
+        ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
+        KeymanagerServiceException missingPolicy = new KeymanagerServiceException("KER-KMS-002",
+                "ApplicationId not found in Key Policy. Key/CSR generation not allowed.");
+        when(keymanagerService.generateIACAKey(eq("certificate"), any())).thenThrow(missingPolicy);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> appConfig.run(null));
+
+        assertTrue(failure.getMessage().startsWith("The IACA_ROOT key could not be generated (KER-KMS-002, "));
+        assertTrue(failure.getMessage().contains("apply the database upgrade script"));
+        assertSame(missingPolicy, failure.getCause());
+    }
+
+    @Test
+    void should_stopStartupNamingTheIacaProperties_when_iacaConfigurationIsIncomplete() {
+        ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
+        when(keymanagerService.generateIACAKey(eq("certificate"), any())).thenThrow(
+                new KeymanagerServiceException("KER-KMS-005", "Invalid request: CRL distribution URL is required"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> appConfig.run(null));
+
+        assertTrue(failure.getMessage().contains("CRL distribution URL is required"));
+        assertTrue(failure.getMessage().contains("Set the mosip.kernel.keymanager.iaca.* properties"));
+    }
+
+    @Test
+    void should_stopStartupNamingTheDocumentSignerKey_when_onlyTheDocumentSignerKeyFails() {
+        ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
+        iacaRootIs(OLD_ROOT);
+        when(keymanagerService.generateIACAKey(eq("certificate"),
+                argThat(request -> request != null && Constants.CERTIFY_ISO_MDL.equals(request.getApplicationId()))))
+                .thenThrow(new KeymanagerServiceException("KER-KMS-003", "No unique alias is found"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> appConfig.run(null));
+
+        assertTrue(failure.getMessage().startsWith("The CERTIFY_ISO_MDL key could not be generated (KER-KMS-003, "));
+        assertTrue(failure.getMessage().contains("more than one current key"));
     }
 }
