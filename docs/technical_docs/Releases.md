@@ -307,7 +307,7 @@ An mdoc request whose signing key has no current key is still answered with `MDO
 
 The response holds `status`, `revokedCertificateSerialNumber`, `certificate` (with `autoGenNewKey`) and `timestamp`.
 
-A successful revocation clears the `jwks` and `certificatedatacache` caches.
+A successful revocation clears the `jwks`, `certificatedatacache` and `qrSigningCert` caches, so `/.well-known/qr-signing-cert` stops serving a revoked Document Signer certificate at once.
 
 The request needs an access token that carries the scope in `mosip.certify.mdoc.iaca.revoke-key-scope` (default `revoke_iaca_key`). A token for a credential scope is not enough.
 

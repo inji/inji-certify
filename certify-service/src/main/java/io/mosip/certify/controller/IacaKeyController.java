@@ -36,8 +36,9 @@ import java.util.List;
 public class IacaKeyController {
 
     private static final String SCOPE_AUTHORITY_PREFIX = "SCOPE_";
-    // The caches that hold certificates read from keymanager: /.well-known/jwks.json and the ldp_vc signing key
-    private static final List<String> CERTIFICATE_CACHES = List.of("jwks", "certificatedatacache");
+    // The caches that hold certificates read from keymanager: /.well-known/jwks.json, the ldp_vc signing key, and
+    // /.well-known/qr-signing-cert, which serves the Document Signer certificate for a request pinned to its thumbprint
+    private static final List<String> CERTIFICATE_CACHES = List.of("jwks", "certificatedatacache", "qrSigningCert");
 
     private final KeymanagerService keymanagerService;
     private final CacheManager cacheManager;
