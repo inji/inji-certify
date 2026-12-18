@@ -77,8 +77,8 @@ class PublicKeyServiceCertificateTest {
 
         PublicCertificateDTO res = service.getCertificate("APP", "REF", null, null).orElseThrow();
 
-        assertEquals("application/pkix-cert", res.mediaType());
-        assertArrayEquals(testCertDer(), res.body());
+        assertEquals("application/pkix-cert", res.getMediaType());
+        assertArrayEquals(testCertDer(), res.getBody());
     }
 
     @Test
@@ -97,9 +97,9 @@ class PublicKeyServiceCertificateTest {
         PublicCertificateDTO res = service.getCertificate("APP", null, null,
                 "application/pkcs7-mime; smime-type=\"certs-only\"").orElseThrow();
 
-        assertEquals("application/pkcs7-mime; smime-type=certs-only", res.mediaType());
+        assertEquals("application/pkcs7-mime; smime-type=certs-only", res.getMediaType());
         List<? extends Certificate> certs = List.copyOf(CertificateFactory.getInstance("X.509")
-                .generateCertificates(new ByteArrayInputStream(res.body())));
+                .generateCertificates(new ByteArrayInputStream(res.getBody())));
         assertEquals(1, certs.size());
         assertArrayEquals(testCertDer(), certs.get(0).getEncoded());
     }
@@ -110,30 +110,30 @@ class PublicKeyServiceCertificateTest {
 
         PublicCertificateDTO res = service.getCertificate("APP", null, null, "application/cose-x509").orElseThrow();
 
-        assertEquals("application/cose-x509", res.mediaType());
-        assertCborByteString(res.body(), testCertDer());
+        assertEquals("application/cose-x509", res.getMediaType());
+        assertCborByteString(res.getBody(), testCertDer());
     }
 
     @Test
-    void should_honorQualityZeroExclusion_whenPkixHasZeroQualityAndCoseIsAccepted() throws Exception {
+    void should_honorQualityZeroExclusion_when_pkixHasZeroQualityAndCoseIsAccepted() throws Exception {
         stubCert("APP", Optional.empty());
 
         PublicCertificateDTO res = service.getCertificate("APP", null, null,
                 "application/pkix-cert;q=0, application/cose-x509;q=1").orElseThrow();
 
-        assertEquals("application/cose-x509", res.mediaType());
-        assertCborByteString(res.body(), testCertDer());
+        assertEquals("application/cose-x509", res.getMediaType());
+        assertCborByteString(res.getBody(), testCertDer());
     }
 
     @Test
-    void should_preferExactCoseRangeOverLowerQualityWildcard() throws Exception {
+    void should_preferExactCoseRange_when_wildcardHasLowerQuality() throws Exception {
         stubCert("APP", Optional.empty());
 
         PublicCertificateDTO res = service.getCertificate("APP", null, null,
                 "application/cose-x509, */*;q=0.1").orElseThrow();
 
-        assertEquals("application/cose-x509", res.mediaType());
-        assertCborByteString(res.body(), testCertDer());
+        assertEquals("application/cose-x509", res.getMediaType());
+        assertCborByteString(res.getBody(), testCertDer());
     }
 
     @Test

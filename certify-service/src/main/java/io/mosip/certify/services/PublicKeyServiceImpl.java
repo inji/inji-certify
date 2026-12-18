@@ -355,7 +355,13 @@ public class PublicKeyServiceImpl implements PublicKeyService {
             }
             parameterCount++;
             String representationValue = representation.getParameter(parameter.getKey());
-            if (representationValue == null || !representationValue.equalsIgnoreCase(parameter.getValue())) {
+            String parameterValue = parameter.getValue();
+            if (parameterValue.length() >= 2
+                    && parameterValue.startsWith("\"")
+                    && parameterValue.endsWith("\"")) {
+                parameterValue = parameterValue.substring(1, parameterValue.length() - 1);
+            }
+            if (representationValue == null || !representationValue.equalsIgnoreCase(parameterValue)) {
                 return -1;
             }
         }

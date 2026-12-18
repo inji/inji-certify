@@ -57,7 +57,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void should_addProofAndReturnSignedCredential_whenSignatureServiceSucceeds() {
+    public void should_addProofAndReturnSignedCredential_when_signatureServiceSucceeds() {
         JWTSignatureResponseDto responseDto = new JWTSignatureResponseDto();
         responseDto.setJwtSignedData("signed.jwt.token");
 
@@ -80,7 +80,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void should_returnSignedDataAndSendCorrectRequest_whenSigningQr() {
+    public void should_returnSignedDataAndSendCorrectRequest_when_signingQr() {
         String payload = "payload-to-sign";
         String algorithm = "ES256";
         String appId = "app-1";
@@ -112,7 +112,7 @@ public class CredentialTest {
     }
 
     @Test(expected = RuntimeException.class)
-    public void should_propagateRuntimeException_whenCoseSigningServiceFails() {
+    public void should_propagateRuntimeException_when_coseSigningServiceFails() {
         when(mockCoseSignatureService.cwtSign(any(CWTSignRequestDto.class)))
                 .thenThrow(new RuntimeException("cwt service failure"));
 

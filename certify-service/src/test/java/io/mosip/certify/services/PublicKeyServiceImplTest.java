@@ -479,7 +479,7 @@ public class PublicKeyServiceImplTest {
                 jwksService.getCertificate("APP1", "REF1", null, null);
 
         assertTrue(result.isPresent());
-        assertEquals(PublicKeyServiceImpl.PKIX_CERT, result.get().mediaType());
+        assertEquals(PublicKeyServiceImpl.PKIX_CERT, result.get().getMediaType());
         org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
                 .getCertificate(anyString(), any());
     }
@@ -535,8 +535,8 @@ public class PublicKeyServiceImplTest {
         Optional<io.mosip.certify.core.dto.PublicCertificateDTO> current =
                 jwksService.getCertificate("APP1", "REF1", null, null);
 
-        assertArrayEquals(derOf(oldPem), pinned.get().body());
-        assertArrayEquals(derOf(newPem), current.get().body());
+        assertArrayEquals(derOf(oldPem), pinned.get().getBody());
+        assertArrayEquals(derOf(newPem), current.get().getBody());
     }
 
     @Test

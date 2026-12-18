@@ -83,8 +83,8 @@ public class WellKnownController {
         }
         return publicKeyService.getCertificate(applicationId, referenceId, thumbprint, accept)
                 .map(cert -> ResponseEntity.ok()
-                        .contentType(MediaType.parseMediaType(cert.mediaType()))
-                        .body(cert.body()))
+                        .contentType(MediaType.parseMediaType(cert.getMediaType()))
+                        .body(cert.getBody()))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).build());
     }
 
