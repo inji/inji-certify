@@ -1,0 +1,34 @@
+{{- if and .Values.istio.enabled .Values.istio.crl.enabled }}
+apiVersion: networking.istio.io/v1alpha3
+kind: VirtualService
+metadata:
+  name: {{ template "common.names.fullname" . }}-crl
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  hosts:
+    {{- range .Values.istio.crl.hosts }}
+    - {{ . | quote }}
+    {{- end }}
+  gateways:
+    {{- range .Values.istio.crl.gateways }}
+    - {{ . }}
+    {{- end }}
+  http:
+    - match:
+        - uri:
+            exact: {{ .Values.istio.crl.uri }}
+      rewrite:
+        uri: {{ .Values.istio.crl.rewriteUri }}
+      route:
+        - destination:
+            host: {{ template "common.names.fullname" . }}
+            port:
+              number: {{ .Values.istio.crl.port }}
+{{- end }}

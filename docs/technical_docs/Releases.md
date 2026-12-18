@@ -195,3 +195,144 @@ This fallback is returned when the plugin throws `VCIExchangeException(errorCode
 **Action for clients:** match on `error`, not on `error_description`, which is human-readable text and may change.
 
 **Action for plugin authors:** the `errorMessage` passed to `VCIExchangeException(String errorCode, String errorMessage)` now reaches the wallet as is. Keep it a short sentence a user may see, with no stack traces, URLs, hostnames or other internal details.
+
+## New tables and key policies for the mDL IACA root and Document Signer keys
+
+Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key and mDL Document Signer (DS) keys ([#1132](https://github.com/inji/inji-certify/issues/1132), [#1145](https://github.com/inji/inji-certify/issues/1145)). Keymanager runs inside Certify and keeps its tables in Certify's `certify` schema, so its two new tables and two new key policies are added there:
+
+| Table | Holds |
+|---|---|
+| `key_revoc` | One row per revoked IACA root or DS key. The CRL is built from it. |
+| `crl_store` | Each CRL issued by an IACA root, with its CRL number, `thisUpdate` and `nextUpdate`. |
+
+| `key_policy_def.app_id` | Key validity (days) | Pre-expire (days) | ISO/IEC 18013-5 limit |
+|---|---|---|---|
+| `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
+| `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
+
+**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
+
+Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. A configuration that signs with `CERTIFY_ISO_MDL` goes back to `CERTIFY_VC_SIGN_EC_R1`, so it keeps issuing. The revocation records and the issued CRLs are lost.
+
+## The mDL IACA root and Document Signer keys are generated at startup, when enabled
+
+With `mosip.certify.mdoc.iaca.enabled=true`, Certify generates two keys at startup in `DataProvider` mode: the IACA root (`IACA_ROOT`), then the mDL Document Signer key (`CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`), whose certificate the root issues. A restart keeps the current keys. When a start generates a new IACA root, the first time or once the current root has reached its pre-expiry period, Certify logs a warning: give the new root certificate to the verifiers. The property defaults to `false`, so an existing deployment starts as before.
+
+Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both certificates when it generates the keys:
+
+| Property | Goes into |
+|---|---|
+| `iaca.root.country`, `iaca.root.state-or-province` | `C=` and `ST=` of both subjects. `C=` must equal the mDL's `issuing_country`. `ST=` is optional; when set, it must equal the mDL's `issuing_jurisdiction`. |
+| `iaca.root.common-name`, `iaca.ds.common-name` | `CN=` of the root and of the DS certificate. Keep the two different. |
+| `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
+| `iaca.crl-distribution-url` | CRL Distribution Point. Required. It must be the public URL of the IACA CRL endpoint (see below). |
+
+**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. The startup failure names the key, keymanager's error code and what to correct: the `iaca.*` properties, or the key policies of the upgrade script. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
+
+## The mDL Document Signer key is a signing key for `mso_mdoc` configurations only
+
+`mosip.certify.signature-algo.key-alias-mapper` lists the Document Signer key as a second pair under `ES256`:
+
+```properties
+    'ES256': {{'CERTIFY_VC_SIGN_EC_R1', 'EC_SECP256R1_SIGN'}, {'CERTIFY_ISO_MDL', 'EC_SECP256R1_SIGN'}}\
+```
+
+- An `mso_mdoc` configuration can now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as `keyManagerAppId` / `keyManagerRefId`.
+- In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only.
+- `/.well-known/jwks.json` and the DID document (`/.well-known/did.json`) leave the Document Signer key out, although the property lists it. A verifier takes the Document Signer certificate from the mDL's `x5chain` and checks it against the IACA root.
+
+**Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
+
+## The shipped mDL configuration is signed with the Document Signer key
+
+These now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as the signing key, instead of `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN`:
+
+- the `DrivingLicenseCredential` configuration that Docker Compose seeds (`certify_init.sql`);
+- the Mobile Driving Licence requests of the credential configuration Postman collection.
+
+Both templates also carry the optional `issuing_jurisdiction` element, set to `IN-KA`, the default of `mosip.kernel.keymanager.iaca.root.state-or-province`. Change the two together.
+
+The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID configuration keeps `CERTIFY_VC_SIGN_EC_R1`.
+
+**Action for existing deployments:** a stored mDL configuration keeps its key. To move it to the Document Signer key:
+
+1. Apply `0.14.0_to_1.0.0_upgrade.sql` (the tables and key policies above).
+2. Set the `mosip.kernel.keymanager.iaca.*` properties and `mosip.certify.mdoc.iaca.enabled=true`, add the `CERTIFY_ISO_MDL` pair to the key-alias-mapper, and restart Certify.
+3. Update the configuration with `keyManagerAppId` `CERTIFY_ISO_MDL` and `keyManagerRefId` `EC_SECP256R1_SIGN`.
+
+A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.
+
+An mdoc request whose signing key has no current key is still answered with `MDOC_CREATION_FAILED`, and its description now gives the reason: "Failed to create mDoc credential: the issuer's signing key for this credential is not available". An example is an mDL configuration that names `CERTIFY_ISO_MDL` while `mosip.certify.mdoc.iaca.enabled` is `false`. The log names the key.
+
+## The IACA CRL is served at `GET /crl/iaca.crl`
+
+`GET /v1/certify/crl/iaca.crl` returns the Certificate Revocation List (CRL) of the IACA root, DER encoded, with `Content-Type: application/pkix-crl`. It needs no access token, and the `Accept` header is ignored. A verifier follows the CRL Distribution Point of the Document Signer certificate to this endpoint to check that the certificate is not revoked.
+
+| Response | When |
+|---|---|
+| `200` with the CRL | An IACA root exists. Keymanager issues a new CRL when the stored one is within `mosip.kernel.keymanager.iaca.crl.refresh-before-hours` of its `nextUpdate`, or a key was revoked since. |
+| `404`, no body | No IACA root was ever generated (`mosip.certify.mdoc.iaca.enabled` is `false`). |
+| `500`, no body | Keymanager could not build the CRL, for example `mosip.kernel.keymanager.iaca.crl.validity-days` is not between 1 and 90. |
+
+`mosip.kernel.keymanager.iaca.crl-distribution-url` now defaults to this endpoint: `${mosip.certify.domain.url}${server.servlet.path}/crl/iaca.crl`. Behind a gateway that exposes the endpoint under another URL, set that public URL instead.
+
+**Helm chart:** `istio.crl.enabled=true` adds a second VirtualService, `<release>-crl`, that exposes only this endpoint, as `/inji/crl/iaca.crl` on the `istio-system/public` gateway. The gateways, hosts and path are in `istio.crl.*`. The chart's own gateway and existing routes are unchanged. It is off by default; `deploy/inji-certify/install.sh` turns it on for the `mock-mdl` use case. The CRL URL to set is then `https://<public API host>/inji/crl/iaca.crl`.
+
+**Action for existing deployments:**
+
+1. Add `**/crl/**` to `mosip.certify.security.ignore-auth-urls`. Without it the endpoint answers `401`.
+2. Set `mosip.kernel.keymanager.iaca.crl-distribution-url` to the endpoint's public URL before the IACA root and Document Signer keys are generated. Certificates that already exist keep the URL they were generated with.
+
+## An IACA root or Document Signer key is revoked with `PUT /iaca/revoke-key`
+
+`PUT /v1/certify/iaca/revoke-key` revokes the current IACA root key or mDL Document Signer (DS) key. The key stops being current, and the next CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued.
+
+```json
+{
+  "request": {
+    "applicationId": "CERTIFY_ISO_MDL",
+    "referenceId": "EC_SECP256R1_SIGN",
+    "reasonCode": "KEY_COMPROMISE",
+    "autoGenNewKey": true
+  }
+}
+```
+
+| Field | Value |
+|---|---|
+| `applicationId` | `CERTIFY_ISO_MDL` or `IACA_ROOT`. Required. |
+| `referenceId` | `EC_SECP256R1_SIGN` for the DS key, empty for the root. |
+| `reasonCode` | `UNSPECIFIED` (default), `KEY_COMPROMISE`, `CA_COMPROMISE`, `AFFILIATION_CHANGED`, `SUPERSEDED`, `CESSATION_OF_OPERATION` or `PRIVILEGE_WITHDRAWN`. |
+| `autoGenNewKey` | `true` generates the replacement key at once and returns its certificate. Otherwise the next mDL issuance generates the next DS key. |
+
+The response holds `status`, `revokedCertificateSerialNumber`, `certificate` (with `autoGenNewKey`) and `timestamp`.
+
+After a successful revocation, Certify clears the `jwks`, `certificatedatacache` and `qrSigningCert` caches of the instance that handled the request. This is best effort: a failed clear is logged and does not fail the revocation, a lookup in progress can put an entry back, and with the per-instance `simple` cache the other instances keep their entries until they expire. The CRL is what states that a certificate is revoked.
+
+The request needs an access token that carries the scope in `mosip.certify.mdoc.iaca.revoke-key-scope` (default `revoke_iaca_key`). A token for a credential scope is not enough.
+
+| Response | When |
+|---|---|
+| `401` | No access token. |
+| `403` | The access token does not carry the revoke scope. |
+| `200` with `invalid_request` | `applicationId` is missing, or `reasonCode` is unknown. |
+| `200` with `invalid_iaca_key` | The pair is not the IACA root or a DS key. |
+| `200` with `iaca_key_not_found` | There is not exactly one current key for the pair. |
+| `200` with `iaca_key_revocation_failed` | Keymanager failed for another reason; the message is keymanager's, for example a missing key policy for the replacement key. |
+
+**Action for existing deployments:**
+
+1. Keep `/iaca/**` out of `mosip.certify.security.ignore-auth-urls`, and add `**/iaca/**` to `mosip.certify.security.ignore-csrf-urls`.
+2. Have the authorization server in `mosip.certify.authn.jwk-set-uri` issue the revoke scope to administrators only.
+
+## What a verifier needs to check who issued an mDL
+
+An mDL's `x5chain` holds only the Document Signer (DS) certificate. ISO/IEC 18013-5 keeps the IACA root out of it, so a verifier gets the root from the issuer and keeps it as a trust anchor:
+
+| Item | Where |
+|---|---|
+| IACA root certificate (trust anchor) | `GET /v1/certify/.well-known/iaca/certificate`, a PEM file (`application/x-pem-file`) with every IACA root that has not expired, newest first: normally one, and two while a new root takes over from the previous one. A revoked root is left out. |
+| DS certificate | In the mDL (`x5chain`), and at `GET /v1/certify/system-info/certificate?applicationId=CERTIFY_ISO_MDL&referenceId=EC_SECP256R1_SIGN`. |
+| IACA CRL | `GET /v1/certify/crl/iaca.crl`, the URL in the CRL Distribution Point of both certificates. |
+
+None of these requests needs an access token. The root certificate and CRL endpoints answer `404` until the IACA root is generated (`mosip.certify.mdoc.iaca.enabled=true`); the root certificate endpoint also answers `404` once the only root is revoked. It only reads the stored certificates and never generates a key. `**/.well-known/**` is already in `mosip.certify.security.ignore-auth-urls`, so it needs no property change.

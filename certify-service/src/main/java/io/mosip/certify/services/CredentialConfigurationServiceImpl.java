@@ -136,6 +136,7 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
 
     private void validateCredentialConfiguration(CredentialConfigurationDTO credentialConfig, boolean shouldCheckDuplicate) {
         validateCommonCredentialConfig(credentialConfig.getCredentialStatusPurposes(),credentialConfig.getVcTemplate(),credentialConfig.getQrSettings(),credentialConfig.getQrSignatureAlgo(),credentialConfig.getSignatureAlgo());
+        validateDocumentSignerKeyFormat(credentialConfig);
 
         switch (credentialConfig.getCredentialFormat()) {
             case VCFormats.LDP_VC:
@@ -226,6 +227,23 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
                 throw new CertifyException(ErrorConstants.QR_SIGNATURE_ALGO_NOT_ALLOWED, "QR signature algorithm is not allowed when signatureAlgo is not set.");
             }
             QrSettingsValidator.validateQrSettings(qrSettings, vcTemplate);
+        }
+    }
+
+    /**
+     * The mDL Document Signer certificate is issued for signing mdocs only (ISO/IEC 18013-5: key usage
+     * digitalSignature and the critical extended key usage 1.0.18013.5.1.2), so its key signs no other format.
+     * The key-alias-mapper lists it under ES256, which any format may use.
+     */
+    private void validateDocumentSignerKeyFormat(CredentialConfigurationDTO credentialConfig) {
+        if (Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode)) {
+            return;
+        }
+        if (Constants.CERTIFY_ISO_MDL.equals(credentialConfig.getKeyManagerAppId())
+                && !VCFormats.MSO_MDOC.equals(credentialConfig.getCredentialFormat())) {
+            throw new CertifyException(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, "The key " + Constants.CERTIFY_ISO_MDL
+                    + " is the mDL Document Signer key and signs only the mso_mdoc format, not "
+                    + credentialConfig.getCredentialFormat() + ".");
         }
     }
 

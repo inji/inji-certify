@@ -87,6 +87,9 @@ suites: `Ed25519Signature2018/2020`, `EcdsaSecp256r1Signature2019`, `EcdsaSecp25
 | `CredentialLedgerController` | `/ledger-search` | Search issued credentials |
 | `RenderingTemplateController` | `/rendering-template` | SVG/HTML templates for credential display |
 | `SystemInfoController` | `/system-info/certificate` | Fetch signing certificates (key export) |
+| `IacaCrlController` | `/crl/iaca.crl` | Public IACA CRL (DER, `application/pkix-crl`) for the mDL Document Signer certificates |
+| `IacaCertificateController` | `/.well-known/iaca/certificate` | Public IACA root certificate, the mDL trust anchor (PEM bundle, `application/x-pem-file`); read-only, never generates a key |
+| `IacaKeyController` | `/iaca/revoke-key` | Revoke the IACA root or an mDL Document Signer key; needs a token with the `mosip.certify.mdoc.iaca.revoke-key-scope` scope |
 
 > **Note:** The vd11 and vd12 versioned issuance endpoints (`/issuance/vd11/credential`, `/issuance/vd12/credential`) and `CredentialConfigControllerV2` have been removed as part of the OpenID4VCI 1.0 cleanup.
 
@@ -172,7 +175,7 @@ PostgreSQL (`inji_certify` DB, `certify` schema). Key tables:
 | `status_list_available_indices` | Index pool for status list slots |
 | `credential_status_transaction` | Per-credential status change events |
 | `rendering_template` | SVG/HTML templates referenced by DIDs |
-| `key_alias`, `key_store`, `ca_cert_store` | MOSIP key manager tables |
+| `key_alias`, `key_store`, `ca_cert_store`, `key_revoc`, `crl_store` | MOSIP key manager tables (`key_revoc` and `crl_store`: revoked IACA root / mDL Document Signer keys and the IACA CRLs) |
 
 A `StatusListUpdateBatchJob` runs every minute to re-sign updated status list credentials.
 

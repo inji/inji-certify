@@ -604,4 +604,56 @@ public class MDocCredentialTest {
         issuerSigned.put("issuerAuth", new byte[]{1, 2, 3});
         return issuerSigned;
     }
+
+    @Test
+    public void should_giveMissingSigningKeyAsTheReason_when_keyWasNeverGenerated() throws Exception {
+        String templateName = "mDocTemplate";
+        Map<String, Object> templateParams = new HashMap<>();
+        when(vcFormatter.format(templateParams)).thenReturn("{\"docType\":\"org.iso.18013.5.1.mDL\"}");
+        when(vcFormatter.getAppID(templateName)).thenReturn("CERTIFY_ISO_MDL");
+        when(vcFormatter.getRefID(templateName)).thenReturn("EC_SECP256R1_SIGN");
+        when(mDocProcessor.signingCertificateNotBefore("CERTIFY_ISO_MDL", "EC_SECP256R1_SIGN"))
+                .thenThrow(new io.mosip.kernel.keymanagerservice.exception.KeymanagerServiceException(
+                        "KER-KMS-012", "Key Generation Process is not completed."));
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocCredential.createCredential(templateParams, templateName));
+
+        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        // The response goes to a wallet: it gives the reason, and names neither the key nor keymanager's error
+        assertEquals("Failed to create mDoc credential: the issuer's signing key for this credential is not available",
+                exception.getMessage());
+    }
+
+    @Test
+    public void should_giveMissingSigningKeyAsTheReason_when_thereIsNoSingleCurrentKey() throws Exception {
+        String templateName = "mDocTemplate";
+        Map<String, Object> templateParams = new HashMap<>();
+        when(vcFormatter.format(templateParams)).thenReturn("{\"docType\":\"org.iso.18013.5.1.mDL\"}");
+        when(mDocProcessor.signingCertificateNotBefore(any(), any()))
+                .thenThrow(new io.mosip.kernel.keymanagerservice.exception.NoUniqueAliasException(
+                        "KER-KMS-003", "No unique alias is found"));
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocCredential.createCredential(templateParams, templateName));
+
+        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        assertTrue(exception.getMessage().endsWith("the issuer's signing key for this credential is not available"));
+    }
+
+    @Test
+    public void should_throwMdocCreationFailed_when_keymanagerFailsOtherwise() throws Exception {
+        String templateName = "mDocTemplate";
+        Map<String, Object> templateParams = new HashMap<>();
+        when(vcFormatter.format(templateParams)).thenReturn("{\"docType\":\"org.iso.18013.5.1.mDL\"}");
+        when(mDocProcessor.signingCertificateNotBefore(any(), any()))
+                .thenThrow(new io.mosip.kernel.keymanagerservice.exception.KeymanagerServiceException(
+                        "KER-KMS-007", "Exception occured in cypto library"));
+
+        CertifyException exception = assertThrows(CertifyException.class,
+                () -> mDocCredential.createCredential(templateParams, templateName));
+
+        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        assertEquals("Failed to create mDoc credential", exception.getMessage());
+    }
 }

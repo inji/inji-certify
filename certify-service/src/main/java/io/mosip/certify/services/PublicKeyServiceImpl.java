@@ -74,6 +74,11 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         signatureAlgoKeyAliasMapper.forEach((algo, keyAliases) -> {
             keyAliases.forEach(keyAlias -> {
                 String appId = keyAlias.get(0);
+                // The mDL Document Signer key signs mdocs only: a verifier takes its certificate from the mDL's
+                // x5chain and trusts it through the IACA root, so it is not published as a JWK.
+                if (Constants.CERTIFY_ISO_MDL.equals(appId)) {
+                    return;
+                }
                 String refId = keyAlias.size() > 1 ? keyAlias.get(1) : "";
                 AllCertificatesDataResponseDto response = keymanagerService.getAllCertificates(appId, Optional.of(refId));
                 jwkList.addAll(getJwks(response));
