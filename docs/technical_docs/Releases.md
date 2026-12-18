@@ -216,7 +216,7 @@ Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes b
 
 ## The mDL IACA root and Document Signer keys are generated at startup, when enabled
 
-With `mosip.certify.mdoc.iaca.enabled=true`, Certify generates two keys at startup in `DataProvider` mode: the IACA root (`IACA_ROOT`), then the mDL Document Signer key (`CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`), whose certificate the root issues. A restart keeps the current keys. The property defaults to `false`, so an existing deployment starts as before.
+With `mosip.certify.mdoc.iaca.enabled=true`, Certify generates two keys at startup in `DataProvider` mode: the IACA root (`IACA_ROOT`), then the mDL Document Signer key (`CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`), whose certificate the root issues. A restart keeps the current keys. When a start generates a new IACA root, the first time or once the current root has reached its pre-expiry period, Certify logs a warning: give the new root certificate to the verifiers. The property defaults to `false`, so an existing deployment starts as before.
 
 Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both certificates when it generates the keys:
 

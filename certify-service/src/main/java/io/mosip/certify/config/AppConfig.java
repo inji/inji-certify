@@ -21,10 +21,19 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.module.afterburner.AfterburnerModule;
 
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
+import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
+import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.SymmetricKeyGenerateRequestDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
+
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Configuration
 @EnableJpaRepositories(basePackages = {
@@ -172,12 +181,14 @@ public class AppConfig implements ApplicationRunner {
     private void initIacaKeys() {
         // The IACA root issues the DS certificate, so it must exist first
         log.info("===================== IACA_ROOT KEY CHECK ========================");
+        Set<String> rootsBefore = iacaRootCertificates();
         KeyPairGenerateRequestDto iacaRootReq = new KeyPairGenerateRequestDto();
         iacaRootReq.setApplicationId(Constants.IACA_ROOT);
         iacaRootReq.setReferenceId(Constants.EMPTY_REF_ID);
         // force=true would replace the key on every restart
         iacaRootReq.setForce(false);
-        keymanagerService.generateIACAKey("certificate", iacaRootReq);
+        KeyPairGenerateResponseDto iacaRoot = keymanagerService.generateIACAKey("certificate", iacaRootReq);
+        warnIfNewIacaRoot(rootsBefore, iacaRoot);
         log.info("===================== IACA_ROOT KEY SETUP COMPLETED ========================");
 
         log.info("===================== CERTIFY_ISO_MDL KEY CHECK ========================");
@@ -187,5 +198,45 @@ public class AppConfig implements ApplicationRunner {
         mdlDsReq.setForce(false);
         keymanagerService.generateIACAKey("certificate", mdlDsReq);
         log.info("===================== CERTIFY_ISO_MDL KEY SETUP COMPLETED ========================");
+    }
+
+    /**
+     * The IACA root certificates keymanager already holds, current or not. Null when they cannot be read:
+     * the lookup only feeds a log message, so it must not stop the startup.
+     */
+    private Set<String> iacaRootCertificates() {
+        try {
+            AllCertificatesDataResponseDto roots = keymanagerService.getAllCertificates(Constants.IACA_ROOT, Optional.empty());
+            if (roots == null || roots.getAllCertificates() == null) {
+                return Set.of();
+            }
+            return Arrays.stream(roots.getAllCertificates())
+                    .filter(Objects::nonNull)
+                    .map(CertificateDataResponseDto::getCertificateData)
+                    .filter(Objects::nonNull)
+                    .map(AppConfig::withoutWhitespace)
+                    .collect(Collectors.toSet());
+        } catch (RuntimeException e) {
+            log.warn("Could not read the existing IACA root certificates, so a newly generated IACA root will not be reported", e);
+            return null;
+        }
+    }
+
+    /**
+     * Keymanager returns the current IACA root when there is one and generates a root otherwise, also when the
+     * previous root has reached its pre-expiry period. Verifiers trust a root only once they are given it.
+     */
+    private void warnIfNewIacaRoot(Set<String> rootsBefore, KeyPairGenerateResponseDto iacaRoot) {
+        if (rootsBefore == null || iacaRoot == null || iacaRoot.getCertificate() == null
+                || rootsBefore.contains(withoutWhitespace(iacaRoot.getCertificate()))) {
+            return;
+        }
+        log.warn("A new IACA root certificate was generated{}, valid until {} UTC. Give it to the verifiers as their trust anchor: "
+                        + "an mDL signed with a Document Signer key that this root issued does not verify against an earlier root.",
+                rootsBefore.isEmpty() ? "" : " in place of the previous one", iacaRoot.getExpiryAt());
+    }
+
+    private static String withoutWhitespace(String pem) {
+        return pem.replaceAll("\\s", "");
     }
 }
