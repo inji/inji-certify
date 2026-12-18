@@ -1,5 +1,6 @@
 package io.mosip.certify.credential;
 
+import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.service.CoseSignatureService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,7 +42,7 @@ public class SDJWTTest {
     @Before
     public void setup() {
         MockitoAnnotations.openMocks(this);
-        sdjwt = new SDJWT(mockFormatter, mockSignatureService, mock(CoseSignatureService.class), objectMapper);
+        sdjwt = new SDJWT(mockFormatter, mockSignatureService, mock(CoseSignatureService.class), mock(KeymanagerService.class), objectMapper);
     }
 
     @Test
