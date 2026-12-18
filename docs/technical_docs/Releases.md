@@ -305,6 +305,8 @@ A Docker Compose database created before this change has neither the key policie
 
 The response holds `status`, `revokedCertificateSerialNumber`, `certificate` (with `autoGenNewKey`) and `timestamp`.
 
+A successful revocation clears the `jwks` and `certificatedatacache` caches.
+
 The request needs an access token that carries the scope in `mosip.certify.mdoc.iaca.revoke-key-scope` (default `revoke_iaca_key`). A token for a credential scope is not enough.
 
 | Response | When |

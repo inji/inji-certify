@@ -13,6 +13,8 @@ import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -23,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * Admin operations on the ISO/IEC 18013-5 IACA root key and the mDL Document Signer (DS) keys it issues.
  */
@@ -32,14 +36,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class IacaKeyController {
 
     private static final String SCOPE_AUTHORITY_PREFIX = "SCOPE_";
+    // The caches that hold certificates read from keymanager: /.well-known/jwks.json and the ldp_vc signing key
+    private static final List<String> CERTIFICATE_CACHES = List.of("jwks", "certificatedatacache");
 
     private final KeymanagerService keymanagerService;
+    private final CacheManager cacheManager;
 
     @Value("${mosip.certify.mdoc.iaca.revoke-key-scope:revoke_iaca_key}")
     private String revokeKeyScope;
 
-    public IacaKeyController(KeymanagerService keymanagerService) {
+    public IacaKeyController(KeymanagerService keymanagerService, CacheManager cacheManager) {
         this.keymanagerService = keymanagerService;
+        this.cacheManager = cacheManager;
     }
 
     /**
@@ -69,8 +77,26 @@ public class IacaKeyController {
             log.error("IACA key revocation failed", e);
             throw new CertifyException(ErrorConstants.IACA_KEY_REVOCATION_FAILED, "The key could not be revoked", e);
         }
+        evictCertificateCaches();
         responseWrapper.setResponseTime(CommonUtil.getUTCDateTime());
         return responseWrapper;
+    }
+
+    /**
+     * Drops the cached certificates, so that nothing read before the revocation is served after it. The key is
+     * already revoked at this point, so a cache that cannot be cleared is logged and does not fail the request.
+     */
+    private void evictCertificateCaches() {
+        for (String cacheName : CERTIFICATE_CACHES) {
+            try {
+                Cache cache = cacheManager.getCache(cacheName);
+                if (cache != null) {
+                    cache.clear();
+                }
+            } catch (RuntimeException e) {
+                log.warn("The {} cache could not be cleared after the IACA key revocation; it expires on its own", cacheName, e);
+            }
+        }
     }
 
     /**
