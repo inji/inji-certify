@@ -66,7 +66,7 @@ Inji Certify checks your configuration for required fields and possible duplicat
   - for `ldp_vc` format, combination of context & type should be unique. 
   - for `mso_mdoc` format, docType value should be unique.
   - for `dc+sd-jwt` format, sdJwtVct value should be unique.
-- **Holder values in templates**: a value from the data provider printed inside a JSON string must be written as `"$!{_esc.java($name)}"`. See [Holder values in templates](#holder-values-in-templates).
+- **Holder values in templates**: a value from the data provider printed inside a JSON string must be written as `"$!{_esc.java($name)}"`. Add and Update do not check this: a template that leaves a value unescaped is saved, and issuance fails for a holder whose value has a `"`, a `\` or a line break. See [Holder values in templates](#holder-values-in-templates).
 - **`mso_mdoc` templates**: in DataProvider plugin mode, Add and Update check an `mso_mdoc` template, and issuance checks its rendered values before signing. See [`mso_mdoc` templates](#mso_mdoc-templates) for the rules.
 - **Validation for `signatureCryptoSuite`, `signatureAlgo`, `keyManagerAppId`, `keyManagerRefId`**.
   - In DataProvider plugin mode, `signatureAlgo` is mandatory for every credential format, on Add and on Update. It is the algorithm the credential is signed with, and nothing is filled in for it from the properties: a request that leaves it out is rejected with the format's mandatory-fields code, `ldp_vc_mandatory_fields_missing`, `mso_mdoc_mandatory_fields_missing` or `dc_sd_jwt_mandatory_fields_missing`.
