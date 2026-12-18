@@ -53,7 +53,7 @@ public class IacaCrlControllerTest {
     }
 
     @Test
-    public void should_returnDerCrl_withPkixCrlContentType() throws Exception {
+    public void should_returnDerCrlWithPkixCrlContentType_when_crlExists() throws Exception {
         keymanagerReturnsCrl();
 
         mockMvc.perform(get(CRL_URL))

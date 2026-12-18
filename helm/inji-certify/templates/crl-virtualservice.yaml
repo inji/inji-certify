@@ -28,7 +28,7 @@ spec:
         uri: {{ .Values.istio.crl.rewriteUri }}
       route:
         - destination:
-            host: {{ .Release.Name }}
+            host: {{ template "common.names.fullname" . }}
             port:
               number: {{ .Values.istio.crl.port }}
 {{- end }}
