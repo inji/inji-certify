@@ -754,6 +754,59 @@ public class CredentialConfigMetadataAttributesTest {
         verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 
+    /** Lists the mDL Document Signer pair under ES256, after the existing pair, as the shipped properties do. */
+    private void listDocumentSignerKey() {
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of(
+                "EdDSA", List.of(List.of("TEST2019", "TEST2019-REF")),
+                "ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"),
+                        List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN))));
+    }
+
+    @Test
+    public void should_acceptMsoMdoc_when_keyIsTheDocumentSignerKey() {
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_rejectOtherFormats_when_keyIsTheDocumentSignerKey() {
+        // the Document Signer certificate is issued for mdocs only, yet the mapper lists its key under ES256
+        listDocumentSignerKey();
+        CredentialConfigurationDTO ldpVc = ldpVcRequest();
+        ldpVc.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
+        ldpVc.setSignatureAlgo("ES256");
+        for (CredentialConfigurationDTO request : List.of(ldpVc, sdJwtRequest())) {
+            request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+            request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+
+            CertifyException exception = Assert.assertThrows(request.getCredentialFormat(), CertifyException.class,
+                    () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+            Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        }
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_notCheckTheDocumentSignerKey_when_pluginModeIsVcIssuance() {
+        // the VCIssuance plugin signs the credential, so Certify never uses the key
+        ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = sdJwtRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(sdJwtEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
     @Test
     public void should_rejectMsoMdocUpdate_when_mergedConfigHasNoKeyManagerAppId() {
         // An update is validated as it would be saved, so a stored config without a key is caught.

@@ -89,6 +89,43 @@ CREATE TABLE certify.ca_cert_store(
 
 );
 
+CREATE TABLE certify.key_revoc(
+                                  id character varying(36) NOT NULL,
+                                  app_id character varying(36) NOT NULL,
+                                  ref_id character varying(128),
+                                  cert_serial character varying(64) NOT NULL,
+                                  cert_thumbprint character varying(128),
+                                  issuer_key_id character varying(64) NOT NULL,
+                                  revoc_dtimes timestamp NOT NULL,
+                                  reason_code smallint NOT NULL DEFAULT 0,
+                                  cr_by character varying(256) NOT NULL,
+                                  cr_dtimes timestamp NOT NULL,
+                                  upd_by character varying(256),
+                                  upd_dtimes timestamp,
+                                  is_deleted boolean DEFAULT FALSE,
+                                  del_dtimes timestamp,
+                                  CONSTRAINT pk_keyrevoc_id PRIMARY KEY (id)
+);
+CREATE INDEX idx_keyrevoc_issuer ON certify.key_revoc (issuer_key_id);
+
+CREATE TABLE certify.crl_store(
+                                  id character varying(36) NOT NULL,
+                                  issuer_alias character varying(36) NOT NULL,
+                                  issuer_key_id character varying(64) NOT NULL,
+                                  crl_number bigint NOT NULL,
+                                  this_update timestamp NOT NULL,
+                                  next_update timestamp NOT NULL,
+                                  crl_data character varying NOT NULL,
+                                  cr_by character varying(256) NOT NULL,
+                                  cr_dtimes timestamp NOT NULL,
+                                  upd_by character varying(256),
+                                  upd_dtimes timestamp,
+                                  is_deleted boolean DEFAULT FALSE,
+                                  del_dtimes timestamp,
+                                  CONSTRAINT pk_crlstore_id PRIMARY KEY (id),
+                                  CONSTRAINT uni_crlstore_issuer_num UNIQUE (issuer_key_id, crl_number)
+);
+
 CREATE TABLE certify.rendering_template (
                                     id varchar(128) NOT NULL,
                                     template VARCHAR NOT NULL,
@@ -251,7 +288,7 @@ VALUES (
     NULL,  -- credential_type (not used by mso_mdoc)
     'mso_mdoc',  -- credential_format
     'did:web:inji.github.io:inji-config:dev-int-inji:mock-mdl',  -- did_url
-    'CERTIFY_VC_SIGN_EC_R1',  -- key_manager_app_id
+    'CERTIFY_ISO_MDL',  -- key_manager_app_id: the mDL Document Signer key (needs mosip.certify.mdoc.iaca.enabled=true)
     'EC_SECP256R1_SIGN',  -- key_manager_ref_id
     'ES256',  -- signature_algo
     NULL,  -- signature_crypto_suite (not used by mso_mdoc)
@@ -280,6 +317,8 @@ INSERT INTO certify.key_policy_def(APP_ID,KEY_VALIDITY_DURATION,PRE_EXPIRE_DAYS,
 INSERT INTO certify.key_policy_def(APP_ID,KEY_VALIDITY_DURATION,PRE_EXPIRE_DAYS,ACCESS_ALLOWED,IS_ACTIVE,CR_BY,CR_DTIMES) VALUES('BASE', 1095, 60, 'NA', true, 'mosipadmin', now());
 INSERT INTO certify.key_policy_def(APP_ID,KEY_VALIDITY_DURATION,PRE_EXPIRE_DAYS,ACCESS_ALLOWED,IS_ACTIVE,CR_BY,CR_DTIMES) VALUES('CERTIFY_VC_SIGN_EC_K1', 1095, 60, 'NA', true, 'mosipadmin', now());
 INSERT INTO certify.key_policy_def(APP_ID,KEY_VALIDITY_DURATION,PRE_EXPIRE_DAYS,ACCESS_ALLOWED,IS_ACTIVE,CR_BY,CR_DTIMES) VALUES('CERTIFY_VC_SIGN_EC_R1', 1095, 60, 'NA', true, 'mosipadmin', now());
+INSERT INTO certify.key_policy_def(APP_ID,KEY_VALIDITY_DURATION,PRE_EXPIRE_DAYS,ACCESS_ALLOWED,IS_ACTIVE,CR_BY,CR_DTIMES) VALUES('IACA_ROOT', 7305, 1125, 'NA', true, 'mosipadmin', now());
+INSERT INTO certify.key_policy_def(APP_ID,KEY_VALIDITY_DURATION,PRE_EXPIRE_DAYS,ACCESS_ALLOWED,IS_ACTIVE,CR_BY,CR_DTIMES) VALUES('CERTIFY_ISO_MDL', 457, 30, 'NA', true, 'mosipadmin', now());
 
 CREATE TYPE credential_status_enum AS ENUM ('AVAILABLE', 'FULL');
 

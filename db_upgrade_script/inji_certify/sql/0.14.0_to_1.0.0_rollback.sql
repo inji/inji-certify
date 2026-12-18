@@ -138,3 +138,25 @@ WHERE credential_format = 'vc+sd-jwt';
 UPDATE certify.credential_config
 SET cryptographic_binding_methods_supported = ARRAY['jwk']
 WHERE credential_format = 'mso_mdoc';
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 7: Drop ISO/IEC 18013-5 IACA root and mDL Document Signer tables and key policies
+-- Reverts: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+-- The revocation records and issued CRLs are lost. The IACA root and Document Signer keys
+-- (key_alias rows, and key_store rows for Ed25519 Document Signer keys) are left in place.
+
+-- A configuration that signs with the Document Signer key goes back to the generic EC P-256 key,
+-- which has the same reference ID. Without its key policy, keymanager rejects CERTIFY_ISO_MDL
+-- (KER-KMS-002) and the configuration could no longer issue.
+UPDATE certify.credential_config
+SET key_manager_app_id = 'CERTIFY_VC_SIGN_EC_R1'
+WHERE key_manager_app_id = 'CERTIFY_ISO_MDL'
+  AND key_manager_ref_id = 'EC_SECP256R1_SIGN';
+
+DELETE FROM certify.key_policy_def
+WHERE app_id IN ('IACA_ROOT', 'CERTIFY_ISO_MDL');
+
+DROP INDEX IF EXISTS certify.idx_keyrevoc_issuer;
+DROP TABLE IF EXISTS certify.crl_store;
+DROP TABLE IF EXISTS certify.key_revoc;

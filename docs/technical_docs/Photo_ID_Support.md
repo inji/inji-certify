@@ -10,7 +10,7 @@ Inji Certify can issue an ISO/IEC TS 23220 Photo ID as an `mso_mdoc` credential,
 | Format and docType | `mso_mdoc`, `org.iso.23220.photoid.1` |
 | Namespaces | `org.iso.23220.1` (core elements such as `family_name`, `birth_date`, `portrait`) and `org.iso.23220.photoid.1` (Photo ID elements such as `person_id`) |
 | Plugin mode | `DataProvider`: Certify builds and signs the Photo ID; the data provider plugin only supplies the holder's data |
-| Signing | Certify's own `CERTIFY_VC_SIGN_EC_R1` key (ES256), the same as the mDL. No issuer key or certificate needs to be onboarded |
+| Signing | Certify's own `CERTIFY_VC_SIGN_EC_R1` key (ES256). No issuer key or certificate needs to be onboarded |
 | Holder key | P-256, proven with an ES256 `jwt` proof |
 | Scope | `sample_vc_mdoc` |
 

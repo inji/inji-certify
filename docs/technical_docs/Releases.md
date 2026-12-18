@@ -195,3 +195,67 @@ This fallback is returned when the plugin throws `VCIExchangeException(errorCode
 **Action for clients:** match on `error`, not on `error_description`, which is human-readable text and may change.
 
 **Action for plugin authors:** the `errorMessage` passed to `VCIExchangeException(String errorCode, String errorMessage)` now reaches the wallet as is. Keep it a short sentence a user may see, with no stack traces, URLs, hostnames or other internal details.
+
+## New tables and key policies for the mDL IACA root and Document Signer keys
+
+Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key and mDL Document Signer (DS) keys ([#1132](https://github.com/inji/inji-certify/issues/1132), [#1145](https://github.com/inji/inji-certify/issues/1145)). Keymanager runs inside Certify and keeps its tables in Certify's `certify` schema, so its two new tables and two new key policies are added there:
+
+| Table | Holds |
+|---|---|
+| `key_revoc` | One row per revoked IACA root or DS key. The CRL is built from it. |
+| `crl_store` | Each CRL issued by an IACA root, with its CRL number, `thisUpdate` and `nextUpdate`. |
+
+| `key_policy_def.app_id` | Key validity (days) | Pre-expire (days) | ISO/IEC 18013-5 limit |
+|---|---|---|---|
+| `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
+| `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
+
+**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
+
+Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. A configuration that signs with `CERTIFY_ISO_MDL` goes back to `CERTIFY_VC_SIGN_EC_R1`, so it keeps issuing. The revocation records and the issued CRLs are lost.
+
+## The mDL IACA root and Document Signer keys are generated at startup, when enabled
+
+With `mosip.certify.mdoc.iaca.enabled=true`, Certify generates two keys at startup in `DataProvider` mode: the IACA root (`IACA_ROOT`), then the mDL Document Signer key (`CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`), whose certificate the root issues. A restart keeps the current keys. The property defaults to `false`, so an existing deployment starts as before.
+
+Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both certificates when it generates the keys:
+
+| Property | Goes into |
+|---|---|
+| `iaca.root.country`, `iaca.root.state-or-province` | `C=` and `ST=` of both subjects. `ST=` is optional. |
+| `iaca.root.common-name`, `iaca.ds.common-name` | `CN=` of the root and of the DS certificate. Keep the two different. |
+| `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
+| `iaca.crl-distribution-url` | CRL Distribution Point. Required. |
+
+**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
+
+## The mDL Document Signer key is a signing key for `mso_mdoc` configurations only
+
+`mosip.certify.signature-algo.key-alias-mapper` lists the Document Signer key as a second pair under `ES256`:
+
+```properties
+    'ES256': {{'CERTIFY_VC_SIGN_EC_R1', 'EC_SECP256R1_SIGN'}, {'CERTIFY_ISO_MDL', 'EC_SECP256R1_SIGN'}}\
+```
+
+- An `mso_mdoc` configuration can now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as `keyManagerAppId` / `keyManagerRefId`.
+- In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only.
+- `/.well-known/jwks.json` publishes the certificates of every listed pair, so it includes the Document Signer certificate once the key exists.
+
+**Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
+
+## The shipped mDL configuration is signed with the Document Signer key
+
+These now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as the signing key, instead of `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN`:
+
+- the `DrivingLicenseCredential` configuration that Docker Compose seeds (`certify_init.sql`);
+- the Mobile Driving Licence requests of the credential configuration Postman collection.
+
+The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID configuration keeps `CERTIFY_VC_SIGN_EC_R1`.
+
+**Action for existing deployments:** a stored mDL configuration keeps its key. To move it to the Document Signer key:
+
+1. Apply `0.14.0_to_1.0.0_upgrade.sql` (the tables and key policies above).
+2. Set the `mosip.kernel.keymanager.iaca.*` properties and `mosip.certify.mdoc.iaca.enabled=true`, add the `CERTIFY_ISO_MDL` pair to the key-alias-mapper, and restart Certify.
+3. Update the configuration with `keyManagerAppId` `CERTIFY_ISO_MDL` and `keyManagerRefId` `EC_SECP256R1_SIGN`.
+
+A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.

@@ -172,7 +172,7 @@ PostgreSQL (`inji_certify` DB, `certify` schema). Key tables:
 | `status_list_available_indices` | Index pool for status list slots |
 | `credential_status_transaction` | Per-credential status change events |
 | `rendering_template` | SVG/HTML templates referenced by DIDs |
-| `key_alias`, `key_store`, `ca_cert_store` | MOSIP key manager tables |
+| `key_alias`, `key_store`, `ca_cert_store`, `key_revoc`, `crl_store` | MOSIP key manager tables (`key_revoc` and `crl_store`: revoked IACA root / mDL Document Signer keys and the IACA CRLs) |
 
 A `StatusListUpdateBatchJob` runs every minute to re-sign updated status list credentials.
 
