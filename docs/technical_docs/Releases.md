@@ -329,8 +329,8 @@ An mDL's `x5chain` holds only the Document Signer (DS) certificate. ISO/IEC 1801
 
 | Item | Where |
 |---|---|
-| IACA root certificate (trust anchor) | `GET /v1/certify/system-info/certificate?applicationId=IACA_ROOT`. The `certificate` field of the response is the PEM certificate. |
+| IACA root certificate (trust anchor) | `GET /v1/certify/.well-known/iaca/certificate`, a PEM file (`application/x-pem-file`) with every IACA root that has not expired, newest first: normally one, and two while a new root takes over from the previous one. A revoked root is left out. |
 | DS certificate | In the mDL (`x5chain`), and at `GET /v1/certify/system-info/certificate?applicationId=CERTIFY_ISO_MDL&referenceId=EC_SECP256R1_SIGN`. |
 | IACA CRL | `GET /v1/certify/crl/iaca.crl`, the URL in the CRL Distribution Point of both certificates. |
 
-Neither request needs an access token. Both answer with an error until the keys are generated (`mosip.certify.mdoc.iaca.enabled=true`).
+None of these requests needs an access token. The root certificate and CRL endpoints answer `404` until the IACA root is generated (`mosip.certify.mdoc.iaca.enabled=true`); the root certificate endpoint also answers `404` once the only root is revoked. It only reads the stored certificates and never generates a key. `**/.well-known/**` is already in `mosip.certify.security.ignore-auth-urls`, so it needs no property change.

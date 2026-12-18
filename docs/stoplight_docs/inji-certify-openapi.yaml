@@ -1401,6 +1401,27 @@ paths:
       servers:
         - url: 'http://localhost:8090/v1/certify'
           description: Generated server url
+  /.well-known/iaca/certificate:
+    get:
+      tags:
+        - Well-known
+      summary: IACA root certificate
+      description: 'This endpoint returns the ISO/IEC 18013-5 IACA root certificate, the trust anchor of the mDLs Certify issues, as a PEM file. An mDL carries only its Document Signer certificate, so a verifier calls this endpoint without an access token to get the root. The file holds every IACA root that has not expired, newest first: normally one, and two while a new root takes over from the previous one. A revoked root is left out. The endpoint only reads the stored certificates and never generates a key. The Accept header is ignored. An error is answered with a status and no body.'
+      operationId: getIacaRootCertificates
+      responses:
+        '200':
+          description: The IACA root certificates, PEM encoded
+          content:
+            application/x-pem-file:
+              schema:
+                type: string
+        '404':
+          description: 'There is no valid IACA root: none is generated (mosip.certify.mdoc.iaca.enabled is false), or the last one is revoked or expired'
+        '500':
+          description: Keymanager could not read the certificates
+      servers:
+        - url: 'http://localhost:8090/v1/certify'
+          description: Generated server url
   /.well-known/openid-credential-issuer:
     get:
       tags:
