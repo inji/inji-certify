@@ -5,7 +5,6 @@ import io.mosip.certify.core.constants.InteractionType;
 import io.mosip.certify.core.dto.*;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.spi.IarService;
-import io.mosip.certify.core.spi.JwksService;
 import io.mosip.certify.filter.AccessTokenValidationFilter;
 import io.mosip.certify.services.OAuthAuthorizationServerMetadataService;
 import io.mosip.certify.services.PreAuthorizedCodeService;
