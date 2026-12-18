@@ -72,7 +72,7 @@ class PublicKeyServiceCertificateTest {
     }
 
     @Test
-    void noAcceptHeader_returnsDerPkixCert() throws Exception {
+    void should_returnDerPkixCert_when_acceptHeaderIsAbsent() throws Exception {
         stubCert("APP", Optional.of("REF"));
 
         PublicCertificateDTO res = service.getCertificate("APP", "REF", null, null).orElseThrow();
@@ -82,7 +82,7 @@ class PublicKeyServiceCertificateTest {
     }
 
     @Test
-    void nullReferenceId_passesEmptyOptional() throws Exception {
+    void should_passEmptyOptional_when_referenceIdIsNull() throws Exception {
         stubCert("APP", Optional.empty());
 
         assertTrue(service.getCertificate("APP", null, null, "*/*").isPresent());
@@ -91,7 +91,7 @@ class PublicKeyServiceCertificateTest {
     }
 
     @Test
-    void acceptPkcs7_returnsCertsOnlyBundle() throws Exception {
+    void should_returnCertsOnlyBundle_when_acceptIsPkcs7() throws Exception {
         stubCert("APP", Optional.empty());
 
         PublicCertificateDTO res = service.getCertificate("APP", null, null,
@@ -105,7 +105,7 @@ class PublicKeyServiceCertificateTest {
     }
 
     @Test
-    void acceptCoseX509_returnsCborByteString() throws Exception {
+    void should_returnCborByteString_when_acceptIsCoseX509() throws Exception {
         stubCert("APP", Optional.empty());
 
         PublicCertificateDTO res = service.getCertificate("APP", null, null, "application/cose-x509").orElseThrow();
@@ -115,13 +115,35 @@ class PublicKeyServiceCertificateTest {
     }
 
     @Test
-    void coseX509Chain_isNotSupported() {
+    void should_honorQualityZeroExclusion_whenPkixHasZeroQualityAndCoseIsAccepted() throws Exception {
+        stubCert("APP", Optional.empty());
+
+        PublicCertificateDTO res = service.getCertificate("APP", null, null,
+                "application/pkix-cert;q=0, application/cose-x509;q=1").orElseThrow();
+
+        assertEquals("application/cose-x509", res.mediaType());
+        assertCborByteString(res.body(), testCertDer());
+    }
+
+    @Test
+    void should_preferExactCoseRangeOverLowerQualityWildcard() throws Exception {
+        stubCert("APP", Optional.empty());
+
+        PublicCertificateDTO res = service.getCertificate("APP", null, null,
+                "application/cose-x509, */*;q=0.1").orElseThrow();
+
+        assertEquals("application/cose-x509", res.mediaType());
+        assertCborByteString(res.body(), testCertDer());
+    }
+
+    @Test
+    void should_rejectChain_when_acceptIsCoseX509Chain() {
         assertFalse(service.isSupportedAccept("application/cose-x509; usage=chain"));
         assertTrue(service.getCertificate("APP", null, null, "application/cose-x509; usage=chain").isEmpty());
     }
 
     @Test
-    void unsupportedAccept_returnsEmptyWithoutCallingKeymanager() {
+    void should_skipKeymanager_when_acceptIsUnsupported() {
         assertTrue(service.getCertificate("APP", null, null, "application/x-pem-file").isEmpty());
 
         verifyNoInteractions(keymanagerService);

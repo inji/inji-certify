@@ -205,7 +205,7 @@ class WellKnownControllerTest {
     }
 
     @Test
-    void getQrSigningCert_returnsServiceMediaTypeAndBody() throws Exception {
+    void should_returnQrSigningCert_when_supportedMediaTypeIsProvided() throws Exception {
         byte[] body = {1, 2, 3};
         when(publicKeyService.isSupportedAccept("application/cose-x509")).thenReturn(true);
         when(publicKeyService.getCertificate("APP", "REF", null, "application/cose-x509"))
@@ -221,7 +221,7 @@ class WellKnownControllerTest {
     }
 
     @Test
-    void getQrSigningCert_withoutReferenceId_passesNull() throws Exception {
+    void should_returnQrSigningCert_when_referenceIdIsNull() throws Exception {
         when(publicKeyService.isSupportedAccept(null)).thenReturn(true);
         when(publicKeyService.getCertificate("APP", null, null, null))
                 .thenReturn(Optional.of(new PublicCertificateDTO("application/pkix-cert", new byte[]{9})));
@@ -233,7 +233,7 @@ class WellKnownControllerTest {
     }
 
     @Test
-    void getQrSigningCert_noAcceptableMediaType_returns406() throws Exception {
+    void should_returnNotAcceptable406_when_unsupportedMediaTypeIsProvided() throws Exception {
         when(publicKeyService.isSupportedAccept("application/x-pem-file")).thenReturn(false);
 
         mockMvc.perform(get("/.well-known/qr-signing-cert")
@@ -243,7 +243,7 @@ class WellKnownControllerTest {
     }
 
     @Test
-    void getQrSigningCert_withThumbprint_passesItToService() throws Exception {
+    void should_returnQrSigningCert_withThumbprint() throws Exception {
         when(publicKeyService.isSupportedAccept(any())).thenReturn(true);
         when(publicKeyService.getCertificate("APP", "REF", "abc", null))
                 .thenReturn(Optional.of(new PublicCertificateDTO("application/pkix-cert", new byte[]{1})));
@@ -256,7 +256,7 @@ class WellKnownControllerTest {
     }
 
     @Test
-    void getQrSigningCert_notASigningKey_returns404() throws Exception {
+    void should_returnNotFound404_when_signingKeyIsNotAvailable() throws Exception {
         when(publicKeyService.isSupportedAccept(any())).thenReturn(true);
         when(publicKeyService.getCertificate(any(), any(), any(), any())).thenReturn(Optional.empty());
 

@@ -57,7 +57,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testAddProofInBaseCredentialClass() {
+    public void should_addProofAndReturnSignedCredential_whenSignatureServiceSucceeds() {
         JWTSignatureResponseDto responseDto = new JWTSignatureResponseDto();
         responseDto.setJwtSignedData("signed.jwt.token");
 
@@ -80,7 +80,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_ReturnsSignedDataAndSendsCorrectRequest() {
+    public void should_returnSignedDataAndSendCorrectRequest_whenSigningQr() {
         String payload = "payload-to-sign";
         String algorithm = "ES256";
         String appId = "app-1";
@@ -112,7 +112,7 @@ public class CredentialTest {
     }
 
     @Test(expected = RuntimeException.class)
-    public void testSignQRData_ServiceThrowsRuntimeException_IsPropagated() {
+    public void should_propagateRuntimeException_whenCoseSigningServiceFails() {
         when(mockCoseSignatureService.cwtSign(any(CWTSignRequestDto.class)))
                 .thenThrow(new RuntimeException("cwt service failure"));
 
@@ -144,7 +144,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_X5uBaseUrl_PinsTheUrlToTheKeymanagerCertificate() {
+    public void should_pinX5uUrlToKeymanagerCertificate_whenEndpointIsConfigured() {
         Map<String, Object> header = signQrAndCaptureProtectedHeader("app-1", "ref-1", X5U_BASE_URL);
 
         assertEquals(X5U_BASE_URL + "?applicationId=app-1&referenceId=ref-1&x5t=" + signerThumbprint,
@@ -154,14 +154,14 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_BlankRefId_OmitsReferenceIdParam() {
+    public void should_omitReferenceIdParam_whenRefIdIsBlank() {
         Map<String, Object> header = signQrAndCaptureProtectedHeader("app-1", "", X5U_BASE_URL);
 
         assertEquals(X5U_BASE_URL + "?applicationId=app-1&x5t=" + signerThumbprint, header.get("certificateUrl"));
     }
 
     @Test
-    public void testSignQRData_IdsWithSpecialChars_AreUrlEncoded() {
+    public void should_encodeIdsAsUriVariables_whenIdsContainSpecialCharacters() {
         Map<String, Object> header = signQrAndCaptureProtectedHeader("app 1", "ref&2", X5U_BASE_URL);
 
         assertEquals(X5U_BASE_URL + "?applicationId=app%201&referenceId=ref%262&x5t=" + signerThumbprint,
@@ -169,7 +169,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_NoEndpoint_UsesKidOnly() {
+    public void should_useKidOnly_whenEndpointIsBlank() {
         Map<String, Object> header = signQrAndCaptureProtectedHeader("app-1", "ref-1", "   ");
 
         assertTrue(Boolean.TRUE.equals(header.get("kid")));
@@ -179,19 +179,19 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_KidIsRequestedWithAndWithoutEndpoint() {
+    public void should_requestKid_whenEndpointIsConfiguredOrAbsent() {
         assertTrue(Boolean.TRUE.equals(signQrAndCaptureProtectedHeader("app-1", "ref-1", null).get("kid")));
         reset(mockCoseSignatureService);
         assertTrue(Boolean.TRUE.equals(signQrAndCaptureProtectedHeader("app-1", "ref-1", X5U_BASE_URL).get("kid")));
     }
 
     @Test
-    public void testSignQRData_LongLivedCertificate_CapsValidityAtConfiguredMax() {
+    public void should_capValidityAtConfiguredMax_whenCertificateOutlivesMax() {
         assertEquals(Integer.valueOf(60), signQrAndCaptureRequest("app-1", "ref-1", X5U_BASE_URL).getExpireDays());
     }
 
     @Test
-    public void testSignQRData_CertificateExpiresSooner_ValidityFollowsCertificate() throws Exception {
+    public void should_followCertificateExpiry_whenCertificateExpiresBeforeMax() throws Exception {
         String pem = TestCertificateFactory.rsaPemValidUntil(LocalDateTime.now().plusDays(10));
         when(mockKeymanagerService.getCertificate(any(), any())).thenReturn(keyPairResponse(pem));
 
@@ -200,7 +200,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_NoEndpoint_StillCapsValidity() throws Exception {
+    public void should_capQrValidityAtCertificateExpiry_whenEndpointIsAbsent() throws Exception {
         String pem = TestCertificateFactory.rsaPemValidUntil(LocalDateTime.now().plusDays(10));
         when(mockKeymanagerService.getCertificate(any(), any())).thenReturn(keyPairResponse(pem));
 
@@ -208,7 +208,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_CertificateExpiresInUnderADay_FailsWithoutSigning() throws Exception {
+    public void should_failBeforeSigning_whenCertificateExpiresInUnderADay() throws Exception {
         String pem = TestCertificateFactory.rsaPemValidUntil(LocalDateTime.now().plusHours(5));
         when(mockKeymanagerService.getCertificate(any(), any())).thenReturn(keyPairResponse(pem));
 
@@ -218,7 +218,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_NoCertificateReturned_FailsWithoutSigning() {
+    public void should_failBeforeSigning_whenKeymanagerReturnsNoCertificate() {
         when(mockKeymanagerService.getCertificate(any(), any())).thenReturn(new KeyPairGenerateResponseDto());
 
         assertThrows(CertifyException.class,
@@ -227,7 +227,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_KeymanagerFails_FailsWithoutSigning() {
+    public void should_failBeforeSigning_whenKeymanagerThrows() {
         when(mockKeymanagerService.getCertificate(any(), any())).thenThrow(new IllegalStateException("hsm down"));
 
         assertThrows(CertifyException.class,
@@ -236,7 +236,7 @@ public class CredentialTest {
     }
 
     @Test
-    public void testSignQRData_KeyRotatesDuringLookup_PinsTheNewCertificate() throws Exception {
+    public void should_pinNewCertificate_whenKeyRotatesDuringLookup() throws Exception {
         String oldPem = TestCertificateFactory.rsaPem("CN=old", LocalDateTime.now().minusDays(30), LocalDateTime.now().plusDays(30));
         String newPem = TestCertificateFactory.rsaPemValidUntil(LocalDateTime.now().plusDays(90));
         // Keymanager creates the new key inside getCertificate, as it does when signing.

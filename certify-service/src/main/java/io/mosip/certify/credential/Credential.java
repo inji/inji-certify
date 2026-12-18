@@ -199,15 +199,18 @@ public abstract class Credential{
     }
 
     private static String buildX5uUrl(String baseUrl, String appID, String refID, String certThumbprint) {
+        Map<String, String> uriVariables = new HashMap<>();
+        uriVariables.put("applicationId", appID);
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl)
-                .queryParam(Constants.APPLICATION_ID, appID);
+                .queryParam(Constants.APPLICATION_ID, "{applicationId}");
         if (StringUtils.hasText(refID)) {
-            builder.queryParam(Constants.REFERENCE_ID, refID);
+            builder.queryParam(Constants.REFERENCE_ID, "{referenceId}");
+            uriVariables.put("referenceId", refID);
         }
         if (StringUtils.hasText(certThumbprint)) {
             builder.queryParam(Constants.X5T, certThumbprint);
         }
-        return builder.build().encode().toUriString();
+        return builder.encode().buildAndExpand(uriVariables).toUriString();
     }
 
 }

@@ -470,7 +470,7 @@ public class PublicKeyServiceImplTest {
 
 
     @Test
-    public void testGetCertificate_UsesReadOnlyLookup_NeverCreatesKey() throws Exception {
+    public void should_returnCertificateWithoutCreatingKey_when_pairConfigured() throws Exception {
         String pem = generateRsaSelfSignedPem("CN=qr", LocalDateTime.now().plusDays(30));
         when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))
                 .thenReturn(buildAllCertificatesDto("kid1", pem, LocalDateTime.now().plusDays(30)));
@@ -485,7 +485,7 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
-    public void testGetCertificate_PairNotConfigured_ReturnsEmptyWithoutAnyLookup() {
+    public void should_returnEmptyWithoutAnyLookup_when_pairNotConfigured() {
         assertFalse(jwksService.getCertificate("APP1", "NEW_REF", null, null).isPresent());
         assertFalse(jwksService.getCertificate("CERTIFY_VC_SIGN_RSA", "anything", null, null).isPresent());
 
@@ -496,7 +496,7 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
-    public void testGetCertificate_PairFromCredentialConfig_IsServed() throws Exception {
+    public void should_returnCertificate_when_PairedWithCredentialConfig() throws Exception {
         io.mosip.certify.entity.CredentialConfig config = new io.mosip.certify.entity.CredentialConfig();
         config.setKeyManagerAppId("CFG_APP");
         config.setKeyManagerRefId("CFG_REF");
@@ -509,7 +509,7 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
-    public void testGetCertificate_SkipsExpiredCertificates() throws Exception {
+    public void should_returnCertificate_bySkippingExpired() throws Exception {
         String expiredPem = generateRsaSelfSignedPem("CN=old", LocalDateTime.now().plusDays(1));
         CertificateDataResponseDto expired = new CertificateDataResponseDto();
         expired.setKeyId("old");
@@ -523,7 +523,7 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
-    public void testGetCertificate_Thumbprint_ServesThatCertificateAfterRotation() throws Exception {
+    public void should_returnCertificate_withThumbprint_AfterCertificateRotation() throws Exception {
         LocalDateTime expiry = LocalDateTime.now().plusDays(90);
         String oldPem = generateRsaSelfSignedPem("CN=old", LocalDateTime.now().minusDays(30), expiry);
         String newPem = generateRsaSelfSignedPem("CN=new", LocalDateTime.now().minusDays(1), expiry);
@@ -540,7 +540,7 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
-    public void testGetCertificate_UnknownThumbprint_ReturnsEmpty() throws Exception {
+    public void should_returnEmpty_when_unknownThumbprint() throws Exception {
         LocalDateTime expiry = LocalDateTime.now().plusDays(90);
         String pem = generateRsaSelfSignedPem("CN=one", expiry);
         when(keymanagerService.getAllCertificates("APP1", Optional.of("REF1")))

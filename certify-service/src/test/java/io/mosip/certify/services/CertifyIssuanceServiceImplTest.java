@@ -1401,7 +1401,7 @@ public class CertifyIssuanceServiceImplTest {
     private static final String EXPECTED_X5U_BASE_URL = "did:example:ldp/v1/certify/.well-known/qr-signing-cert";
 
     @Test
-    public void getCredential_QRDataPresent_Claim169ValuesAdded() throws Exception {
+    public void should_getCredential_withQRData_when_Claim169ValuesIsAvailable() throws Exception {
         W3CJsonLD mockW3CJsonLD = issueCredentialWithClaim169Qr();
 
         verify(mockW3CJsonLD).signQRData(eq("mappedData1"), anyString(), anyString(), anyString(), anyString(), eq(EXPECTED_X5U_BASE_URL));
@@ -1409,7 +1409,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_QRDataPresent_CompressesWithZlibByDefault() throws Exception {
+    public void should_getCredential_withQRDataCompressedWithZlib_when_defaultCompressionTypeIsZlib() throws Exception {
         issueCredentialWithClaim169Qr();
 
         verify(pixelPass).generateQRData("signedQR1", "", CompressionType.ZLIB);
@@ -1417,7 +1417,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_QRCompressionBrotli_CompressesWithBrotli() throws Exception {
+    public void should_getCredential_withQRDataCompressedWithBrotli_when_compressionTypeIsBrotli() throws Exception {
         ReflectionTestUtils.setField(issuanceService, "qrCompression", "brotli");
         issuanceService.validateQrCompression();
 
@@ -1428,7 +1428,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void validateQrCompression_UnsupportedValue_FailsStartup() {
+    public void should_throwIllegalArgumentException_when_qrCompressionIsUnsupported() {
         ReflectionTestUtils.setField(issuanceService, "qrCompression", "gzip");
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> issuanceService.validateQrCompression());
@@ -1437,7 +1437,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void validateQrCompression_SupportedValuesInAnyCase_Accepted() {
+    public void should_acceptQrCompression_withAnySupportedValue() {
         for (String value : List.of("zlib", "brotli", "BROTLI")) {
             ReflectionTestUtils.setField(issuanceService, "qrCompression", value);
 

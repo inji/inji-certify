@@ -19,6 +19,7 @@ import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -291,18 +292,81 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         if (accept == null || accept.isBlank()) {
             return Optional.of(PKIX_CERT);
         }
-        String a = accept.toLowerCase().replaceAll("[\\s\"]", "");
-        if (a.contains("*/*") || a.contains("application/*") || a.contains(PKIX_CERT)) {
-            return Optional.of(PKIX_CERT);
+        final List<MediaType> accepted;
+        try {
+            accepted = MediaType.parseMediaTypes(accept);
+            for (MediaType range : accepted) {
+                range.getQualityValue();
+            }
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
         }
-        if (a.contains("application/pkcs7-mime")) {
-            return Optional.of(PKCS7_CERTS_ONLY);
+
+        List<SupportedMediaType> supported = List.of(
+                new SupportedMediaType(PKIX_CERT, MediaType.parseMediaType(PKIX_CERT)),
+                new SupportedMediaType(PKCS7_CERTS_ONLY, MediaType.parseMediaType(PKCS7_CERTS_ONLY)),
+                new SupportedMediaType(COSE_X509, MediaType.parseMediaType(COSE_X509)));
+
+        String selected = null;
+        double selectedQuality = 0;
+        int selectedSpecificity = -1;
+        for (SupportedMediaType representation : supported) {
+            RangeMatch match = bestMatchingRange(representation.mediaType(), accepted);
+            if (match == null || match.quality() <= 0) {
+                continue;
+            }
+            if (match.quality() > selectedQuality
+                    || (Double.compare(match.quality(), selectedQuality) == 0
+                    && match.specificity() > selectedSpecificity)) {
+                selected = representation.responseType();
+                selectedQuality = match.quality();
+                selectedSpecificity = match.specificity();
+            }
         }
-        if (a.contains(COSE_X509)) {
-            return a.contains("usage=chain") ? Optional.empty() : Optional.of(COSE_X509);
-        }
-        return Optional.empty();
+        return Optional.ofNullable(selected);
     }
+
+    private static RangeMatch bestMatchingRange(MediaType representation, List<MediaType> accepted) {
+        int bestSpecificity = -1;
+        double bestQuality = 0;
+        for (MediaType range : accepted) {
+            int specificity = matchingSpecificity(range, representation);
+            if (specificity < 0) {
+                continue;
+            }
+            double quality = range.getQualityValue();
+            if (specificity > bestSpecificity
+                    || (specificity == bestSpecificity && quality > bestQuality)) {
+                bestSpecificity = specificity;
+                bestQuality = quality;
+            }
+        }
+        return bestSpecificity < 0 ? null : new RangeMatch(bestQuality, bestSpecificity);
+    }
+
+    private static int matchingSpecificity(MediaType range, MediaType representation) {
+        if (!range.isCompatibleWith(representation)) {
+            return -1;
+        }
+        int parameterCount = 0;
+        for (Map.Entry<String, String> parameter : range.getParameters().entrySet()) {
+            if ("q".equalsIgnoreCase(parameter.getKey())) {
+                continue;
+            }
+            parameterCount++;
+            String representationValue = representation.getParameter(parameter.getKey());
+            if (representationValue == null || !representationValue.equalsIgnoreCase(parameter.getValue())) {
+                return -1;
+            }
+        }
+        int typeSpecificity = range.isWildcardType() ? 0 : 1;
+        int subtypeSpecificity = range.isWildcardSubtype() ? 0 : 1;
+        return (typeSpecificity + subtypeSpecificity) * 100 + parameterCount;
+    }
+
+    private record SupportedMediaType(String responseType, MediaType mediaType) {}
+
+    private record RangeMatch(double quality, int specificity) {}
 
     // The JDK encodes a CertPath as a degenerate PKCS#7 SignedData, i.e. certs-only.
     private static byte[] toPkcs7CertsOnly(byte[] der) {

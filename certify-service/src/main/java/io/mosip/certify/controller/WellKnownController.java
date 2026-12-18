@@ -9,6 +9,7 @@ import io.mosip.certify.core.spi.CredentialConfigurationService;
 import io.mosip.certify.core.spi.PublicKeyService;
 import io.mosip.certify.core.spi.VCIssuanceService;
 import io.mosip.certify.core.util.CommonUtil;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -73,10 +74,10 @@ public class WellKnownController {
     }
 
     @GetMapping(Constants.QR_SIGNING_CERT_PATH)
-    public ResponseEntity<byte[]> getQrSigningCert(@RequestParam(Constants.APPLICATION_ID) String applicationId,
-                                                   @RequestParam(value = Constants.REFERENCE_ID, required = false) String referenceId,
-                                                   @RequestParam(value = Constants.X5T, required = false) String thumbprint,
-                                                   @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept) {
+    public ResponseEntity<byte[]> getQrSigningCert(@Valid @RequestParam(Constants.APPLICATION_ID) String applicationId,
+                                                   @Valid @RequestParam(value = Constants.REFERENCE_ID, required = false) String referenceId,
+                                                   @Valid @RequestParam(value = Constants.X5T, required = false) String thumbprint,
+                                                   @Valid @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept) {
         if (!publicKeyService.isSupportedAccept(accept)) {
             return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
         }
