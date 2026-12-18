@@ -97,5 +97,30 @@
     ],
     "TC_mdocvpDependent_GenerateNonce_01": [
         "TC_InjiCertify_oAuthTokenExchange_PresentationDuringIssuance_01"
+    ],
+    "TC_InjiCertify_GetCredentialFormDocvp_UnknownParams": [
+        "TC_InjiCertify_oAuthTokenExchange_PresentationDuringIssuance_01",
+        "TC_mdocvpDependent_GenerateNonce_01",
+        "TC_esignetDependent_CreateOidc_mdocvp_01"
+    ],
+    "TC_InjiCertify_GetCredentialFormDocvp_MissingConfigId": [
+        "TC_InjiCertify_oAuthTokenExchange_PresentationDuringIssuance_01",
+        "TC_mdocvpDependent_GenerateNonce_01",
+        "TC_esignetDependent_CreateOidc_mdocvp_01"
+    ],
+    "TC_InjiCertify_GetCredentialFormDocvp_MissingProofs": [
+        "TC_InjiCertify_oAuthTokenExchange_PresentationDuringIssuance_01",
+        "TC_mdocvpDependent_GenerateNonce_01",
+        "TC_esignetDependent_CreateOidc_mdocvp_01"
+    ],
+    "TC_InjiCertify_GetCredentialFormDocvp_EmptyProofs": [
+        "TC_InjiCertify_oAuthTokenExchange_PresentationDuringIssuance_01",
+        "TC_mdocvpDependent_GenerateNonce_01",
+        "TC_esignetDependent_CreateOidc_mdocvp_01"
+    ],
+    "TC_InjiCertify_GetCredentialFormDocvp_MalformedJson": [
+        "TC_InjiCertify_oAuthTokenExchange_PresentationDuringIssuance_01",
+        "TC_mdocvpDependent_GenerateNonce_01",
+        "TC_esignetDependent_CreateOidc_mdocvp_01"
     ]
 }

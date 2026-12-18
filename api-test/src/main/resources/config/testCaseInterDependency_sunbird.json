@@ -302,5 +302,35 @@
     ],
     "TC_esignetDependent_OAuthdetailsRequest_DPoP_Sunbird_01": [
         "TC_esignetDependent_CreateOidc_DPoP_Sunbird_01"
+    ],
+    "TC_injicertify_credentialissuance_UnknownParams": [
+        "TC_InjiCertify_WellKnownEndpoint_Sunbird_01",
+        "TC_esignetDependent_GenerateToken_09",
+        "TC_esignetDependent_CreateOidc_02",
+        "TC_sunbirdDependent_GenerateNonce_01"
+    ],
+    "TC_injicertify_credentialissuance_MissingConfigId": [
+        "TC_InjiCertify_WellKnownEndpoint_Sunbird_01",
+        "TC_esignetDependent_GenerateToken_09",
+        "TC_esignetDependent_CreateOidc_02",
+        "TC_sunbirdDependent_GenerateNonce_01"
+    ],
+    "TC_injicertify_credentialissuance_MissingProofs": [
+        "TC_InjiCertify_WellKnownEndpoint_Sunbird_01",
+        "TC_esignetDependent_GenerateToken_09",
+        "TC_esignetDependent_CreateOidc_02",
+        "TC_sunbirdDependent_GenerateNonce_01"
+    ],
+    "TC_injicertify_credentialissuance_EmptyProofs": [
+        "TC_InjiCertify_WellKnownEndpoint_Sunbird_01",
+        "TC_esignetDependent_GenerateToken_09",
+        "TC_esignetDependent_CreateOidc_02",
+        "TC_sunbirdDependent_GenerateNonce_01"
+    ],
+    "TC_injicertify_credentialissuance_MalformedJson": [
+        "TC_InjiCertify_WellKnownEndpoint_Sunbird_01",
+        "TC_esignetDependent_GenerateToken_09",
+        "TC_esignetDependent_CreateOidc_02",
+        "TC_sunbirdDependent_GenerateNonce_01"
     ]
 }

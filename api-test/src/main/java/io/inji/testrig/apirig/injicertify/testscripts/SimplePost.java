@@ -9,6 +9,7 @@ import java.util.Map;
 
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.testng.ITest;
 import org.testng.ITestContext;
@@ -124,6 +125,7 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 
 		else {
 			inputJson = inputStringKeyWordHandeler(inputJson, testCaseName);
+			inputJson = applyCredentialRequestOverrides(inputJson, testCaseDTO.getInput());
 			InjiCertifyUtil.refreshMosipIdCertificateCache(testCaseName, inputJson);
 			InjiCertifyUtil.ensureMdocDrivingLicenseTemplateHasSigned(testCaseDTO);
 			String tempUrl = InjiCertifyConfigManager.getEsignetBaseUrl();
@@ -153,6 +155,8 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 
 					ouputValid = new HashMap<>();
 					ouputValid.put(GlobalConstants.EXPECTED_VS_ACTUAL, List.of(customResponse));
+				} else if (testCaseDTO.getOutput().contains("\"expectedHttpStatus\"")) {
+					ouputValid = validateCredentialRequestResponse(response, testCaseDTO.getOutput());
 				} else if (testCaseName.startsWith("InjiCertify_GetCredentialForLandRegistry_")
 						&& testCaseDTO.getOutput().contains("\"expectedVct\"")) {
 					ouputValid = SdJwtResponseValidator.validate(response, testCaseDTO.getOutput());
@@ -165,7 +169,7 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 				boolean mdlSmoke = testCaseName.contains("_GetCredentialFormdl_")
 						&& (testCaseName.contains("_all_Valid_Smoke")
 								|| testCaseName.contains("_CustomMetadataConfig_Valid_Smoke"))
-						&& !testCaseDTO.getOutput().contains("\"error\"");
+						&& expectsCredential(testCaseDTO.getOutput());
 				if (mdlSmoke && response.getStatusCode() == 200) {
 					byte[] issuedCredential = InjiCertifyUtil.validateMdocCredentialResponse(response, testCaseName);
 					String expectedDocType = new JSONObject(testCaseDTO.getInput()).getString("expected_mso_doctype");
@@ -199,7 +203,7 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 				InjiCertifyUtil.cacheMosipIdentityVcFromCredentialResponse(response, testCaseName);
 				if ((!mdlSmoke || response.getStatusCode() != 200)
 						&& (testCaseName.contains("_GetCredentialFormdl_") || testCaseName.contains("_GetCredentialFormdocvp_"))
-						&& !testCaseDTO.getOutput().contains("\"error\"")) {
+						&& expectsCredential(testCaseDTO.getOutput())) {
 					InjiCertifyUtil.validateMdocCredentialResponse(response, testCaseName);
 				}
 			}
@@ -216,5 +220,97 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 	@AfterMethod(alwaysRun = true)
 	public void setResultTestName(ITestResult result) {
 		result.setAttribute("TestCaseName", testCaseName);
+	}
+
+	private String applyCredentialRequestOverrides(String renderedRequest, String testInput) {
+		if (testInput == null || (!testInput.contains("\"requestOverrides\"")
+				&& !testInput.contains("\"rawCredentialRequest\""))) {
+			return renderedRequest;
+		}
+		JSONObject parameters = new JSONObject(testInput);
+		JSONObject overrides = parameters.optJSONObject("requestOverrides");
+		if (overrides == null && !parameters.has("rawCredentialRequest")) {
+			return renderedRequest;
+		}
+		JSONObject request = new JSONObject(renderedRequest);
+		if (overrides != null) {
+			for (String key : overrides.keySet()) {
+				Object value = overrides.get(key);
+				if (JSONObject.NULL.equals(value)) {
+					request.remove(key);
+				} else {
+					request.put(key, value);
+				}
+			}
+		}
+		if (parameters.has("rawCredentialRequest")) {
+			request.put("rawCredentialRequest", parameters.getString("rawCredentialRequest"));
+		}
+		return request.toString();
+	}
+
+	private Map<String, List<OutputValidationDto>> validateCredentialRequestResponse(
+			Response response, String expectedOutput) {
+		JSONObject expectation = new JSONObject(expectedOutput);
+		Map<String, String> expected = new LinkedHashMap<>();
+		Map<String, String> actual = new LinkedHashMap<>();
+		addComparison(expected, actual, "HTTP status", String.valueOf(expectation.getInt("expectedHttpStatus")),
+				String.valueOf(response.getStatusCode()));
+
+		JSONObject body = null;
+		try {
+			body = new JSONObject(response.asString());
+		} catch (RuntimeException ignored) {
+			// Missing fields below are reported as failed comparisons.
+		}
+		if (expectation.optBoolean("expectCredential")) {
+			addComparison(expected, actual, "Error absent", "true",
+					String.valueOf(body != null && !body.has("error")));
+			JSONArray credentials = body == null ? null : body.optJSONArray("credentials");
+			addComparison(expected, actual, "Credential count", "1",
+					credentials == null ? "<missing>" : String.valueOf(credentials.length()));
+			JSONObject credential = null;
+			String encodedCredential = null;
+			if (credentials != null && credentials.length() > 0) {
+				JSONObject wrapper = credentials.optJSONObject(0);
+				if (wrapper != null) {
+					credential = wrapper.optJSONObject("credential");
+					if (wrapper.opt("credential") instanceof String value && !value.isBlank()) {
+						encodedCredential = value;
+					}
+				}
+			}
+			if ("mso_mdoc".equals(expectation.optString("expectedCredentialFormat"))) {
+				addComparison(expected, actual, "Issued mDoc value", "true",
+						String.valueOf(encodedCredential != null));
+			} else {
+				addComparison(expected, actual, "Issued VC object", "true",
+						String.valueOf(credential != null && credential.length() > 0));
+				addComparison(expected, actual, "VC has credential subject", "true",
+						String.valueOf(credential != null && credential.optJSONObject("credentialSubject") != null));
+				addComparison(expected, actual, "VC has proof", "true",
+						String.valueOf(credential != null && credential.optJSONObject("proof") != null));
+			}
+		} else {
+			addComparison(expected, actual, "Error code", expectation.getString("expectedError"),
+					body == null ? "<missing>" : body.optString("error", "<missing>"));
+			addComparison(expected, actual, "Error description present", "true",
+					String.valueOf(body != null && !body.optString("error_description", "").isBlank()));
+			addComparison(expected, actual, "Credentials absent", "true",
+					String.valueOf(body != null && !body.has("credentials")));
+		}
+		return OutputValidationUtil.compareActuExpValue(actual, expected, GlobalConstants.EXPECTED_VS_ACTUAL);
+	}
+
+	private static void addComparison(Map<String, String> expected, Map<String, String> actual,
+			String label, String expectedValue, String actualValue) {
+		expected.put(label, expectedValue);
+		actual.put(label, actualValue);
+	}
+
+	private static boolean expectsCredential(String output) {
+		return !output.contains("\"error\"")
+				&& (!output.contains("\"expectedHttpStatus\"")
+						|| new JSONObject(output).optBoolean("expectCredential"));
 	}
 }

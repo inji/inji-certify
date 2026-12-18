@@ -318,5 +318,50 @@
         "TC_esignetDependent_OAuthdetailsRequest_DPoP_Mosip_01",
         "TC_esignetDependent_AuthenticateUser_DPoP_Mosip_01"
     ],
-    "TC_esignetDependent_CreateOidc_DPoP_Mosip_01": []
+    "TC_esignetDependent_CreateOidc_DPoP_Mosip_01": [],
+    "TC_injicertify_Mosipidcredentialissuance_UnknownParams": [
+        "TC_pms_dependency_01",
+        "TC_esignetDependent_GenerateToken_UnknownParams",
+        "TC_esignetDependent_GenerateNonce_01",
+        "TC_InjiCertify_MosipID_AddCredentialConfig_01"
+    ],
+    "TC_injicertify_Mosipidcredentialissuance_MissingConfigId": [
+        "TC_pms_dependency_01",
+        "TC_esignetDependent_GenerateToken_27",
+        "TC_esignetDependent_GenerateNonce_01",
+        "TC_InjiCertify_MosipID_AddCredentialConfig_01"
+    ],
+    "TC_injicertify_Mosipidcredentialissuance_MissingProofs": [
+        "TC_pms_dependency_01",
+        "TC_esignetDependent_GenerateToken_27",
+        "TC_esignetDependent_GenerateNonce_01",
+        "TC_InjiCertify_MosipID_AddCredentialConfig_01"
+    ],
+    "TC_injicertify_Mosipidcredentialissuance_EmptyProofs": [
+        "TC_pms_dependency_01",
+        "TC_esignetDependent_GenerateToken_27",
+        "TC_esignetDependent_GenerateNonce_01",
+        "TC_InjiCertify_MosipID_AddCredentialConfig_01"
+    ],
+    "TC_injicertify_Mosipidcredentialissuance_MalformedJson": [
+        "TC_pms_dependency_01",
+        "TC_esignetDependent_GenerateToken_27",
+        "TC_esignetDependent_GenerateNonce_01",
+        "TC_InjiCertify_MosipID_AddCredentialConfig_01"
+    ],
+    "TC_esignetDependent_OAuthdetailsRequest_UnknownParams": [
+        "TC_pms_dependency_01"
+    ],
+    "TC_esignetDependent_AuthenticateUser_UnknownParams": [
+        "TC_idrepo_dependency_01",
+        "TC_esignetDependent_OAuthdetailsRequest_UnknownParams"
+    ],
+    "TC_esignetDependent_AuthorizationCode_UnknownParams": [
+        "TC_esignetDependent_OAuthdetailsRequest_UnknownParams",
+        "TC_esignetDependent_AuthenticateUser_UnknownParams"
+    ],
+    "TC_esignetDependent_GenerateToken_UnknownParams": [
+        "TC_pms_dependency_01",
+        "TC_esignetDependent_AuthorizationCode_UnknownParams"
+    ]
 }
