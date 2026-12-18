@@ -239,7 +239,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 
 - An `mso_mdoc` configuration can now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as `keyManagerAppId` / `keyManagerRefId`.
 - In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only.
-- `/.well-known/jwks.json` publishes the certificates of every listed pair, so it includes the Document Signer certificate once the key exists.
+- `/.well-known/jwks.json` and the DID document (`/.well-known/did.json`) leave the Document Signer key out, although the property lists it. A verifier takes the Document Signer certificate from the mDL's `x5chain` and checks it against the IACA root.
 
 **Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
 

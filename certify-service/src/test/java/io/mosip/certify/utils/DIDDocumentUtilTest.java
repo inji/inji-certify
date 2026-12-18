@@ -1,6 +1,7 @@
 package io.mosip.certify.utils;
 
 import com.danubetech.keyformats.jose.JWSAlgorithm;
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.SignatureAlg;
 import io.mosip.certify.core.dto.CertificateResponseDTO;
@@ -25,6 +26,10 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -271,5 +276,35 @@ class DIDDocumentUtilTest {
                 "Top-level @context must include the secp256k1 security context");
         assertFalse(verificationMethods.get(0).containsKey("@context"),
                 "@context must not appear inside verificationMethod");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void should_leaveDocumentSignerKeyOutOfDidDocument_when_mdlConfigurationUsesIt() {
+        CredentialConfig mdlConfig = new CredentialConfig();
+        mdlConfig.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        mdlConfig.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        mdlConfig.setSignatureAlgo(JWSAlgorithm.ES256);
+
+        CredentialConfig edConfig = new CredentialConfig();
+        edConfig.setKeyManagerAppId("ed-app");
+        edConfig.setKeyManagerRefId("ed-ref");
+        edConfig.setSignatureCryptoSuite(SignatureAlg.ED25519_SIGNATURE_SUITE_2020);
+        edConfig.setSignatureAlgo(JWSAlgorithm.EdDSA);
+
+        CertificateDataResponseDto certificate = new CertificateDataResponseDto();
+        certificate.setCertificateData(ED25519_CERTIFICATE);
+        certificate.setKeyId("ed-kid");
+
+        when(credentialConfigRepository.findAll()).thenReturn(List.of(mdlConfig, edConfig));
+        when(keymanagerService.getAllCertificates("ed-app", Optional.of("ed-ref")))
+                .thenReturn(new AllCertificatesDataResponseDto(new CertificateDataResponseDto[]{certificate}));
+
+        Map<String, Object> didDocument = didDocumentUtil.generateDIDDocument(DID_URL);
+        List<Map<String, Object>> verificationMethods = (List<Map<String, Object>>) didDocument.get("verificationMethod");
+
+        assertEquals(1, verificationMethods.size());
+        assertEquals(DID_URL + "#ed-kid", verificationMethods.get(0).get("id"));
+        verify(keymanagerService, never()).getAllCertificates(eq(Constants.CERTIFY_ISO_MDL), any());
     }
 }
