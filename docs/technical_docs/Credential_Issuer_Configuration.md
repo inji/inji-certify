@@ -66,6 +66,7 @@ Inji Certify checks your configuration for required fields and possible duplicat
   - for `ldp_vc` format, combination of context & type should be unique. 
   - for `mso_mdoc` format, docType value should be unique.
   - for `dc+sd-jwt` format, sdJwtVct value should be unique.
+- **Holder values in templates**: a value from the data provider printed inside a JSON string must be written as `"$!{_esc.java($name)}"`. See [Holder values in templates](#holder-values-in-templates).
 - **`mso_mdoc` templates**: in DataProvider plugin mode, Add and Update check an `mso_mdoc` template, and issuance checks its rendered values before signing. See [`mso_mdoc` templates](#mso_mdoc-templates) for the rules.
 - **Validation for `signatureCryptoSuite`, `signatureAlgo`, `keyManagerAppId`, `keyManagerRefId`**.
   - In DataProvider plugin mode, `signatureAlgo` is mandatory for every credential format, on Add and on Update. It is the algorithm the credential is signed with, and nothing is filled in for it from the properties: a request that leaves it out is rejected with the format's mandatory-fields code, `ldp_vc_mandatory_fields_missing`, `mso_mdoc_mandatory_fields_missing` or `dc_sd_jwt_mandatory_fields_missing`.
@@ -124,6 +125,25 @@ Inji Certify checks your configuration for required fields and possible duplicat
   - In this case, the did document for `did:mosip:12345:driver_license` can be copied from `did:mosip:12345` and hosted on this url.
     
 If you miss a required field or try to add a duplicate, Certify will return an error.
+
+## Holder values in templates
+
+Certify renders the `vcTemplate`, and each `qrSettings` value, with Velocity and then reads the result as JSON. A value from the data provider written inside a JSON string as `"${fullName}"` is copied in exactly as it is, so a double quote, a backslash or a line break in it ends the string early or makes the JSON invalid, and the credential is not issued (for an `ldp_vc`, `json_processing_error`). Write every such value through the escaping helper `$_esc`, which Certify puts in every template:
+
+```
+Before:  "fullName": "${fullName}",
+After:   "fullName": "$!{_esc.java($fullName)}",
+```
+
+- **Wrap** each value from the data provider that is printed inside quotes, in the `vcTemplate` and in `qrSettings`, including a value read through a method, such as `"$!{_esc.java($address.get($key))}"`. Wrap it once, where it is printed, not in a `#set`.
+- **Leave as they are**:
+  - values Certify sets, such as `${_issuer}`, `${_holderId}`, `${validFrom}` and `${validUntil}`, and in an `mso_mdoc` template `"${_doctype}"`, `"${_signed}"`, `"${_validFrom}"` and `"${_validUntil}"`, which the `mso_mdoc` checks need written exactly so;
+  - constants the template sets itself;
+  - values written without quotes, which are raw JSON (lists, objects, numbers, booleans), such as `"elementValue": ${drivingPrivileges}`.
+- `_esc.java` escapes as a Java string, which JSON reads back unchanged: `"` becomes `\"`, `\` becomes `\\`, a line break `\n`, and control characters and characters outside ASCII `\uXXXX`. The issued credential holds the original value.
+- With `$!{...}`, a value the data provider does not return is printed as an empty string. A plain `${fullName}` prints the text `${fullName}` instead.
+- `$_esc.java()` is a method call, and Velocity needs commons-lang3 3.17.0 or later to call methods; Certify provides it. A plugin jar that bundles an older commons-lang3 of its own makes every template method call fail at issuance with `NoSuchMethodError`.
+- Configurations already stored keep working as they are, but stay exposed to such values until their templates are updated.
 
 ## `mso_mdoc` templates
 
