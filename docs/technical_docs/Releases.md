@@ -272,6 +272,8 @@ A Docker Compose database created before this change has neither the key policie
 
 `mosip.kernel.keymanager.iaca.crl-distribution-url` now defaults to this endpoint: `${mosip.certify.domain.url}${server.servlet.path}/crl/iaca.crl`. Behind a gateway that exposes the endpoint under another URL, set that public URL instead.
 
+**Helm chart:** `istio.crl.enabled=true` adds a second VirtualService, `<release>-crl`, that exposes only this endpoint, as `/inji/crl/iaca.crl` on the `istio-system/public` gateway. The gateways, hosts and path are in `istio.crl.*`. The chart's own gateway and existing routes are unchanged. It is off by default; `deploy/inji-certify/install.sh` turns it on for the `mock-mdl` use case. The CRL URL to set is then `https://<public API host>/inji/crl/iaca.crl`.
+
 **Action for existing deployments:**
 
 1. Add `**/crl/**` to `mosip.certify.security.ignore-auth-urls`. Without it the endpoint answers `401`.
@@ -316,3 +318,15 @@ The request needs an access token that carries the scope in `mosip.certify.mdoc.
 
 1. Keep `/iaca/**` out of `mosip.certify.security.ignore-auth-urls`, and add `**/iaca/**` to `mosip.certify.security.ignore-csrf-urls`.
 2. Have the authorization server in `mosip.certify.authn.jwk-set-uri` issue the revoke scope to administrators only.
+
+## What a verifier needs to check who issued an mDL
+
+An mDL's `x5chain` holds only the Document Signer (DS) certificate. ISO/IEC 18013-5 keeps the IACA root out of it, so a verifier gets the root from the issuer and keeps it as a trust anchor:
+
+| Item | Where |
+|---|---|
+| IACA root certificate (trust anchor) | `GET /v1/certify/system-info/certificate?applicationId=IACA_ROOT`. The `certificate` field of the response is the PEM certificate. |
+| DS certificate | In the mDL (`x5chain`), and at `GET /v1/certify/system-info/certificate?applicationId=CERTIFY_ISO_MDL&referenceId=EC_SECP256R1_SIGN`. |
+| IACA CRL | `GET /v1/certify/crl/iaca.crl`, the URL in the CRL Distribution Point of both certificates. |
+
+Neither request needs an access token. Both answer with an error until the keys are generated (`mosip.certify.mdoc.iaca.enabled=true`).
