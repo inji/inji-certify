@@ -359,6 +359,35 @@ public class VelocityTemplatingEngineImplTest {
     }
 
     @Test
+    public void should_keepHolderValueUnchanged_when_escapedValueIsRenderedThroughVcTemplateAndQrSettings() {
+        // A holder value inside a JSON string is written as $!{_esc.java($x)} (velocity-tools 3.1 has no
+        // EscapeTool.json()), so a double quote, a backslash or a line break can't break the rendered JSON.
+        CredentialConfig cc = ldpConfig("{\"issuer\":\"${_issuer}\",\"name\":\"$!{_esc.java($name)}\",\"city\":\"$!{_esc.java($city)}\"}");
+        cc.setQrSettings(List.of(Map.of("Name", (Object) "$!{_esc.java($name)}")));
+        mockLdp(cc);
+        List<String> values = List.of(
+                "Ann \"Jo\" O'Neil",
+                "ends with a backslash \\",
+                "line one\nline two\r\nline three\ttab",
+                "control \u0001 character",
+                "Zoë, العربية, 日本, 😀");
+        for (String value : values) {
+            Map<String, Object> params = new HashMap<>();
+            params.put(Constants.TEMPLATE_NAME, ldpKey);
+            params.put(Constants.DID_URL, "did:example:issuer");
+            params.put("name", value);
+            params.put("city", "Kigali");
+
+            JSONObject vc = new JSONObject(formatter.format(new HashMap<>(params)));
+            JSONArray qr = formatter.formatQRData(new HashMap<>(params));
+
+            assertEquals(value, vc.getString("name"));
+            assertEquals("Kigali", vc.getString("city"));
+            assertEquals(value, qr.getJSONObject(0).getString("Name"));
+        }
+    }
+
+    @Test
     public void should_throwCertifyException_when_templateKeyIsNull() {
         assertThrows(CertifyException.class, () -> formatter.getProofAlgorithm(null));
     }
