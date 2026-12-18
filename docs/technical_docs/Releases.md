@@ -222,7 +222,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 
 | Property | Goes into |
 |---|---|
-| `iaca.root.country`, `iaca.root.state-or-province` | `C=` and `ST=` of both subjects. `ST=` is optional. |
+| `iaca.root.country`, `iaca.root.state-or-province` | `C=` and `ST=` of both subjects. `C=` must equal the mDL's `issuing_country`. `ST=` is optional; when set, it must equal the mDL's `issuing_jurisdiction`. |
 | `iaca.root.common-name`, `iaca.ds.common-name` | `CN=` of the root and of the DS certificate. Keep the two different. |
 | `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
 | `iaca.crl-distribution-url` | CRL Distribution Point. Required. It must be the public URL of the IACA CRL endpoint (see below). |
@@ -249,6 +249,8 @@ These now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as the signing key, inste
 
 - the `DrivingLicenseCredential` configuration that Docker Compose seeds (`certify_init.sql`);
 - the Mobile Driving Licence requests of the credential configuration Postman collection.
+
+Both templates also carry the optional `issuing_jurisdiction` element, set to `IN-KA`, the default of `mosip.kernel.keymanager.iaca.root.state-or-province`. Change the two together.
 
 The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID configuration keeps `CERTIFY_VC_SIGN_EC_R1`.
 
