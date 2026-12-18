@@ -84,8 +84,9 @@ public class IacaKeyController {
     }
 
     /**
-     * Drops the cached certificates, so that nothing read before the revocation is served after it. The key is
-     * already revoked at this point, so a cache that cannot be cleared is logged and does not fail the request.
+     * Drops the cached certificates after a revocation. Best effort: the key is already revoked at this point, so a
+     * cache that cannot be cleared is logged and does not fail the request, and with the simple cache type only this
+     * instance's caches are cleared. The CRL is what tells a verifier that a certificate is revoked.
      */
     private void evictCertificateCaches() {
         for (String cacheName : CERTIFICATE_CACHES) {
