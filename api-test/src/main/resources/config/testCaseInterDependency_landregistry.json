@@ -1232,5 +1232,281 @@
     "TC_esignetDependent_AuthorizationCode_DPoP_01": [
         "TC_esignetDependent_OAuthdetailsRequest_DPoP_01",
         "TC_esignetDependent_AuthenticateUser_DPoP_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Get_01": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Get_02": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_02"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Get_03": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_03"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Get_04": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_04"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_01": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_02",
+        "TC_InjiCertify_Bearer_SdJwt_Get_02"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_02": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_02",
+        "TC_InjiCertify_Bearer_SdJwt_Update_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_03": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_02",
+        "TC_InjiCertify_Bearer_SdJwt_Update_02"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_04": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_02",
+        "TC_InjiCertify_Bearer_SdJwt_Update_03"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_05": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_04",
+        "TC_InjiCertify_Bearer_SdJwt_Get_04"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_06": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_03",
+        "TC_InjiCertify_Bearer_SdJwt_Get_03"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_07": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_03",
+        "TC_InjiCertify_Bearer_SdJwt_Update_06"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_08": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_03",
+        "TC_InjiCertify_Bearer_SdJwt_Update_07"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_09": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_03",
+        "TC_InjiCertify_Bearer_SdJwt_Update_08"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Update_10": [
+        "TC_InjiCertify_Bearer_SdJwt_Add_03",
+        "TC_InjiCertify_Bearer_SdJwt_Update_09"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Delete_01": [
+        "TC_InjiCertify_Bearer_SdJwt_Get_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Delete_02": [
+        "TC_InjiCertify_Bearer_SdJwt_Update_04"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Delete_03": [
+        "TC_InjiCertify_Bearer_SdJwt_Update_10"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Delete_04": [
+        "TC_InjiCertify_Bearer_SdJwt_Update_05"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Delete_05": [
+        "TC_InjiCertify_Bearer_SdJwt_Delete_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_Get_05": [
+        "TC_InjiCertify_Bearer_SdJwt_Delete_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Get_01": [
+        "TC_InjiCertify_Bearer_Ldp_Add_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Get_02": [
+        "TC_InjiCertify_Bearer_Ldp_Add_02"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Get_03": [
+        "TC_InjiCertify_Bearer_Ldp_Add_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Get_04": [
+        "TC_InjiCertify_Bearer_Ldp_Add_04"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_01": [
+        "TC_InjiCertify_Bearer_Ldp_Add_02",
+        "TC_InjiCertify_Bearer_Ldp_Get_02"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_02": [
+        "TC_InjiCertify_Bearer_Ldp_Add_02",
+        "TC_InjiCertify_Bearer_Ldp_Update_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_03": [
+        "TC_InjiCertify_Bearer_Ldp_Add_02",
+        "TC_InjiCertify_Bearer_Ldp_Update_02"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_04": [
+        "TC_InjiCertify_Bearer_Ldp_Add_02",
+        "TC_InjiCertify_Bearer_Ldp_Update_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_05": [
+        "TC_InjiCertify_Bearer_Ldp_Add_04",
+        "TC_InjiCertify_Bearer_Ldp_Get_04"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_06": [
+        "TC_InjiCertify_Bearer_Ldp_Add_03",
+        "TC_InjiCertify_Bearer_Ldp_Get_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_07": [
+        "TC_InjiCertify_Bearer_Ldp_Add_03",
+        "TC_InjiCertify_Bearer_Ldp_Update_06"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_08": [
+        "TC_InjiCertify_Bearer_Ldp_Add_03",
+        "TC_InjiCertify_Bearer_Ldp_Update_07"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_09": [
+        "TC_InjiCertify_Bearer_Ldp_Add_03",
+        "TC_InjiCertify_Bearer_Ldp_Update_08"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Update_10": [
+        "TC_InjiCertify_Bearer_Ldp_Add_03",
+        "TC_InjiCertify_Bearer_Ldp_Update_09"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Delete_01": [
+        "TC_InjiCertify_Bearer_Ldp_Get_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Delete_02": [
+        "TC_InjiCertify_Bearer_Ldp_Update_04"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Delete_03": [
+        "TC_InjiCertify_Bearer_Ldp_Update_10"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Delete_04": [
+        "TC_InjiCertify_Bearer_Ldp_Update_05"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Delete_05": [
+        "TC_InjiCertify_Bearer_Ldp_Delete_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_Get_05": [
+        "TC_InjiCertify_Bearer_Ldp_Delete_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Add_01": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_Delete_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Add_02": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_Delete_02"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Update_01": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_Add_02"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Add_01": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Delete_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Add_02": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Delete_02"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Update_01": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Add_02"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_01": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03",
+        "TC_InjiCertify_Bearer_Ldp_VCI_Add_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_03": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03",
+        "TC_InjiCertify_Bearer_Ldp_VCI_Add_01",
+        "TC_landRegistryDependent_GenerateNonce_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_05": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_08": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03",
+        "TC_InjiCertify_Bearer_Ldp_VCI_Update_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_10": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03",
+        "TC_InjiCertify_Bearer_Ldp_VCI_Update_01",
+        "TC_landRegistryDependent_GenerateNonce_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_01": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Add_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_03": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Add_01",
+        "TC_landRegistryDependent_GenerateNonce_sd_jwt_MetaAttrs_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_05": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Sd_jwt_MetaAttrs_Add_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_08": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Update_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_10": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Update_01",
+        "TC_landRegistryDependent_GenerateNonce_sd_jwt_MetaAttrs_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Delete_01": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Delete_02": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_10"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Delete_01": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_03"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Delete_02": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_10"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Add_03": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_Delete_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Update_02": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_Add_03"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_09": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03",
+        "TC_InjiCertify_Bearer_Ldp_VCI_Update_02"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_11": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_GenerateToken_14",
+        "TC_esignetDependent_CreateOidc_03",
+        "TC_InjiCertify_Bearer_Ldp_VCI_Update_02",
+        "TC_landRegistryDependent_GenerateNonce_01"
+    ],
+    "TC_InjiCertify_Bearer_Ldp_VCI_Delete_03": [
+        "TC_InjiCertify_Bearer_Ldp_VCI_11"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Add_03": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Delete_03"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Update_02": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Add_03"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_09": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Update_02"],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_11": [
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_InjiCertify_Bearer_SdJwt_VCI_Update_02",
+        "TC_landRegistryDependent_GenerateNonce_sd_jwt_MetaAttrs_01"
+    ],
+    "TC_InjiCertify_Bearer_SdJwt_VCI_Delete_03": [
+        "TC_InjiCertify_Bearer_SdJwt_VCI_11"
     ]
 }
