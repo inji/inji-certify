@@ -126,6 +126,7 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
     private CompressionType qrCompressionType;
 
     @Value("${mosip.certify.claim169.qr-signing-algorithms:ES256,EdDSA}")
+    @Value("${mosip.certify.claim169.qr-signing-algorithms:" + Constants.DEFAULT_CLAIM169_QR_SIGNING_ALGORITHMS + "}")
     private List<String> qrSigningAlgorithms;
 
     private final VelocityEnvConfig velocityEnvConfig;

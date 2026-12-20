@@ -77,7 +77,7 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
     @Value("#{${mosip.certify.credential-config.as-mapping:{}}}")
     private Map<String, String> authorizationServerMapping;
 
-    @Value("${mosip.certify.claim169.qr-signing-algorithms:ES256,EdDSA}")
+    @Value("${mosip.certify.claim169.qr-signing-algorithms:" + Constants.DEFAULT_CLAIM169_QR_SIGNING_ALGORITHMS + "}")
     private List<String> qrSigningAlgorithms;
 
     private static final String CREDENTIAL_CONFIG_CACHE_NAME = "credentialConfig";
