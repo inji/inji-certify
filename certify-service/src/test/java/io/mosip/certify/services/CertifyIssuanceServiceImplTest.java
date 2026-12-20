@@ -1610,7 +1610,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_QrFallsBackToRsaSignatureAlgo_ThrowsInvalidQrSigningAlgorithm() throws Exception {
+    public void should_throwInvalidQrSigningAlgorithm_when_qrAlgorithmIsNullAndCredentialAlgorithmIsRsa() throws Exception {
         W3CJsonLD mockW3CJsonLD = prepareQrIssuance(null, "RS256");
 
         CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
@@ -1622,7 +1622,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_BlankQrSignatureAlgo_FallsBackToSignatureAlgo() throws Exception {
+    public void should_throwInvalidQrSigningAlgorithm_when_qrAlgorithmIsBlankAndCredentialAlgorithmIsRsa() throws Exception {
         W3CJsonLD mockW3CJsonLD = prepareQrIssuance("  ", "RS256");
 
         CertifyException ex = assertThrows(CertifyException.class, () -> issuanceService.getCredential(request));
@@ -1633,7 +1633,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_StoredQrSignatureAlgoNotAllowed_ThrowsInvalidQrSigningAlgorithm() throws Exception {
+    public void should_throwInvalidQrSigningAlgorithm_when_storedQrAlgorithmIsNotAllowed() throws Exception {
         for (String algo : List.of("RS256", "PS256", "ES256K")) {
             W3CJsonLD mockW3CJsonLD = prepareQrIssuance(algo, null);
 
@@ -1646,7 +1646,7 @@ public class CertifyIssuanceServiceImplTest {
     }
 
     @Test
-    public void getCredential_QrSignatureAlgoEs256_SignsWithQrKey() throws Exception {
+    public void should_signWithQrKey_when_qrAlgorithmIsEs256() throws Exception {
         ReflectionTestUtils.setField(issuanceService, "keyAliasMapper",
                 Map.of("ES256", List.of(List.of("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN"))));
         W3CJsonLD mockW3CJsonLD = prepareQrIssuance("ES256", null);
