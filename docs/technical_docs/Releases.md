@@ -238,7 +238,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 ```
 
 - An `mso_mdoc` configuration can now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as `keyManagerAppId` / `keyManagerRefId`.
-- In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only.
+- In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only. An `mso_mdoc` configuration that names it with `qrSettings` must also set `qrSignatureAlgo`, since the QR code is otherwise signed with the credential's key.
 - `/.well-known/jwks.json` and the DID document (`/.well-known/did.json`) leave the Document Signer key out, although the property lists it. A verifier takes the Document Signer certificate from the mDL's `x5chain` and checks it against the IACA root.
 
 **Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
@@ -267,6 +267,8 @@ An mdoc request whose signing key has no current key is still answered with `MDO
 ## The IACA CRL is served at `GET /crl/iaca.crl`
 
 `GET /v1/certify/crl/iaca.crl` returns the Certificate Revocation List (CRL) of the IACA root, DER encoded, with `Content-Type: application/pkix-crl`. It needs no access token, and the `Accept` header is ignored. A verifier follows the CRL Distribution Point of the Document Signer certificate to this endpoint to check that the certificate is not revoked.
+
+The endpoint serves the CRL of the current IACA root only, since keymanager's `getIACACrl()` builds no other. After a new root takes over, or the root is revoked, the CRL of the previous root is not served, so the Document Signer certificates it issued cannot be checked here. Serving it needs a keymanager change.
 
 | Response | When |
 |---|---|
