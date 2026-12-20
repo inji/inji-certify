@@ -833,6 +833,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setCredentialFormat("ldp_vc");
         dto.setVcTemplate(base64Template);
         dto.setQrSettings(List.of(Map.of("Invalid Field", "${unknownField}")));
+        dto.setSignatureAlgo("EdDSA");
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
         CertifyException ex = assertThrows(CertifyException.class, () ->
                 ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
@@ -1101,6 +1102,32 @@ public class CredentialConfigurationSupportedServiceImplTest {
                         + " is not supported for QR signing. Set qrSignatureAlgo to one of: [ES256, EdDSA]", ex.getMessage());
             }
         }
+    }
+
+    @Test
+    public void should_rejectQrConfig_when_bothQrSignatureAlgoAndSignatureAlgoBlank() {
+        configureAllSigningKeys();
+        for (String qrSignatureAlgo : Arrays.asList(null, "", " ")) {
+            for (String signatureAlgo : Arrays.asList(null, "", " ")) {
+                CertifyException ex = assertThrows(CertifyException.class, () -> validateQrConfig(qrSignatureAlgo, signatureAlgo));
+                assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+                assertEquals("Set signatureAlgo to an allowed QR signing algorithm, or provide both signatureAlgo and an allowed qrSignatureAlgo. Supported QR algorithms: [ES256, EdDSA]", ex.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void should_notSave_when_qrSettingsSetWithNoAlgorithms_onAdd() {
+        configureAllSigningKeys();
+        credentialConfigurationDTO.setSignatureAlgo(null);
+        credentialConfigurationDTO.setQrSignatureAlgo(null);
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                credentialConfigurationService.addCredentialConfiguration(credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 
     @Test

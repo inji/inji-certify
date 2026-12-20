@@ -242,7 +242,9 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
             if (!StringUtils.hasText(signatureAlgo)) {
                 throw new CertifyException(ErrorConstants.QR_SIGNATURE_ALGO_NOT_ALLOWED, "QR signature algorithm is not allowed when signatureAlgo is not set.");
             }
-        } else if (StringUtils.hasText(signatureAlgo) && !qrSigningAlgorithms.contains(signatureAlgo)) {
+        } else if (!StringUtils.hasText(signatureAlgo)) {
+            throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "Set signatureAlgo to an allowed QR signing algorithm, or provide both signatureAlgo and an allowed qrSignatureAlgo. Supported QR algorithms: " + qrSigningAlgorithms);
+        } else if (!qrSigningAlgorithms.contains(signatureAlgo)) {
             throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "The QR is signed with signatureAlgo " + signatureAlgo + " when qrSignatureAlgo is not set, and " + signatureAlgo + " is not supported for QR signing. Set qrSignatureAlgo to one of: " + qrSigningAlgorithms);
         }
     }
