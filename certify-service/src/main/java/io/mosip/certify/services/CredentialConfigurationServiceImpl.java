@@ -234,16 +234,25 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
      * The mDL Document Signer certificate is issued for signing mdocs only (ISO/IEC 18013-5: key usage
      * digitalSignature and the critical extended key usage 1.0.18013.5.1.2), so its key signs no other format.
      * The key-alias-mapper lists it under ES256, which any format may use.
+     * <p>
+     * The QR code is signed with the credential's key when qrSignatureAlgo is not set, so an mso_mdoc configuration
+     * with this key and qrSettings must set qrSignatureAlgo.
      */
     private void validateDocumentSignerKeyFormat(CredentialConfigurationDTO credentialConfig) {
-        if (Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode)) {
+        if (Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode)
+                || !Constants.CERTIFY_ISO_MDL.equals(credentialConfig.getKeyManagerAppId())) {
             return;
         }
-        if (Constants.CERTIFY_ISO_MDL.equals(credentialConfig.getKeyManagerAppId())
-                && !VCFormats.MSO_MDOC.equals(credentialConfig.getCredentialFormat())) {
+        if (!VCFormats.MSO_MDOC.equals(credentialConfig.getCredentialFormat())) {
             throw new CertifyException(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, "The key " + Constants.CERTIFY_ISO_MDL
                     + " is the mDL Document Signer key and signs only the mso_mdoc format, not "
                     + credentialConfig.getCredentialFormat() + ".");
+        }
+        List<Map<String, Object>> qrSettings = credentialConfig.getQrSettings();
+        if (qrSettings != null && !qrSettings.isEmpty() && !StringUtils.hasText(credentialConfig.getQrSignatureAlgo())) {
+            throw new CertifyException(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, "The key " + Constants.CERTIFY_ISO_MDL
+                    + " is the mDL Document Signer key and does not sign QR codes. Set qrSignatureAlgo to sign the"
+                    + " QR code with another key.");
         }
     }
 

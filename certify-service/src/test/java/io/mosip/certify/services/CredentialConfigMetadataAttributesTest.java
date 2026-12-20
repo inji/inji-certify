@@ -794,6 +794,37 @@ public class CredentialConfigMetadataAttributesTest {
     }
 
     @Test
+    public void should_rejectMsoMdoc_when_documentSignerKeyWouldSignTheQrCode() {
+        // without qrSignatureAlgo, the QR code is signed with the credential's key
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        request.setQrSettings(List.of(Map.of("name", "Static")));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_acceptMsoMdoc_when_documentSignerKeyHasAQrSignatureAlgo() {
+        // qrSignatureAlgo signs the QR code with the first pair of its algorithm, not the Document Signer key
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        request.setQrSettings(List.of(Map.of("name", "Static")));
+        request.setQrSignatureAlgo("ES256");
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
     public void should_notCheckTheDocumentSignerKey_when_pluginModeIsVcIssuance() {
         // the VCIssuance plugin signs the credential, so Certify never uses the key
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
