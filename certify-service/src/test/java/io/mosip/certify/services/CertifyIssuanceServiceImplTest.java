@@ -1617,7 +1617,7 @@ public class CertifyIssuanceServiceImplTest {
 
         assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
         assertEquals("The QR code cannot be signed with RS256. Supported algorithms: [ES256, EdDSA].", ex.getMessage());
-        verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString(), any());
         verify(mockW3CJsonLD, never()).createCredential(anyMap(), anyString());
     }
 
@@ -1629,7 +1629,7 @@ public class CertifyIssuanceServiceImplTest {
 
         assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
         assertEquals("The QR code cannot be signed with RS256. Supported algorithms: [ES256, EdDSA].", ex.getMessage());
-        verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -1641,7 +1641,7 @@ public class CertifyIssuanceServiceImplTest {
 
             assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
             assertEquals("The QR code cannot be signed with " + algo + ". Supported algorithms: [ES256, EdDSA].", ex.getMessage());
-            verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString());
+            verify(mockW3CJsonLD, never()).signQRData(anyString(), anyString(), anyString(), anyString(), anyString(), any());
         }
     }
 
@@ -1650,9 +1650,9 @@ public class CertifyIssuanceServiceImplTest {
         ReflectionTestUtils.setField(issuanceService, "keyAliasMapper",
                 Map.of("ES256", List.of(List.of("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN"))));
         W3CJsonLD mockW3CJsonLD = prepareQrIssuance("ES256", null);
-        when(mockW3CJsonLD.signQRData("mappedData1", "ES256", "CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN", "did:example:ldp"))
+        when(mockW3CJsonLD.signQRData("mappedData1", "ES256", "CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN", "did:example:ldp", EXPECTED_X5U_BASE_URL))
                 .thenReturn("signedQR1");
-        when(pixelPass.generateQRData("signedQR1", "")).thenReturn("qrCodeData1");
+        when(pixelPass.generateQRData("signedQR1", "", CompressionType.ZLIB)).thenReturn("qrCodeData1");
         when(mockW3CJsonLD.createCredential(anyMap(), anyString())).thenReturn("{\"unsigned\":\"credential\"}");
         when(vcFormatter.getProofAlgorithm(anyString())).thenReturn("RS256");
         when(vcFormatter.getAppID(anyString())).thenReturn("testAppIdLdp");
@@ -1667,7 +1667,7 @@ public class CertifyIssuanceServiceImplTest {
         CredentialResponse<?> response = issuanceService.getCredential(request);
 
         assertNotNull(response);
-        verify(mockW3CJsonLD).signQRData("mappedData1", "ES256", "CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN", "did:example:ldp");
+        verify(mockW3CJsonLD).signQRData("mappedData1", "ES256", "CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN", "did:example:ldp", EXPECTED_X5U_BASE_URL);
     }
 
 }
