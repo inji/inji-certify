@@ -55,7 +55,11 @@ public class IacaCertificateController {
                             .filter(Objects::nonNull)
                             .filter(root -> root.getCertificateData() != null
                                     && root.getExpiryAt() != null && root.getExpiryAt().isAfter(now))
-                            .sorted(Comparator.comparing(CertificateDataResponseDto::getExpiryAt).reversed())
+                            // Newest issued first: a new root can expire before the previous one if the IACA_ROOT
+                            // validity in key_policy_def was shortened between them
+                            .sorted(Comparator.comparing(CertificateDataResponseDto::getIssuedAt,
+                                            Comparator.nullsFirst(Comparator.<LocalDateTime>naturalOrder()))
+                                    .thenComparing(CertificateDataResponseDto::getExpiryAt).reversed())
                             .map(root -> root.getCertificateData().strip() + "\n")
                             .collect(Collectors.joining());
             if (pemBundle.isEmpty()) {

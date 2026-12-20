@@ -51,9 +51,14 @@ public class IacaCertificateControllerTest {
     DpopProofValidator dpopProofValidator;
 
     private static CertificateDataResponseDto root(String pem, int daysUntilExpiry) {
+        return root(pem, null, daysUntilExpiry);
+    }
+
+    private static CertificateDataResponseDto root(String pem, Integer daysSinceIssue, int daysUntilExpiry) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         // Keymanager returns the PEM with a trailing line break
-        return new CertificateDataResponseDto(pem + "\n", null,
-                LocalDateTime.now(ZoneOffset.UTC).plusDays(daysUntilExpiry), "keyId");
+        return new CertificateDataResponseDto(pem + "\n",
+                daysSinceIssue == null ? null : now.minusDays(daysSinceIssue), now.plusDays(daysUntilExpiry), "keyId");
     }
 
     private void keymanagerHoldsRoots(CertificateDataResponseDto... roots) {
@@ -84,6 +89,16 @@ public class IacaCertificateControllerTest {
     @Test
     public void should_returnBothRootsNewestFirst_when_newRootTakesOverFromPreviousOne() throws Exception {
         keymanagerHoldsRoots(root(PREVIOUS_ROOT, 900), root(CURRENT_ROOT, 7000));
+
+        mockMvc.perform(get(CERTIFICATE_URL))
+                .andExpect(status().isOk())
+                .andExpect(content().string(CURRENT_ROOT + "\n" + PREVIOUS_ROOT + "\n"));
+    }
+
+    @Test
+    public void should_returnNewestIssuedRootFirst_when_newRootExpiresBeforePreviousOne() throws Exception {
+        // the IACA_ROOT validity was shortened, so the new root expires first
+        keymanagerHoldsRoots(root(PREVIOUS_ROOT, 3000, 4000), root(CURRENT_ROOT, 1, 1000));
 
         mockMvc.perform(get(CERTIFICATE_URL))
                 .andExpect(status().isOk())
