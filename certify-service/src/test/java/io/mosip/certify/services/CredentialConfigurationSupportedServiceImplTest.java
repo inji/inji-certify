@@ -122,6 +122,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         ReflectionTestUtils.setField(service, "credentialSigningAlgValuesSupportedMap", credentialSigningMap);
         ReflectionTestUtils.setField(service, "proofTypesSupported", proofTypes);
         ReflectionTestUtils.setField(service, "keyAliasMapper", keyAliasMapper);
+        ReflectionTestUtils.setField(service, "qrSigningAlgorithms", List.of("ES256", "EdDSA"));
         Map<String, String> authServerMapping = new HashMap<>();
         authServerMapping.put("default", "http://auth.com");
         ReflectionTestUtils.setField(service, "authorizationServerMapping", authServerMapping);
@@ -784,7 +785,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         CertifyException ex = assertThrows(CertifyException.class, () ->
                 ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
         );
-        assertEquals("The algorithm UNSUPPORTED_ALGO is not supported for QR signing. The supported values are: [EdDSA]", ex.getMessage());
+        assertEquals("The algorithm UNSUPPORTED_ALGO is not supported for QR signing. The supported values are: [ES256, EdDSA]", ex.getMessage());
     }
 
     @Test
@@ -832,6 +833,7 @@ public class CredentialConfigurationSupportedServiceImplTest {
         dto.setCredentialFormat("ldp_vc");
         dto.setVcTemplate(base64Template);
         dto.setQrSettings(List.of(Map.of("Invalid Field", "${unknownField}")));
+        dto.setSignatureAlgo("EdDSA");
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
         CertifyException ex = assertThrows(CertifyException.class, () ->
                 ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCredentialConfiguration", dto, true)
@@ -1060,6 +1062,134 @@ public class CredentialConfigurationSupportedServiceImplTest {
                 service.updateCredentialConfiguration("test-credential", credentialConfigurationDTO));
 
         assertEquals(ErrorConstants.QR_SIGNATURE_ALGO_NOT_ALLOWED, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    /** A key-alias mapper holding a key for every algorithm, so only qr-signing-algorithms can reject one. */
+    private void configureAllSigningKeys() {
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of(
+                "RS256", List.of(List.of("CERTIFY_VC_SIGN_RSA", "")),
+                "PS256", List.of(List.of("CERTIFY_VC_SIGN_RSA", "")),
+                "ES256K", List.of(List.of("CERTIFY_VC_SIGN_EC_K1", "EC_SECP256K1_SIGN")),
+                "ES256", List.of(List.of("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN")),
+                "EdDSA", List.of(List.of("CERTIFY_VC_SIGN_ED25519", "ED25519_SIGN"))));
+    }
+
+    private void validateQrConfig(String qrSignatureAlgo, String signatureAlgo) {
+        ReflectionTestUtils.invokeMethod(credentialConfigurationService, "validateCommonCredentialConfig",
+                new ArrayList<String>(), "test_template", List.of(Map.<String, Object>of("key", "value")),
+                qrSignatureAlgo, signatureAlgo);
+    }
+
+    @Test
+    public void should_rejectQrSignatureAlgo_when_notInQrSigningAlgorithms() {
+        configureAllSigningKeys();
+        for (String algo : List.of("RS256", "PS256", "ES256K")) {
+            CertifyException ex = assertThrows(CertifyException.class, () -> validateQrConfig(algo, "EdDSA"));
+            assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+            assertEquals("The algorithm " + algo + " is not supported for QR signing. The supported values are: [ES256, EdDSA]", ex.getMessage());
+        }
+    }
+
+    @Test
+    public void should_rejectSignatureAlgoFallback_when_qrSignatureAlgoNotSetAndSignatureAlgoNotAllowed() {
+        configureAllSigningKeys();
+        for (String algo : List.of("RS256", "PS256", "ES256K")) {
+            for (String qrSignatureAlgo : Arrays.asList(null, "")) {
+                CertifyException ex = assertThrows(CertifyException.class, () -> validateQrConfig(qrSignatureAlgo, algo));
+                assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+                assertEquals("The QR is signed with signatureAlgo " + algo + " when qrSignatureAlgo is not set, and " + algo
+                        + " is not supported for QR signing. Set qrSignatureAlgo to one of: [ES256, EdDSA]", ex.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void should_rejectQrConfig_when_bothQrSignatureAlgoAndSignatureAlgoBlank() {
+        configureAllSigningKeys();
+        for (String qrSignatureAlgo : Arrays.asList(null, "", " ")) {
+            for (String signatureAlgo : Arrays.asList(null, "", " ")) {
+                CertifyException ex = assertThrows(CertifyException.class, () -> validateQrConfig(qrSignatureAlgo, signatureAlgo));
+                assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+                assertEquals("Set signatureAlgo to an allowed QR signing algorithm, or provide both signatureAlgo and an allowed qrSignatureAlgo. Supported QR algorithms: [ES256, EdDSA]", ex.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void should_notSave_when_qrSettingsSetWithNoAlgorithms_onAdd() {
+        configureAllSigningKeys();
+        credentialConfigurationDTO.setSignatureAlgo(null);
+        credentialConfigurationDTO.setQrSignatureAlgo(null);
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                credentialConfigurationService.addCredentialConfiguration(credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_allowQrConfig_when_algorithmInQrSigningAlgorithms() {
+        configureAllSigningKeys();
+        for (String algo : List.of("ES256", "EdDSA")) {
+            validateQrConfig(algo, algo);
+            validateQrConfig(null, algo);
+            // an allowed qrSignatureAlgo overrides an RSA signatureAlgo for the QR
+            validateQrConfig(algo, "RS256");
+        }
+    }
+
+    @Test
+    public void should_rejectQrSignatureAlgo_when_allowedButNoSigningKey() {
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper",
+                Map.of("EdDSA", List.of(List.of("TEST2019", "TEST2019-REF"))));
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> validateQrConfig("ES256", "EdDSA"));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        assertEquals("No signing key is configured for the QR signing algorithm ES256 in mosip.certify.signature-algo.key-alias-mapper.", ex.getMessage());
+    }
+
+    @Test
+    public void should_followQrSigningAlgorithmsProperty_when_overridden() {
+        configureAllSigningKeys();
+        ReflectionTestUtils.setField(credentialConfigurationService, "qrSigningAlgorithms", List.of("EdDSA"));
+
+        CertifyException ex = assertThrows(CertifyException.class, () -> validateQrConfig("ES256", "EdDSA"));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        assertEquals("The algorithm ES256 is not supported for QR signing. The supported values are: [EdDSA]", ex.getMessage());
+    }
+
+    @Test
+    public void should_notSave_when_qrSettingsSetWithRsaSignatureAlgo_onAdd() {
+        configureAllSigningKeys();
+        credentialConfigurationDTO.setSignatureCryptoSuite("RsaSignature2018");
+        credentialConfigurationDTO.setSignatureAlgo("RS256");
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                credentialConfigurationService.addCredentialConfiguration(credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_notSave_when_qrSignatureAlgoRs256_onUpdate() {
+        CredentialConfigurationServiceImpl service = serviceWithRealMapper();
+        credentialConfig.setClaims(new HashMap<>(credentialConfig.getClaims()));
+        credentialConfigurationDTO.setSignatureAlgo("EdDSA");
+        credentialConfigurationDTO.setQrSettings(List.of(Map.of("key", "value")));
+        credentialConfigurationDTO.setQrSignatureAlgo("RS256");
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-credential")).thenReturn(Optional.of(credentialConfig));
+
+        CertifyException ex = assertThrows(CertifyException.class, () ->
+                service.updateCredentialConfiguration("test-credential", credentialConfigurationDTO));
+
+        assertEquals(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, ex.getErrorCode());
         verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 }

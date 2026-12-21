@@ -125,6 +125,9 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
 
     private CompressionType qrCompressionType;
 
+    @Value("${mosip.certify.claim169.qr-signing-algorithms:" + Constants.DEFAULT_CLAIM169_QR_SIGNING_ALGORITHMS + "}")
+    private List<String> qrSigningAlgorithms;
+
     private final VelocityEnvConfig velocityEnvConfig;
 
     public CertifyIssuanceServiceImpl(ParsedAccessToken parsedAccessToken,
@@ -458,12 +461,21 @@ public class CertifyIssuanceServiceImpl implements VCIssuanceService {
             String qrSignatureAlgo = vcFormatter.getQRSignatureAlgo(templateName);
             String qrSignAppId = vcFormatter.getAppID(templateName);
             String qrSignRefId = vcFormatter.getRefID(templateName);
-
-            // Override with QR specific signers if available
-            if(qrSignatureAlgo == null || qrSignatureAlgo.isEmpty()) {
+            boolean hasQrSpecificAlgo = StringUtils.isNotBlank(qrSignatureAlgo);
+            if (!hasQrSpecificAlgo) {
                 log.warn("No QR specific signature algorithm configured for template: {}. Falling back to default signature algorithm.", templateName);
                 qrSignatureAlgo = vcFormatter.getProofAlgorithm(templateName);
-            } else {
+            }
+            // A configuration saved before qr-signing-algorithms was enforced may still name another algorithm
+            if (!qrSigningAlgorithms.contains(qrSignatureAlgo)) {
+                log.error("Credential configuration {} signs its QR with {}, which is not in "
+                        + "mosip.certify.claim169.qr-signing-algorithms {}", templateName, qrSignatureAlgo, qrSigningAlgorithms);
+                throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM,
+                        "The QR code cannot be signed with " + qrSignatureAlgo + ". Supported algorithms: " + qrSigningAlgorithms + ".");
+            }
+
+            // Override with QR specific signers if available
+            if (hasQrSpecificAlgo) {
                 log.info("Using QR specific signature algorithm: {} for template: {}", qrSignatureAlgo, templateName);
                 List<List<String>> qrSignerKeysList = keyAliasMapper.get(qrSignatureAlgo);
                 if (qrSignerKeysList == null || qrSignerKeysList.isEmpty()) {
