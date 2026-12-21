@@ -4,6 +4,7 @@ import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.ResponseWrapper;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.util.CommonUtil;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
 import io.mosip.kernel.core.http.RequestWrapper;
 import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
@@ -42,13 +43,16 @@ public class IacaKeyController {
 
     private final KeymanagerService keymanagerService;
     private final CacheManager cacheManager;
+    private final IacaRootMonitor iacaRootMonitor;
 
     @Value("${mosip.certify.mdoc.iaca.revoke-key-scope:revoke_iaca_key}")
     private String revokeKeyScope;
 
-    public IacaKeyController(KeymanagerService keymanagerService, CacheManager cacheManager) {
+    public IacaKeyController(KeymanagerService keymanagerService, CacheManager cacheManager,
+                             IacaRootMonitor iacaRootMonitor) {
         this.keymanagerService = keymanagerService;
         this.cacheManager = cacheManager;
+        this.iacaRootMonitor = iacaRootMonitor;
     }
 
     /**
@@ -79,6 +83,11 @@ public class IacaKeyController {
             throw new CertifyException(ErrorConstants.IACA_KEY_REVOCATION_FAILED, "The key could not be revoked", e);
         }
         evictCertificateCaches();
+        if (Boolean.TRUE.equals(request.getAutoGenNewKey())) {
+            // The replacement of the root is a new root. So is the root keymanager generates to issue the
+            // replacement of a Document Signer key when no root is current.
+            iacaRootMonitor.warnAboutNewRoots("by a key revocation with autoGenNewKey");
+        }
         responseWrapper.setResponseTime(CommonUtil.getUTCDateTime());
         return responseWrapper;
     }

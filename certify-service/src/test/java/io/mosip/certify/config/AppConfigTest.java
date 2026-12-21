@@ -5,10 +5,10 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
-import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.exception.KeymanagerServiceException;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,7 +47,7 @@ class AppConfigTest {
     @BeforeEach
     void setUp() {
         keymanagerService = mock(KeymanagerService.class);
-        appConfig = new AppConfig(keymanagerService);
+        appConfig = new AppConfig(keymanagerService, new IacaRootMonitor(keymanagerService));
         ReflectionTestUtils.setField(appConfig, "cacheSecretKeyRefId", "TRANSACTION_CACHE");
         ReflectionTestUtils.setField(appConfig, "pluginMode", "DataProvider");
     }
@@ -93,25 +92,23 @@ class AppConfigTest {
     @Test
     void should_warnAboutNewIacaRoot_when_noRootExistedBefore() throws Exception {
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
-        iacaRootsBefore();
-        iacaRootIs(NEW_ROOT);
+        iacaRoots(new String[] {}, new String[] {NEW_ROOT});
 
         List<String> warnings = warningsOfRun();
 
-        assertEquals(1, warnings.stream().filter(w -> w.contains(NEW_ROOT_WARNING)).count());
-        assertFalse(warnings.get(0).contains("in place of the previous one"));
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains(NEW_ROOT_WARNING + " at startup, valid until 2046-12-13T07:37:44"));
     }
 
     @Test
     void should_warnAboutNewIacaRoot_when_rootReplacesPreviousOne() throws Exception {
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
-        iacaRootsBefore(OLD_ROOT);
-        iacaRootIs(NEW_ROOT);
+        iacaRoots(new String[] {OLD_ROOT}, new String[] {OLD_ROOT, NEW_ROOT});
 
         List<String> warnings = warningsOfRun();
 
         assertEquals(1, warnings.size());
-        assertTrue(warnings.get(0).contains(NEW_ROOT_WARNING + " in place of the previous one"));
+        assertTrue(warnings.get(0).contains(NEW_ROOT_WARNING + " at startup in place of the previous one"));
         assertTrue(warnings.get(0).contains("2046-12-13T07:37:44"));
     }
 
@@ -119,8 +116,7 @@ class AppConfigTest {
     void should_notWarnAboutNewIacaRoot_when_currentRootIsKept() throws Exception {
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
         // Keymanager formats the same certificate with different line breaks in the two responses
-        iacaRootsBefore(OLD_ROOT.replace("\n", "\r\n"));
-        iacaRootIs(OLD_ROOT);
+        iacaRoots(new String[] {OLD_ROOT.replace("\n", "\r\n")}, new String[] {OLD_ROOT});
 
         assertTrue(warningsOfRun().isEmpty());
     }
@@ -130,41 +126,46 @@ class AppConfigTest {
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
         when(keymanagerService.getAllCertificates(eq(Constants.IACA_ROOT), any()))
                 .thenThrow(new IllegalStateException("keystore entry missing"));
-        iacaRootIs(NEW_ROOT);
 
         List<String> warnings = warningsOfRun();
 
         verify(keymanagerService, times(2)).generateIACAKey(eq("certificate"), any());
         assertTrue(warnings.stream().noneMatch(w -> w.contains(NEW_ROOT_WARNING)));
-        assertEquals(1, warnings.size());
     }
 
-    private void iacaRootsBefore(String... certificates) {
-        CertificateDataResponseDto[] roots = Arrays.stream(certificates)
-                .map(c -> new CertificateDataResponseDto(c, null, null, "keyId"))
-                .toArray(CertificateDataResponseDto[]::new);
+    @Test
+    void should_recordTheIacaRootsWithoutGeneratingThem_when_flagIsOff() throws Exception {
+        iacaRoots(new String[] {OLD_ROOT});
+
+        assertTrue(warningsOfRun().isEmpty());
+
+        // A root generated later, during mDL issuance, is reported against these
+        verify(keymanagerService, times(1)).getAllCertificates(Constants.IACA_ROOT, Optional.empty());
+        verify(keymanagerService, never()).generateIACAKey(any(), any());
+    }
+
+    /** The IACA roots keymanager holds at each read: before the startup generation, then after it. */
+    private void iacaRoots(String[]... certificatesPerRead) {
+        AllCertificatesDataResponseDto[] reads = Arrays.stream(certificatesPerRead)
+                .map(certificates -> new AllCertificatesDataResponseDto(Arrays.stream(certificates)
+                        .map(c -> new CertificateDataResponseDto(c, null,
+                                LocalDateTime.parse("2046-12-13T07:37:44"), "keyId"))
+                        .toArray(CertificateDataResponseDto[]::new)))
+                .toArray(AllCertificatesDataResponseDto[]::new);
         when(keymanagerService.getAllCertificates(Constants.IACA_ROOT, Optional.empty()))
-                .thenReturn(new AllCertificatesDataResponseDto(roots));
-    }
-
-    private void iacaRootIs(String certificate) {
-        KeyPairGenerateResponseDto root = new KeyPairGenerateResponseDto();
-        root.setCertificate(certificate);
-        root.setExpiryAt(LocalDateTime.parse("2046-12-13T07:37:44"));
-        when(keymanagerService.generateIACAKey(eq("certificate"),
-                argThat(request -> request != null && Constants.IACA_ROOT.equals(request.getApplicationId()))))
-                .thenReturn(root);
+                .thenReturn(reads[0], Arrays.copyOfRange(reads, 1, reads.length));
     }
 
     private List<String> warningsOfRun() throws Exception {
-        Logger logger = (Logger) LoggerFactory.getLogger(AppConfig.class);
+        List<Logger> loggers = List.of((Logger) LoggerFactory.getLogger(AppConfig.class),
+                (Logger) LoggerFactory.getLogger(IacaRootMonitor.class));
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
-        logger.addAppender(appender);
+        loggers.forEach(logger -> logger.addAppender(appender));
         try {
             appConfig.run(null);
         } finally {
-            logger.detachAppender(appender);
+            loggers.forEach(logger -> logger.detachAppender(appender));
         }
         return appender.list.stream()
                 .filter(event -> event.getLevel() == Level.WARN)
@@ -201,7 +202,7 @@ class AppConfigTest {
     @Test
     void should_stopStartupNamingTheDocumentSignerKey_when_onlyTheDocumentSignerKeyFails() {
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
-        iacaRootIs(OLD_ROOT);
+        iacaRoots(new String[] {OLD_ROOT});
         when(keymanagerService.generateIACAKey(eq("certificate"),
                 argThat(request -> request != null && Constants.CERTIFY_ISO_MDL.equals(request.getApplicationId()))))
                 .thenThrow(new KeymanagerServiceException("KER-KMS-003", "No unique alias is found"));

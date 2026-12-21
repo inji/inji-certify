@@ -21,21 +21,14 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.module.afterburner.AfterburnerModule;
 
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
 import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
-import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
-import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.SymmetricKeyGenerateRequestDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
-
-import java.util.Arrays;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Configuration
 @EnableJpaRepositories(basePackages = {
@@ -59,6 +52,8 @@ public class AppConfig implements ApplicationRunner {
 
     private final KeymanagerService keymanagerService;
 
+    private final IacaRootMonitor iacaRootMonitor;
+
     @Value("${mosip.certify.cache.security.secretkey.reference-id}")
     private String cacheSecretKeyRefId;
 
@@ -68,8 +63,9 @@ public class AppConfig implements ApplicationRunner {
     @Value("${mosip.certify.mdoc.iaca.enabled:false}")
     private boolean mdocIacaEnabled;
 
-    public AppConfig(KeymanagerService keymanagerService) {
+    public AppConfig(KeymanagerService keymanagerService, IacaRootMonitor iacaRootMonitor) {
         this.keymanagerService = keymanagerService;
+        this.iacaRootMonitor = iacaRootMonitor;
     }
 
     @Bean
@@ -167,6 +163,9 @@ public class AppConfig implements ApplicationRunner {
             ecR1Req.setReferenceId(Constants.EC_SECP256R1_SIGN);
             keymanagerService.generateECSignKey("certificate", ecR1Req);
 
+            // Also with the flag off: keymanager still generates a root during mDL issuance when an earlier one
+            // exists but none is current, and IacaRootMonitor reports a root only against the ones seen before
+            iacaRootMonitor.recordCurrentRoots();
             if (mdocIacaEnabled) {
                 initIacaKeys();
             }
@@ -183,14 +182,15 @@ public class AppConfig implements ApplicationRunner {
     private void initIacaKeys() {
         // The IACA root issues the DS certificate, so it must exist first
         log.info("===================== IACA_ROOT KEY CHECK ========================");
-        Set<String> rootsBefore = iacaRootCertificates();
         KeyPairGenerateRequestDto iacaRootReq = new KeyPairGenerateRequestDto();
         iacaRootReq.setApplicationId(Constants.IACA_ROOT);
         iacaRootReq.setReferenceId(Constants.EMPTY_REF_ID);
         // force=true would replace the key on every restart
         iacaRootReq.setForce(false);
-        KeyPairGenerateResponseDto iacaRoot = generateIacaKey(iacaRootReq);
-        warnIfNewIacaRoot(rootsBefore, iacaRoot);
+        generateIacaKey(iacaRootReq);
+        // Keymanager returns the current root when there is one, and generates a root otherwise, also when the
+        // previous root has reached its pre-expiry period
+        iacaRootMonitor.warnAboutNewRoots("at startup");
         log.info("===================== IACA_ROOT KEY SETUP COMPLETED ========================");
 
         log.info("===================== CERTIFY_ISO_MDL KEY CHECK ========================");
@@ -233,45 +233,5 @@ public class AppConfig implements ApplicationRunner {
             return "Keymanager does not accept this application id and reference id as an IACA root or Document Signer key.";
         }
         return "To start without the IACA keys, set mosip.certify.mdoc.iaca.enabled=false.";
-    }
-
-    /**
-     * The IACA root certificates keymanager already holds, current or not. Null when they cannot be read:
-     * the lookup only feeds a log message, so it must not stop the startup.
-     */
-    private Set<String> iacaRootCertificates() {
-        try {
-            AllCertificatesDataResponseDto roots = keymanagerService.getAllCertificates(Constants.IACA_ROOT, Optional.empty());
-            if (roots == null || roots.getAllCertificates() == null) {
-                return Set.of();
-            }
-            return Arrays.stream(roots.getAllCertificates())
-                    .filter(Objects::nonNull)
-                    .map(CertificateDataResponseDto::getCertificateData)
-                    .filter(Objects::nonNull)
-                    .map(AppConfig::withoutWhitespace)
-                    .collect(Collectors.toSet());
-        } catch (RuntimeException e) {
-            log.warn("Could not read the existing IACA root certificates, so a newly generated IACA root will not be reported", e);
-            return null;
-        }
-    }
-
-    /**
-     * Keymanager returns the current IACA root when there is one and generates a root otherwise, also when the
-     * previous root has reached its pre-expiry period. Verifiers trust a root only once they are given it.
-     */
-    private void warnIfNewIacaRoot(Set<String> rootsBefore, KeyPairGenerateResponseDto iacaRoot) {
-        if (rootsBefore == null || iacaRoot == null || iacaRoot.getCertificate() == null
-                || rootsBefore.contains(withoutWhitespace(iacaRoot.getCertificate()))) {
-            return;
-        }
-        log.warn("A new IACA root certificate was generated{}, valid until {} UTC. Give it to the verifiers as their trust anchor: "
-                        + "an mDL signed with a Document Signer key that this root issued does not verify against an earlier root.",
-                rootsBefore.isEmpty() ? "" : " in place of the previous one", iacaRoot.getExpiryAt());
-    }
-
-    private static String withoutWhitespace(String pem) {
-        return pem.replaceAll("\\s", "");
     }
 }

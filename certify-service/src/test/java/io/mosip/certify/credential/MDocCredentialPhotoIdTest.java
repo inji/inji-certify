@@ -11,6 +11,7 @@ import co.nstant.in.cbor.model.UnicodeString;
 import co.nstant.in.cbor.model.UnsignedInteger;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.mosip.certify.api.dto.VCResult;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.certify.config.MDocConfig;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
@@ -93,7 +94,8 @@ public class MDocCredentialPhotoIdTest {
     @Before
     public void setUp() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
-        MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService);
+        MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService,
+                mock(IacaRootMonitor.class));
         mDocCredential = new MDocCredential(vcFormatter, mock(SignatureService.class), coseSignatureService, keymanagerService, objectMapper, processor);
 
         issuerKey = p256KeyPair();

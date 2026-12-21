@@ -2,6 +2,7 @@ package io.mosip.certify.controller;
 
 import io.mosip.certify.core.dto.ParsedAccessToken;
 import io.mosip.certify.dpop.DpopProofValidator;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import io.mosip.kernel.keymanagerservice.dto.RevokeIACAKeyRequestDto;
 import io.mosip.kernel.keymanagerservice.dto.RevokeIACAKeyResponseDto;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -55,6 +57,9 @@ public class IacaKeyControllerTest {
 
     @MockBean
     private CacheManager cacheManager;
+
+    @MockBean
+    private IacaRootMonitor iacaRootMonitor;
 
     // AccessTokenValidationFilter is a @Component, so the web slice builds it
     // and every collaborator it autowires has to exist here too.
@@ -99,6 +104,43 @@ public class IacaKeyControllerTest {
         assertEquals("EC_SECP256R1_SIGN", request.getValue().getReferenceId());
         assertEquals("KEY_COMPROMISE", request.getValue().getReasonCode());
         assertEquals(Boolean.TRUE, request.getValue().getAutoGenNewKey());
+    }
+
+    @Test
+    public void should_checkForANewIacaRoot_when_keyIsRevokedWithAutoGenNewKey() throws Exception {
+        authenticateWithScopes("SCOPE_revoke_iaca_key");
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
+
+        revoke("""
+                {"request": {"applicationId": "IACA_ROOT", "referenceId": "",
+                             "reasonCode": "SUPERSEDED", "autoGenNewKey": true}}""")
+                .andExpect(status().isOk());
+
+        verify(iacaRootMonitor).warnAboutNewRoots("by a key revocation with autoGenNewKey");
+    }
+
+    @Test
+    public void should_notCheckForANewIacaRoot_when_keyIsRevokedWithoutAutoGenNewKey() throws Exception {
+        authenticateWithScopes("SCOPE_revoke_iaca_key");
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
+
+        revoke("""
+                {"request": {"applicationId": "IACA_ROOT", "referenceId": "",
+                             "reasonCode": "SUPERSEDED", "autoGenNewKey": false}}""")
+                .andExpect(status().isOk());
+
+        verifyNoInteractions(iacaRootMonitor);
+    }
+
+    @Test
+    public void should_notCheckForANewIacaRoot_when_revocationFails() throws Exception {
+        authenticateWithScopes("SCOPE_revoke_iaca_key");
+        when(keymanagerService.revokeIACAKey(any()))
+                .thenThrow(new KeymanagerServiceException("KER-KMS-003", "No unique alias is found"));
+
+        revoke(REVOKE_DS_KEY).andExpect(status().isOk());
+
+        verifyNoInteractions(iacaRootMonitor);
     }
 
     @Test
