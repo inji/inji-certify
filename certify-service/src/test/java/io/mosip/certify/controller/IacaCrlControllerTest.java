@@ -84,10 +84,21 @@ public class IacaCrlControllerTest {
     }
 
     @Test
-    public void should_returnServerError_when_keymanagerFails() throws Exception {
+    public void should_returnServiceUnavailable_when_noIacaRootIsCurrent() throws Exception {
         when(keymanagerService.getIACACrl()).thenThrow(new NoUniqueAliasException(
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode(),
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorMessage()));
+
+        mockMvc.perform(get(CRL_URL))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().bytes(new byte[0]));
+    }
+
+    @Test
+    public void should_returnServerError_when_keymanagerFails() throws Exception {
+        when(keymanagerService.getIACACrl()).thenThrow(new KeymanagerServiceException(
+                KeymanagerErrorConstant.INVALID_REQUEST.getErrorCode(),
+                KeymanagerErrorConstant.INVALID_REQUEST.getErrorMessage()));
 
         mockMvc.perform(get(CRL_URL))
                 .andExpect(status().isInternalServerError())

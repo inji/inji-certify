@@ -54,6 +54,12 @@ public class IacaCrlController {
                 log.warn("IACA CRL requested, but no IACA root key is generated");
                 return ResponseEntity.notFound().build();
             }
+            if (KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode().equals(e.getErrorCode())) {
+                // No IACA root is current: it was revoked without a replacement, or it reached its pre-expiry period.
+                // The next root generation (at startup, or with the next Document Signer key) brings the CRL back.
+                log.warn("IACA CRL requested, but keymanager finds no single current IACA root: {}", e.getErrorCode());
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            }
             log.error("Failed to get the IACA CRL from keymanager: {}", e.getErrorCode(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } catch (RuntimeException e) {

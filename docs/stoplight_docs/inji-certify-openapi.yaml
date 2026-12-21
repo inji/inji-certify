@@ -1399,6 +1399,8 @@ paths:
           description: No IACA root key is generated (mosip.certify.mdoc.iaca.enabled is false)
         '500':
           description: Keymanager could not build the CRL
+        '503':
+          description: 'No IACA root is current: it was revoked without autoGenNewKey, or it reached its pre-expiry period. The CRL is back once the next root is generated, at startup or with the next Document Signer key.'
       servers:
         - url: 'http://localhost:8090/v1/certify'
           description: Generated server url

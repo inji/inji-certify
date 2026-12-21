@@ -272,9 +272,10 @@ The endpoint serves the CRL of the current IACA root only, since keymanager's `g
 
 | Response | When |
 |---|---|
-| `200` with the CRL | An IACA root exists. Keymanager issues a new CRL when the stored one is within `mosip.kernel.keymanager.iaca.crl.refresh-before-hours` of its `nextUpdate`, or a key was revoked since. |
+| `200` with the CRL | An IACA root is current. Keymanager issues a new CRL when the stored one is within `mosip.kernel.keymanager.iaca.crl.refresh-before-hours` of its `nextUpdate`, or a key was revoked since. |
 | `404`, no body | No IACA root was ever generated (`mosip.certify.mdoc.iaca.enabled` is `false`). |
 | `500`, no body | Keymanager could not build the CRL, for example `mosip.kernel.keymanager.iaca.crl.validity-days` is not between 1 and 90. |
+| `503`, no body | No IACA root is current: it was revoked without `autoGenNewKey`, or it reached its pre-expiry period. The CRL is back once keymanager generates the next root, at startup or with the next Document Signer key. |
 
 `mosip.kernel.keymanager.iaca.crl-distribution-url` now defaults to this endpoint: `${mosip.certify.domain.url}${server.servlet.path}/crl/iaca.crl`. Behind a gateway that exposes the endpoint under another URL, set that public URL instead.
 
