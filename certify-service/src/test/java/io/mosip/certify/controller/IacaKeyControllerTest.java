@@ -198,6 +198,18 @@ public class IacaKeyControllerTest {
     }
 
     @Test
+    public void should_returnIacaKeyNotFound_when_noKeyWasEverGenerated() throws Exception {
+        authenticateWithScopes("SCOPE_revoke_iaca_key");
+        when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
+                KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode(),
+                KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorMessage()));
+
+        revoke(REVOKE_DS_KEY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_not_found"));
+    }
+
+    @Test
     public void should_returnIacaKeyNotFound_when_thereIsNoSingleCurrentKey() throws Exception {
         authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new NoUniqueAliasException(

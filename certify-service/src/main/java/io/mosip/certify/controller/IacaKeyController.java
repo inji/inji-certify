@@ -5,9 +5,9 @@ import io.mosip.certify.core.dto.ResponseWrapper;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.util.CommonUtil;
 import io.mosip.certify.services.IacaRootMonitor;
+import io.mosip.certify.utils.KeymanagerError;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
 import io.mosip.kernel.core.http.RequestWrapper;
-import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import io.mosip.kernel.keymanagerservice.dto.RevokeIACAKeyRequestDto;
 import io.mosip.kernel.keymanagerservice.dto.RevokeIACAKeyResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
@@ -75,7 +75,7 @@ public class IacaKeyController {
             responseWrapper.setResponse(keymanagerService.revokeIACAKey(request));
         } catch (BaseUncheckedException e) {
             log.error("IACA key revocation failed: {}", e.getErrorCode(), e);
-            throw new CertifyException(toCertifyErrorCode(e.getErrorCode()), e.getErrorText(), e);
+            throw new CertifyException(toCertifyErrorCode(KeymanagerError.of(e)), e.getErrorText(), e);
         } catch (RuntimeException e) {
             // For example a database error inside keymanager: keep its detail in the log, out of the response
             log.error("IACA key revocation failed", e);
@@ -127,20 +127,20 @@ public class IacaKeyController {
         }
     }
 
-    private static String toCertifyErrorCode(String keymanagerErrorCode) {
-        if (KeymanagerErrorConstant.REFERENCE_ID_NOT_SUPPORTED.getErrorCode().equals(keymanagerErrorCode)) {
-            // The pair is not the IACA root or a DS key
-            return ErrorConstants.INVALID_IACA_KEY;
-        }
-        if (KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode().equals(keymanagerErrorCode)
-                || KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode().equals(keymanagerErrorCode)) {
+    private static String toCertifyErrorCode(KeymanagerError error) {
+        if (error.isNoCurrentKey()) {
             // There is not exactly one current key to revoke
             return ErrorConstants.IACA_KEY_NOT_FOUND;
         }
-        if (KeymanagerErrorConstant.INVALID_REQUEST.getErrorCode().equals(keymanagerErrorCode)) {
-            // For example an unknown reasonCode
-            return ErrorConstants.INVALID_REQUEST;
+        switch (error) {
+            case UNSUPPORTED_KEY:
+                // The pair is not the IACA root or a DS key
+                return ErrorConstants.INVALID_IACA_KEY;
+            case INVALID_REQUEST:
+                // For example an unknown reasonCode
+                return ErrorConstants.INVALID_REQUEST;
+            default:
+                return ErrorConstants.IACA_KEY_REVOCATION_FAILED;
         }
-        return ErrorConstants.IACA_KEY_REVOCATION_FAILED;
     }
 }

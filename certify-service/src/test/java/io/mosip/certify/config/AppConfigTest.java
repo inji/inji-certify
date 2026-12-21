@@ -188,6 +188,43 @@ class AppConfigTest {
     }
 
     @Test
+    void should_stopStartupNamingTheMissingRoot_when_documentSignerKeyHasNoCurrentRoot() {
+        ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
+        iacaRoots(new String[] {OLD_ROOT});
+        when(keymanagerService.generateIACAKey(eq("certificate"),
+                argThat(request -> request != null && Constants.CERTIFY_ISO_MDL.equals(request.getApplicationId()))))
+                .thenThrow(new KeymanagerServiceException("KER-KMS-012", "Key generation process is not completed"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> appConfig.run(null));
+
+        assertTrue(failure.getMessage().startsWith("The CERTIFY_ISO_MDL key could not be generated (KER-KMS-012, "));
+        assertTrue(failure.getMessage().contains("no current IACA root"));
+    }
+
+    @Test
+    void should_stopStartupNamingTheUnsupportedKey_when_keymanagerRejectsThePair() {
+        ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
+        when(keymanagerService.generateIACAKey(eq("certificate"), any())).thenThrow(
+                new KeymanagerServiceException("KER-KMS-010", "Reference Id not supported for the provided application Id"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> appConfig.run(null));
+
+        assertTrue(failure.getMessage().contains("does not accept this application id and reference id"));
+    }
+
+    @Test
+    void should_stopStartupNamingTheFlag_when_keymanagerFailsWithAnotherCode() {
+        ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
+        when(keymanagerService.generateIACAKey(eq("certificate"), any())).thenThrow(
+                new KeymanagerServiceException("KER-KMS-500", "HSM is down"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> appConfig.run(null));
+
+        assertTrue(failure.getMessage().startsWith("The IACA_ROOT key could not be generated (KER-KMS-500, "));
+        assertTrue(failure.getMessage().contains("set mosip.certify.mdoc.iaca.enabled=false"));
+    }
+
+    @Test
     void should_stopStartupNamingTheIacaProperties_when_iacaConfigurationIsIncomplete() {
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
         when(keymanagerService.generateIACAKey(eq("certificate"), any())).thenThrow(

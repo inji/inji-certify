@@ -1,7 +1,7 @@
 package io.mosip.certify.controller;
 
+import io.mosip.certify.utils.KeymanagerError;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
-import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import io.mosip.kernel.keymanagerservice.dto.IACACrlResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
@@ -49,16 +49,19 @@ public class IacaCrlController {
             // The Content-Type is set here, not with produces, so every Accept value gets the CRL
             return ResponseEntity.ok().contentType(APPLICATION_PKIX_CRL).body(der);
         } catch (BaseUncheckedException e) {
-            if (KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode().equals(e.getErrorCode())) {
-                // No IACA root was ever generated (mosip.certify.mdoc.iaca.enabled is off): there is no CRL
-                log.warn("IACA CRL requested, but no IACA root key is generated");
-                return ResponseEntity.notFound().build();
-            }
-            if (KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode().equals(e.getErrorCode())) {
-                // No IACA root is current: it was revoked without a replacement, or it reached its pre-expiry period.
-                // The next root generation (at startup, or with the next Document Signer key) brings the CRL back.
-                log.warn("IACA CRL requested, but keymanager finds no single current IACA root: {}", e.getErrorCode());
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            switch (KeymanagerError.of(e)) {
+                case NO_KEY_GENERATED:
+                    // No IACA root was ever generated (mosip.certify.mdoc.iaca.enabled is off): there is no CRL
+                    log.warn("IACA CRL requested, but no IACA root key is generated");
+                    return ResponseEntity.notFound().build();
+                case NO_SINGLE_CURRENT_KEY:
+                    // No IACA root is current: it was revoked without a replacement, or it reached its pre-expiry
+                    // period. The next root generation (at startup, or with the next Document Signer key) brings the
+                    // CRL back.
+                    log.warn("IACA CRL requested, but keymanager finds no single current IACA root: {}", e.getErrorCode());
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                default:
+                    break;
             }
             log.error("Failed to get the IACA CRL from keymanager: {}", e.getErrorCode(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();

@@ -22,8 +22,8 @@ import com.fasterxml.jackson.module.afterburner.AfterburnerModule;
 
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.services.IacaRootMonitor;
+import io.mosip.certify.utils.KeymanagerError;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
-import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.SymmetricKeyGenerateRequestDto;
@@ -210,28 +210,28 @@ public class AppConfig implements ApplicationRunner {
             return keymanagerService.generateIACAKey("certificate", request);
         } catch (BaseUncheckedException e) {
             throw new IllegalStateException("The " + request.getApplicationId() + " key could not be generated ("
-                    + e.getErrorCode() + ", " + e.getErrorText() + "). " + iacaKeyGenerationHint(e.getErrorCode()), e);
+                    + e.getErrorCode() + ", " + e.getErrorText() + "). " + iacaKeyGenerationHint(KeymanagerError.of(e)), e);
         }
     }
 
-    private static String iacaKeyGenerationHint(String keymanagerErrorCode) {
-        if (KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorCode().equals(keymanagerErrorCode)) {
-            return "The key_policy_def table has no row for this application id: apply the database upgrade script, "
-                    + "which adds the IACA_ROOT and CERTIFY_ISO_MDL key policies.";
+    private static String iacaKeyGenerationHint(KeymanagerError error) {
+        switch (error) {
+            case NO_KEY_POLICY:
+                return "The key_policy_def table has no row for this application id: apply the database upgrade "
+                        + "script, which adds the IACA_ROOT and CERTIFY_ISO_MDL key policies.";
+            case INVALID_REQUEST:
+                return "Set the mosip.kernel.keymanager.iaca.* properties: the issuer contact, the CRL URL and the "
+                        + "common names are required, and crl.validity-days must be between 1 and 90.";
+            // Generating a key with none current creates one, so here the code means more than one current key
+            case NO_SINGLE_CURRENT_KEY:
+                return "The key_alias table holds more than one current key for this application id.";
+            case NO_KEY_GENERATED:
+                return "There is no current IACA root to issue the Document Signer certificate.";
+            case UNSUPPORTED_KEY:
+                return "Keymanager does not accept this application id and reference id as an IACA root or Document "
+                        + "Signer key.";
+            default:
+                return "To start without the IACA keys, set mosip.certify.mdoc.iaca.enabled=false.";
         }
-        if (KeymanagerErrorConstant.INVALID_REQUEST.getErrorCode().equals(keymanagerErrorCode)) {
-            return "Set the mosip.kernel.keymanager.iaca.* properties: the issuer contact, the CRL URL and the common "
-                    + "names are required, and crl.validity-days must be between 1 and 90.";
-        }
-        if (KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode().equals(keymanagerErrorCode)) {
-            return "The key_alias table holds more than one current key for this application id.";
-        }
-        if (KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode().equals(keymanagerErrorCode)) {
-            return "There is no current IACA root to issue the Document Signer certificate.";
-        }
-        if (KeymanagerErrorConstant.REFERENCE_ID_NOT_SUPPORTED.getErrorCode().equals(keymanagerErrorCode)) {
-            return "Keymanager does not accept this application id and reference id as an IACA root or Document Signer key.";
-        }
-        return "To start without the IACA keys, set mosip.certify.mdoc.iaca.enabled=false.";
     }
 }

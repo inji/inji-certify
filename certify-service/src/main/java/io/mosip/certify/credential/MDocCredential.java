@@ -7,9 +7,9 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.utils.KeymanagerError;
 import io.mosip.certify.utils.MDocProcessor;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
-import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -62,7 +62,7 @@ public class MDocCredential extends Credential {
             // Keep the specific error code, e.g. mdoc_template_processing_failed for a rejected template.
             throw e;
         } catch (BaseUncheckedException e) {
-            if (isNoCurrentKey(e.getErrorCode())) {
+            if (KeymanagerError.of(e).isNoCurrentKey()) {
                 // The key names stay in the log: the response goes to a wallet
                 log.error("The signing key {} / {} of the mdoc configuration {} has no current key ({}). For the mDL "
                                 + "Document Signer key, check that mosip.certify.mdoc.iaca.enabled is true and that the key "
@@ -78,15 +78,6 @@ public class MDocCredential extends Credential {
             log.error("Error creating mDoc credential: {}", e.getMessage(), e);
             throw new CertifyException("MDOC_CREATION_FAILED", "Failed to create mDoc credential", e);
         }
-    }
-
-    /**
-     * Keymanager answers KER-KMS-012 when no key was ever generated for the pair, and KER-KMS-003 when there is not
-     * exactly one current key.
-     */
-    private static boolean isNoCurrentKey(String keymanagerErrorCode) {
-        return KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode().equals(keymanagerErrorCode)
-                || KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode().equals(keymanagerErrorCode);
     }
 
     /**
