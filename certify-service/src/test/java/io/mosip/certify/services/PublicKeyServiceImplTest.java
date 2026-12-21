@@ -499,6 +499,28 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
+    public void should_returnEmptyWithoutAnyLookup_when_documentSignerKeyIsRequested() {
+        // The Document Signer key is listed in the key alias map and named by the mDL configuration
+        Map<String, List<List<String>>> mapper = new LinkedHashMap<>();
+        mapper.put("ES256", List.of(Arrays.asList(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
+        ReflectionTestUtils.setField(jwksService, "signatureAlgoKeyAliasMapper", mapper);
+        io.mosip.certify.entity.CredentialConfig mdl = new io.mosip.certify.entity.CredentialConfig();
+        mdl.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        mdl.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        org.mockito.Mockito.lenient().when(credentialConfigRepository.findAll()).thenReturn(List.of(mdl));
+
+        assertFalse(jwksService.getCertificate(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN, null, null)
+                .isPresent());
+        assertFalse(jwksService.getCertificate(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN, "thumbprint",
+                null).isPresent());
+
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getAllCertificates(anyString(), any());
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getCertificate(anyString(), any());
+    }
+
+    @Test
     public void should_returnCertificate_when_PairedWithCredentialConfig() throws Exception {
         io.mosip.certify.entity.CredentialConfig config = new io.mosip.certify.entity.CredentialConfig();
         config.setKeyManagerAppId("CFG_APP");

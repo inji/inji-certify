@@ -247,18 +247,14 @@ public class IacaKeyControllerTest {
         authenticateWithScopes("SCOPE_revoke_iaca_key");
         Cache jwks = mock(Cache.class);
         Cache certificateData = mock(Cache.class);
-        Cache qrSigningCert = mock(Cache.class);
         when(cacheManager.getCache("jwks")).thenReturn(jwks);
         when(cacheManager.getCache("certificatedatacache")).thenReturn(certificateData);
-        when(cacheManager.getCache("qrSigningCert")).thenReturn(qrSigningCert);
         when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
 
         revoke(REVOKE_DS_KEY).andExpect(status().isOk());
 
         verify(jwks).clear();
         verify(certificateData).clear();
-        // /.well-known/qr-signing-cert caches the Document Signer certificate for a request pinned to its thumbprint
-        verify(qrSigningCert).clear();
     }
 
     @Test
