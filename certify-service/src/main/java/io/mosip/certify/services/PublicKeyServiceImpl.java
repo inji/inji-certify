@@ -66,7 +66,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
      * Only successful responses are cached (method returns non-null Map)
      */
     @Override
-    @Cacheable(value = "jwks", key = "'oauth-jwks'")
+    @Cacheable(value = Constants.JWKS_CACHE, key = "'oauth-jwks'")
     public Map<String, Object> getJwks() {
         List<Map<String, Object>> jwkList = new ArrayList<>();
 
@@ -222,7 +222,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
 
     // Only pinned requests are cached: the unpinned answer changes when the key rotates.
     @Override
-    @Cacheable(value = "qrSigningCert",
+    @Cacheable(value = Constants.QR_SIGNING_CERT_CACHE,
             key = "#applicationId + '|' + #referenceId + '|' + #thumbprint + '|' + #accept",
             condition = "#thumbprint != null", unless = "#result == null")
     public Optional<PublicCertificateDTO> getCertificate(String applicationId, String referenceId, String thumbprint, String accept) {

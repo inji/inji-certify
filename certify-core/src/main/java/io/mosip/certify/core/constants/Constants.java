@@ -61,6 +61,9 @@ public class Constants {
     // Cache names, as listed in mosip.certify.cache.names and mosip.certify.cache.expire-in-seconds.
     public static final String PRE_AUTH_CODE_CACHE = "preAuthCodeCache";
     public static final String CREDENTIAL_OFFER_CACHE = "credentialOfferCache";
+    public static final String JWKS_CACHE = "jwks";
+    public static final String CERTIFICATE_DATA_CACHE = "certificatedatacache";
+    public static final String QR_SIGNING_CERT_CACHE = "qrSigningCert";
     public static final String PRE_AUTH_CODE_PREFIX = "pre_auth_code:";
     public static final String PRE_AUTH_CODE_USED_PREFIX = "used:";
     public static final String CREDENTIAL_OFFER_PREFIX = "credential_offer:";

@@ -1,5 +1,6 @@
 package io.mosip.certify.controller;
 
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.ResponseWrapper;
 import io.mosip.certify.core.exception.CertifyException;
@@ -38,7 +39,7 @@ public class IacaKeyController {
 
     private static final String SCOPE_AUTHORITY_PREFIX = "SCOPE_";
     // The caches that hold certificates read from keymanager: /.well-known/jwks.json and the ldp_vc signing key
-    private static final List<String> CERTIFICATE_CACHES = List.of("jwks", "certificatedatacache");
+    private static final List<String> CERTIFICATE_CACHES = List.of(Constants.JWKS_CACHE, Constants.CERTIFICATE_DATA_CACHE);
 
     private final KeymanagerService keymanagerService;
     private final CacheManager cacheManager;

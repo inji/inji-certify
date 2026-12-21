@@ -1,5 +1,6 @@
 package io.mosip.certify.controller;
 
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.dto.ParsedAccessToken;
 import io.mosip.certify.dpop.DpopProofValidator;
 import io.mosip.certify.services.IacaRootMonitor;
@@ -259,8 +260,8 @@ public class IacaKeyControllerTest {
         authenticateWithScopes("SCOPE_revoke_iaca_key");
         Cache jwks = mock(Cache.class);
         Cache certificateData = mock(Cache.class);
-        when(cacheManager.getCache("jwks")).thenReturn(jwks);
-        when(cacheManager.getCache("certificatedatacache")).thenReturn(certificateData);
+        when(cacheManager.getCache(Constants.JWKS_CACHE)).thenReturn(jwks);
+        when(cacheManager.getCache(Constants.CERTIFICATE_DATA_CACHE)).thenReturn(certificateData);
         when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
 
         revoke(REVOKE_DS_KEY).andExpect(status().isOk());
@@ -286,8 +287,8 @@ public class IacaKeyControllerTest {
         Cache jwks = mock(Cache.class);
         Cache certificateData = mock(Cache.class);
         doThrow(new IllegalStateException("cache store is down")).when(jwks).clear();
-        when(cacheManager.getCache("jwks")).thenReturn(jwks);
-        when(cacheManager.getCache("certificatedatacache")).thenReturn(certificateData);
+        when(cacheManager.getCache(Constants.JWKS_CACHE)).thenReturn(jwks);
+        when(cacheManager.getCache(Constants.CERTIFICATE_DATA_CACHE)).thenReturn(certificateData);
         RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
         revoked.setStatus("REVOKED");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);

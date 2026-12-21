@@ -260,7 +260,7 @@ public class DIDDocumentUtil {
         return verificationMethod;
     }
 
-    @Cacheable(value = "certificatedatacache", key = "#appId + '-' + #refId")
+    @Cacheable(value = Constants.CERTIFICATE_DATA_CACHE, key = "#appId + '-' + #refId")
     public CertificateResponseDTO getCertificateDataResponseDto(String appId, String refId) {
         AllCertificatesDataResponseDto kidResponse = keymanagerService.getAllCertificates(appId, Optional.of(refId));
         if (kidResponse == null || kidResponse.getAllCertificates() == null || kidResponse.getAllCertificates().length == 0) {
