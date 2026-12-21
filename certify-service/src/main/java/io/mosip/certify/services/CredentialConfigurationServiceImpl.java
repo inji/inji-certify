@@ -77,6 +77,9 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
     @Value("#{${mosip.certify.credential-config.as-mapping:{}}}")
     private Map<String, String> authorizationServerMapping;
 
+    @Value("${mosip.certify.claim169.qr-signing-algorithms:" + Constants.DEFAULT_CLAIM169_QR_SIGNING_ALGORITHMS + "}")
+    private List<String> qrSigningAlgorithms;
+
     private static final String CREDENTIAL_CONFIG_CACHE_NAME = "credentialConfig";
 
     public CredentialConfigurationServiceImpl(CredentialConfigRepository credentialConfigRepository,
@@ -220,13 +223,30 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
 
             }
         } else {
-            if (qrSignatureAlgo != null && !qrSignatureAlgo.isEmpty() && !keyAliasMapper.containsKey(qrSignatureAlgo)) {
-                throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "The algorithm " + qrSignatureAlgo + " is not supported for QR signing. The supported values are: " + keyAliasMapper.keySet());
+            validateQrSigningAlgorithm(qrSignatureAlgo, signatureAlgo);
+            QrSettingsValidator.validateQrSettings(qrSettings, vcTemplate);
+        }
+    }
+
+    /**
+     * The Claim 169 QR is signed with qrSignatureAlgo, or with signatureAlgo when qrSignatureAlgo is not set,
+     * and either must be in mosip.certify.claim169.qr-signing-algorithms.
+     */
+    private void validateQrSigningAlgorithm(String qrSignatureAlgo, String signatureAlgo) {
+        if (StringUtils.hasText(qrSignatureAlgo)) {
+            if (!qrSigningAlgorithms.contains(qrSignatureAlgo)) {
+                throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "The algorithm " + qrSignatureAlgo + " is not supported for QR signing. The supported values are: " + qrSigningAlgorithms);
             }
-            if (qrSignatureAlgo != null && !qrSignatureAlgo.isEmpty() && (signatureAlgo == null || signatureAlgo.isEmpty())) {
+            if (!keyAliasMapper.containsKey(qrSignatureAlgo)) {
+                throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "No signing key is configured for the QR signing algorithm " + qrSignatureAlgo + " in mosip.certify.signature-algo.key-alias-mapper.");
+            }
+            if (!StringUtils.hasText(signatureAlgo)) {
                 throw new CertifyException(ErrorConstants.QR_SIGNATURE_ALGO_NOT_ALLOWED, "QR signature algorithm is not allowed when signatureAlgo is not set.");
             }
-            QrSettingsValidator.validateQrSettings(qrSettings, vcTemplate);
+        } else if (!StringUtils.hasText(signatureAlgo)) {
+            throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "Set signatureAlgo to an allowed QR signing algorithm, or provide both signatureAlgo and an allowed qrSignatureAlgo. Supported QR algorithms: " + qrSigningAlgorithms);
+        } else if (!qrSigningAlgorithms.contains(signatureAlgo)) {
+            throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "The QR is signed with signatureAlgo " + signatureAlgo + " when qrSignatureAlgo is not set, and " + signatureAlgo + " is not supported for QR signing. Set qrSignatureAlgo to one of: " + qrSigningAlgorithms);
         }
     }
 

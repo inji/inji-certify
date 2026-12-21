@@ -83,6 +83,7 @@ public class CredentialConfigMetadataAttributesTest {
         ReflectionTestUtils.setField(credentialConfigurationService, "authUrl", "http://auth.com");
         ReflectionTestUtils.setField(credentialConfigurationService, "servletPath", "v1/test");
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
+        ReflectionTestUtils.setField(credentialConfigurationService, "qrSigningAlgorithms", List.of("ES256", "EdDSA"));
         ReflectionTestUtils.setField(credentialConfigurationService, "issuerDisplay", List.of(Map.of()));
         ReflectionTestUtils.setField(credentialConfigurationService, "cryptographicBindingMethodsSupportedMap", bindingMethods);
         declareSigningAlgs(signingAlgs);

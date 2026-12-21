@@ -88,4 +88,5 @@ public class Constants {
     // literal - they remain separate concepts and read as such at the call site.
     public static final String SCHEME_BEARER = "Bearer";
     public static final String SCHEME_DPOP = DPOP;
+    public static final String DEFAULT_CLAIM169_QR_SIGNING_ALGORITHMS = "ES256,EdDSA";
 }

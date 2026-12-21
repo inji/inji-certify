@@ -338,3 +338,20 @@ An mDL's `x5chain` holds only the Document Signer (DS) certificate. ISO/IEC 1801
 | IACA CRL | `GET /v1/certify/crl/iaca.crl`, the URL in the CRL Distribution Point of both certificates. |
 
 None of these requests needs an access token. The root certificate and CRL endpoints answer `404` until the IACA root is generated (`mosip.certify.mdoc.iaca.enabled=true`); the root certificate endpoint also answers `404` once the only root is revoked. It only reads the stored certificates and never generates a key. `**/.well-known/**` is already in `mosip.certify.security.ignore-auth-urls`, so it needs no property change.
+
+## Claim 169 QR codes are signed with `ES256` or `EdDSA` only
+
+A Claim 169 QR is now signed only with an algorithm listed in the new property `mosip.certify.claim169.qr-signing-algorithms` (default `ES256,EdDSA`), the algorithms Inji Verify and the Inji Wallet can verify. The QR algorithm is `qrSignatureAlgo`, or `signatureAlgo` when `qrSignatureAlgo` is not set. Add and Update reject any other with `invalid_qr_signing_algorithm`, and issuance fails with the same error for a stored configuration. See [QR signing algorithm](./Credential_Issuer_Configuration.md#qr-signing-algorithm).
+
+**Action for existing credential configurations:** before upgrading, list the configurations that would fail issuance:
+
+```sql
+SELECT credential_config_key_id, credential_format, signature_algo, qr_signature_algo
+FROM certify.credential_config
+WHERE qr_settings IS NOT NULL
+  AND jsonb_typeof(qr_settings) = 'array'
+  AND jsonb_array_length(qr_settings) > 0
+  AND COALESCE(NULLIF(qr_signature_algo, ''), signature_algo, '') NOT IN ('ES256', 'EdDSA');
+```
+
+Update each row with a `qrSignatureAlgo` from the list.
