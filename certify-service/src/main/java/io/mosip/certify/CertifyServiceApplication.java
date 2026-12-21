@@ -10,10 +10,11 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @EnableAsync
 @EnableCaching
 @Import(io.inji.verify.config.AppConfig.class)
+// Keymanager packages are listed one by one so that its REST controllers (signature, cryptomanager) are not registered
 @SpringBootApplication(scanBasePackages = "io.mosip.certify," +
         "io.mosip.kernel.crypto," +
         "io.mosip.kernel.keymanager.hsm," +
-        "io.mosip.kernel.cryptomanager," +
+        "io.mosip.kernel.cryptomanager.service," +
         "io.mosip.kernel.keymanagerservice.validator," +
         "io.mosip.kernel.keymanager," +
         "io.mosip.kernel.cryptomanager.util," +
@@ -25,7 +26,6 @@ import org.springframework.scheduling.annotation.EnableAsync;
         "io.mosip.kernel.signature.service," +
         "io.mosip.kernel.signature.util," +
         "io.mosip.kernel.signature.builder," +
-        "io.mosip.kernel.signature.*," +
         "io.mosip.kernel.pdfgenerator.*," +
         "io.mosip.kernel.partnercertservice.service," +
         "io.mosip.kernel.keymanagerservice.repository," +
