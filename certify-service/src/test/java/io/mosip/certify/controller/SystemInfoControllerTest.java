@@ -1,10 +1,14 @@
 package io.mosip.certify.controller;
 
 import io.mosip.certify.api.spi.AuditPlugin;
+import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.ResponseWrapper;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.utils.TestCertificateFactory;
 import io.mosip.kernel.core.http.RequestWrapper;
+import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.CSRGenerateRequestDto;
+import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.UploadCertificateRequestDto;
 import io.mosip.kernel.keymanagerservice.dto.UploadCertificateResponseDto;
@@ -18,13 +22,18 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -43,22 +52,76 @@ public class SystemInfoControllerTest {
     private SystemInfoController systemInfoController;
 
     @Test
-    public void should_returnCertificate_when_requestIsValid() {
-        KeyPairGenerateResponseDto dto = new KeyPairGenerateResponseDto();
-        when(keymanagerService.getCertificate(eq("APP_ID"), any())).thenReturn(dto);
+    public void should_returnNewestValidCertificate_when_keyHasSeveral() throws Exception {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime newestNotBefore = LocalDateTime.now().minusDays(10).withNano(0);
+        LocalDateTime newestNotAfter = LocalDateTime.now().plusDays(400).withNano(0);
+        String newestPem = TestCertificateFactory.rsaPem("CN=newest", newestNotBefore, newestNotAfter);
+        keymanagerReturns("APP_ID", Optional.of("REF_ID"),
+                certificate("CN=older", now.minusDays(400), now.plusDays(30)),
+                new CertificateDataResponseDto(newestPem, now.minusDays(10), now.plusDays(400), "newest"),
+                // Revoked today: keymanager sets its expiry to the revocation time
+                certificate("CN=revoked", now.minusDays(1), now.minusMinutes(1)));
 
         ResponseWrapper<KeyPairGenerateResponseDto> response =
                 systemInfoController.getCertificate("APP_ID", Optional.of("REF_ID"));
 
-        assertSame(dto, response.getResponse());
+        KeyPairGenerateResponseDto certificate = response.getResponse();
+        assertEquals(newestPem, certificate.getCertificate());
+        // From the certificate itself, as KeymanagerService.getCertificate gives them
+        assertEquals(newestNotBefore, certificate.getIssuedAt());
+        assertEquals(newestNotAfter, certificate.getExpiryAt());
+        assertNotNull(certificate.getTimestamp());
         assertNotNull(response.getResponseTime());
+        verify(keymanagerService, never()).getCertificate(any(), any());
+    }
+
+    @Test
+    public void should_returnKeyNotFound_when_everyCertificateIsExpiredOrRevoked() throws Exception {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        keymanagerReturns("APP_ID", Optional.empty(),
+                certificate("CN=expired", now.minusDays(400), now.minusDays(1)),
+                certificate("CN=revoked", now.minusDays(1), now.minusMinutes(1)));
+
+        CertifyException e = assertThrows(CertifyException.class, () ->
+                systemInfoController.getCertificate("APP_ID", Optional.empty()));
+
+        assertEquals(ErrorConstants.KEY_NOT_FOUND, e.getErrorCode());
+        // Only read: no call that could generate a key
+        verify(keymanagerService).getAllCertificates("APP_ID", Optional.empty());
+        verifyNoMoreInteractions(keymanagerService);
+    }
+
+    @Test
+    public void should_returnKeyNotFound_when_keyHasNoCertificate() {
+        keymanagerReturns("NO_SUCH_APP", Optional.empty());
+
+        CertifyException e = assertThrows(CertifyException.class, () ->
+                systemInfoController.getCertificate("NO_SUCH_APP", Optional.empty()));
+
+        assertEquals(ErrorConstants.KEY_NOT_FOUND, e.getErrorCode());
+        verify(keymanagerService).getAllCertificates("NO_SUCH_APP", Optional.empty());
+        verifyNoMoreInteractions(keymanagerService);
     }
 
     @Test
     public void should_propagateCertifyException_when_certificateRetrievalFails() {
-        when(keymanagerService.getCertificate(any(), any())).thenThrow(new CertifyException("err"));
+        when(keymanagerService.getAllCertificates(any(), any())).thenThrow(new CertifyException("err"));
         assertThrows(CertifyException.class, () ->
                 systemInfoController.getCertificate("APP_ID", Optional.empty()));
+    }
+
+    private void keymanagerReturns(String applicationId, Optional<String> referenceId,
+                                   CertificateDataResponseDto... certificates) {
+        AllCertificatesDataResponseDto all = new AllCertificatesDataResponseDto();
+        all.setAllCertificates(certificates);
+        when(keymanagerService.getAllCertificates(applicationId, referenceId)).thenReturn(all);
+    }
+
+    private static CertificateDataResponseDto certificate(String dn, LocalDateTime issuedAt, LocalDateTime expiryAt)
+            throws Exception {
+        return new CertificateDataResponseDto(TestCertificateFactory.rsaPem(dn, issuedAt, expiryAt.plusDays(1)),
+                issuedAt, expiryAt, dn);
     }
 
     @Test

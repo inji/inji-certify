@@ -71,6 +71,7 @@ public class ErrorConstants {
     public static final String KEY_CHOOSER_APP_REF_NOT_FOUND = "key_chooser_app_ref_not_found";
     public static final String KEY_NOT_ALLOWED_FOR_FORMAT = "key_not_allowed_for_format";
     public static final String INVALID_IACA_KEY = "invalid_iaca_key";
+    public static final String KEY_NOT_FOUND = "key_not_found";
     public static final String IACA_KEY_NOT_FOUND = "iaca_key_not_found";
     public static final String IACA_KEY_REVOCATION_FAILED = "iaca_key_revocation_failed";
     public static final String UNSUPPORTED_CRYPTOGRAPHIC_BINDING_METHOD = "unsupported_cryptographic_binding_method";

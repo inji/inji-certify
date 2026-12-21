@@ -1246,7 +1246,7 @@ paths:
         - System Information
       operationId: getCertificate
       summary: Fetch signature certificate
-      description: 'This endpoint retrieves the certificate associated with a given application ID and an optional reference ID. When a client calls this endpoint with a valid application ID, the service fetches the corresponding certificate details from the key manager service. If the request is valid and the certificate exists, the endpoint returns the certificate information wrapped in a response object, along with the response time. If the request is invalid or the certificate cannot be found, an appropriate error is returned.'
+      description: 'This endpoint returns the newest certificate that has not expired for a given application ID and an optional reference ID, wrapped in a response object, along with the response time. A revoked key counts as expired from its revocation on. The endpoint only reads the stored certificates and never generates a key: during a key''s pre-expire period it returns that key until the next one is generated at startup or when the key is next used to sign. When the key has no valid certificate, the errors array holds key_not_found.'
       parameters:
         - name: applicationId
           description: Identifier for the application whose certificate is requested.
