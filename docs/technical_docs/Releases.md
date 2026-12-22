@@ -302,10 +302,14 @@ The endpoint serves the CRL of the current IACA root only, since keymanager's `g
 |---|---|
 | `applicationId` | `CERTIFY_ISO_MDL` or `IACA_ROOT`. Required. |
 | `referenceId` | `EC_SECP256R1_SIGN` for the DS key, empty for the root. |
-| `reasonCode` | `UNSPECIFIED` (default), `KEY_COMPROMISE`, `CA_COMPROMISE`, `AFFILIATION_CHANGED`, `SUPERSEDED`, `CESSATION_OF_OPERATION` or `PRIVILEGE_WITHDRAWN`. |
+| `reasonCode` | `UNSPECIFIED` (default), `KEY_COMPROMISE`, `CA_COMPROMISE`, `AFFILIATION_CHANGED`, `SUPERSEDED`, `CESSATION_OF_OPERATION` or `PRIVILEGE_WITHDRAWN`. Recorded in Certify's audit, not in the CRL (see below). |
 | `autoGenNewKey` | `true` generates the replacement key at once and returns its certificate. Otherwise the next mdoc issuance generates the next DS key. |
 
 The response holds `status`, `revokedCertificateSerialNumber`, `certificate` (with `autoGenNewKey`) and `timestamp`.
+
+The CRL entry carries no reason. Keymanager writes the reason code into the CRL entry as an extension, which ISO/IEC 18013-5 Table B.9 does not allow ([#1275](https://github.com/inji/inji-certify/issues/1275)), so Certify sends keymanager `UNSPECIFIED` whatever the `reasonCode`. Certify checks `reasonCode` itself and records it in its audit and log, with the key (`applicationId`, `referenceId`), the revoked certificate's serial number and the caller: the access token's `mosip.certify.audit.claim-name` claim (default `preferred_username`), or its subject when the claim is absent. A failed revocation is audited too, with status `ERROR`.
+
+**Audit plugins:** the audit uses the new `Action.IACA_KEY_REVOCATION` (module `iaca-key-revocation`), and `AuditDTO` gains `applicationId`, `referenceId` and `reasonCode`, set for that action only. `transactionId` holds the revoked certificate's serial number and `idType` is `revokedCertificateSerialNumber`. A plugin that maps only the existing fields records the revocation and the caller, but not the reason.
 
 After a successful revocation, Certify clears the `jwks` and `certificatedatacache` caches of the instance that handled the request. This is best effort: a failed clear is logged and does not fail the revocation, a lookup in progress can put an entry back, and with the per-instance `simple` cache the other instances keep their entries until they expire. The CRL is what states that a certificate is revoked.
 

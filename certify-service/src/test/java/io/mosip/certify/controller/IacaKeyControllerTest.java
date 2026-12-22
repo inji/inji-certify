@@ -1,5 +1,9 @@
 package io.mosip.certify.controller;
 
+import io.mosip.certify.api.dto.AuditDTO;
+import io.mosip.certify.api.spi.AuditPlugin;
+import io.mosip.certify.api.util.Action;
+import io.mosip.certify.api.util.ActionStatus;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.dto.ParsedAccessToken;
 import io.mosip.certify.dpop.DpopProofValidator;
@@ -25,12 +29,16 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.junit4.SpringRunner;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -62,6 +70,9 @@ public class IacaKeyControllerTest {
     @MockBean
     private IacaRootMonitor iacaRootMonitor;
 
+    @MockBean
+    private AuditPlugin auditWrapper;
+
     // AccessTokenValidationFilter is a @Component, so the web slice builds it
     // and every collaborator it autowires has to exist here too.
     @MockBean
@@ -79,6 +90,22 @@ public class IacaKeyControllerTest {
     private static void authenticateWithScopes(String... scopeAuthorities) {
         SecurityContextHolder.getContext().setAuthentication(
                 new TestingAuthenticationToken("admin", "n/a", scopeAuthorities));
+    }
+
+    // As SecurityConfig authenticates a request: a JWT whose scopes are authorities
+    private static void authenticateWithToken(String preferredUsername) {
+        Jwt.Builder jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("0f6a1c2e-admin-sub");
+        if (preferredUsername != null) {
+            jwt.claim("preferred_username", preferredUsername);
+        }
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt.build(),
+                AuthorityUtils.createAuthorityList("SCOPE_revoke_iaca_key")));
+    }
+
+    private AuditDTO auditedRevocation(String caller, ActionStatus status) {
+        ArgumentCaptor<AuditDTO> audit = ArgumentCaptor.forClass(AuditDTO.class);
+        verify(auditWrapper).logAudit(eq(caller), eq(Action.IACA_KEY_REVOCATION), eq(status), audit.capture(), any());
+        return audit.getValue();
     }
 
     private ResultActions revoke(String body) throws Exception {
@@ -103,8 +130,77 @@ public class IacaKeyControllerTest {
         verify(keymanagerService).revokeIACAKey(request.capture());
         assertEquals("CERTIFY_ISO_MDL", request.getValue().getApplicationId());
         assertEquals("EC_SECP256R1_SIGN", request.getValue().getReferenceId());
-        assertEquals("KEY_COMPROMISE", request.getValue().getReasonCode());
+        assertEquals("UNSPECIFIED", request.getValue().getReasonCode());
         assertEquals(Boolean.TRUE, request.getValue().getAutoGenNewKey());
+    }
+
+    @Test
+    public void should_sendUnspecifiedToKeymanagerAndAuditTheReasonWithTheCaller_when_keyIsRevokedForKeyCompromise() throws Exception {
+        authenticateWithToken("iaca-admin");
+        RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
+        revoked.setRevokedCertificateSerialNumber("62c9e8493b67");
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);
+
+        revoke(REVOKE_DS_KEY).andExpect(status().isOk());
+
+        // The CRL entry carries no reason extension (ISO/IEC 18013-5 Table B.9)
+        ArgumentCaptor<RevokeIACAKeyRequestDto> request = ArgumentCaptor.forClass(RevokeIACAKeyRequestDto.class);
+        verify(keymanagerService).revokeIACAKey(request.capture());
+        assertEquals("UNSPECIFIED", request.getValue().getReasonCode());
+        // The reason the caller gave is in Certify's audit, with the key, the revoked serial and the caller
+        AuditDTO audit = auditedRevocation("iaca-admin", ActionStatus.SUCCESS);
+        assertEquals("KEY_COMPROMISE", audit.getReasonCode());
+        assertEquals("CERTIFY_ISO_MDL", audit.getApplicationId());
+        assertEquals("EC_SECP256R1_SIGN", audit.getReferenceId());
+        assertEquals("62c9e8493b67", audit.getTransactionId());
+        assertEquals("revokedCertificateSerialNumber", audit.getIdType());
+        verify(auditWrapper).logAudit(eq("iaca-admin"), eq(Action.IACA_KEY_REVOCATION), eq(ActionStatus.SUCCESS), any(), isNull());
+    }
+
+    @Test
+    public void should_auditTheTokenSubject_when_tokenHasNoAuditClaim() throws Exception {
+        authenticateWithToken(null);
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
+
+        revoke(REVOKE_DS_KEY).andExpect(status().isOk());
+
+        auditedRevocation("0f6a1c2e-admin-sub", ActionStatus.SUCCESS);
+    }
+
+    @Test
+    public void should_auditUnspecified_when_reasonCodeIsLeftOut() throws Exception {
+        authenticateWithToken("iaca-admin");
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
+
+        revoke("""
+                {"request": {"applicationId": "IACA_ROOT", "referenceId": "", "autoGenNewKey": false}}""")
+                .andExpect(status().isOk());
+
+        assertEquals("UNSPECIFIED", auditedRevocation("iaca-admin", ActionStatus.SUCCESS).getReasonCode());
+    }
+
+    @Test
+    public void should_acceptTheReasonInAnyCase_when_keymanagerWouldHave() throws Exception {
+        authenticateWithToken("iaca-admin");
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
+
+        revoke(REVOKE_DS_KEY.replace("KEY_COMPROMISE", " key_compromise ")).andExpect(status().isOk());
+
+        assertEquals("KEY_COMPROMISE", auditedRevocation("iaca-admin", ActionStatus.SUCCESS).getReasonCode());
+    }
+
+    @Test
+    public void should_auditTheFailedRevocationWithTheCaller_when_keymanagerFails() throws Exception {
+        authenticateWithToken("iaca-admin");
+        when(keymanagerService.revokeIACAKey(any()))
+                .thenThrow(new KeymanagerServiceException("KER-KMS-003", "No unique alias is found"));
+
+        revoke(REVOKE_DS_KEY).andExpect(status().isOk());
+
+        AuditDTO audit = auditedRevocation("iaca-admin", ActionStatus.ERROR);
+        assertEquals("KEY_COMPROMISE", audit.getReasonCode());
+        assertEquals("CERTIFY_ISO_MDL", audit.getApplicationId());
+        verify(auditWrapper, never()).logAudit(any(), any(), eq(ActionStatus.SUCCESS), any(), any());
     }
 
     @Test
@@ -224,13 +320,18 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnInvalidRequest_when_reasonCodeIsUnknown() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
-        when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
-                KeymanagerErrorConstant.INVALID_REQUEST.getErrorCode(), "Invalid request: unknown reasonCode"));
+        authenticateWithToken("iaca-admin");
 
-        revoke(REVOKE_DS_KEY)
+        revoke(REVOKE_DS_KEY.replace("KEY_COMPROMISE", "STOLEN"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.errors[0].errorCode").value("invalid_request"));
+                .andExpect(jsonPath("$.errors[0].errorCode").value("invalid_request"))
+                .andExpect(jsonPath("$.errors[0].errorMessage").value("Unsupported reasonCode: STOLEN. Use one of "
+                        + "[UNSPECIFIED, KEY_COMPROMISE, CA_COMPROMISE, AFFILIATION_CHANGED, SUPERSEDED, "
+                        + "CESSATION_OF_OPERATION, PRIVILEGE_WITHDRAWN]."));
+
+        // Keymanager is sent UNSPECIFIED only, so Certify rejects the reason before calling it
+        verifyNoInteractions(keymanagerService);
+        assertEquals("STOLEN", auditedRevocation("iaca-admin", ActionStatus.ERROR).getReasonCode());
     }
 
     @Test

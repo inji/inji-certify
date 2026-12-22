@@ -1327,6 +1327,7 @@ paths:
                       example: EC_SECP256R1_SIGN
                     reasonCode:
                       type: string
+                      description: The reason for the revocation, case ignored. Certify records it with the caller in its audit and log, and sends keymanager UNSPECIFIED, so the CRL entry carries no reason (ISO/IEC 18013-5 Table B.9).
                       default: UNSPECIFIED
                       enum:
                         - UNSPECIFIED

@@ -7,7 +7,9 @@ public enum Action {
 
     BEARER_CREDENTIAL_PROOF_SKIPPED("proof-validation"),
 
-    NONCE_VALIDATION("nonce-validation");
+    NONCE_VALIDATION("nonce-validation"),
+
+    IACA_KEY_REVOCATION("iaca-key-revocation");
 
     String module;
 
