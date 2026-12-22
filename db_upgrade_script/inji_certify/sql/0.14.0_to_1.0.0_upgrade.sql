@@ -245,3 +245,15 @@ INSERT INTO certify.key_policy_def (app_id, key_validity_duration, pre_expire_da
 VALUES ('IACA_ROOT', 7305, 1125, 'NA', true, 'mosipadmin', now()),
        ('CERTIFY_ISO_MDL', 457, 30, 'NA', true, 'mosipadmin', now())
 ON CONFLICT (app_id) DO NOTHING;
+
+-- The mDL and Photo ID configurations sign with the Document Signer key, whose certificate the IACA root issues.
+-- Before restarting Certify, set the mosip.kernel.keymanager.iaca.* properties, mosip.certify.mdoc.iaca.enabled=true
+-- and the CERTIFY_ISO_MDL pair in the key-alias-mapper. Without the property, issuance fails with MDOC_CREATION_FAILED;
+-- without the pair, an Update of these configurations is rejected.
+-- The rollback moves them back to CERTIFY_VC_SIGN_EC_R1.
+UPDATE certify.credential_config
+SET key_manager_app_id = 'CERTIFY_ISO_MDL'
+WHERE credential_format = 'mso_mdoc'
+  AND doctype IN ('org.iso.18013.5.1.mDL', 'org.iso.23220.photoid.1')
+  AND key_manager_app_id = 'CERTIFY_VC_SIGN_EC_R1'
+  AND key_manager_ref_id = 'EC_SECP256R1_SIGN';

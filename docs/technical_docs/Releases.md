@@ -210,7 +210,7 @@ Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key
 | `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
 | `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
 
-**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
+**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. It also moves the stored mDL and Photo ID configurations to the Document Signer key (see [The shipped mDL configuration is signed with the Document Signer key](#the-shipped-mdl-configuration-is-signed-with-the-document-signer-key)). The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
 
 Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. A configuration that signs with `CERTIFY_ISO_MDL` goes back to `CERTIFY_VC_SIGN_EC_R1`, so it keeps issuing. The revocation records and the issued CRLs are lost.
 
@@ -254,11 +254,7 @@ Both templates also carry the optional `issuing_jurisdiction` element, set to `I
 
 The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID configuration keeps `CERTIFY_VC_SIGN_EC_R1`.
 
-**Action for existing deployments:** a stored mDL configuration keeps its key. To move it to the Document Signer key:
-
-1. Apply `0.14.0_to_1.0.0_upgrade.sql` (the tables and key policies above).
-2. Set the `mosip.kernel.keymanager.iaca.*` properties and `mosip.certify.mdoc.iaca.enabled=true`, add the `CERTIFY_ISO_MDL` pair to the key-alias-mapper, and restart Certify.
-3. Update the configuration with `keyManagerAppId` `CERTIFY_ISO_MDL` and `keyManagerRefId` `EC_SECP256R1_SIGN`.
+**Action for existing deployments:** `0.14.0_to_1.0.0_upgrade.sql` moves every stored `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` or `org.iso.23220.photoid.1` that signs with `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN` to `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`. Other configurations keep their key. Before restarting Certify on the upgraded database, set the `mosip.kernel.keymanager.iaca.*` properties and `mosip.certify.mdoc.iaca.enabled=true`, and add the `CERTIFY_ISO_MDL` pair to the key-alias-mapper. Without the property, no Document Signer key is generated and mDL and Photo ID issuance fails with `MDOC_CREATION_FAILED`. Without the pair, an Update of these configurations is rejected with `key_chooser_app_ref_not_found`.
 
 A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.
 
