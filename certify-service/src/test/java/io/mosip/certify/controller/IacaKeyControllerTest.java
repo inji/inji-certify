@@ -357,6 +357,42 @@ public class IacaKeyControllerTest {
     }
 
     @Test
+    public void should_returnTheRevocationAndClearCaches_when_theAuditPluginFails() throws Exception {
+        authenticateWithToken("iaca-admin");
+        Cache jwks = mock(Cache.class);
+        Cache certificateData = mock(Cache.class);
+        when(cacheManager.getCache(Constants.JWKS_CACHE)).thenReturn(jwks);
+        when(cacheManager.getCache(Constants.CERTIFICATE_DATA_CACHE)).thenReturn(certificateData);
+        RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
+        revoked.setStatus("REVOKED");
+        when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);
+        doThrow(new IllegalStateException("audit store is down")).when(auditWrapper)
+                .logAudit(any(), any(), any(), any(), any());
+
+        revoke(REVOKE_DS_KEY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.response.status").value("REVOKED"))
+                .andExpect(jsonPath("$.errors").isEmpty());
+
+        verify(jwks).clear();
+        verify(certificateData).clear();
+        verify(iacaRootMonitor).warnAboutNewRoots("by a key revocation with autoGenNewKey");
+    }
+
+    @Test
+    public void should_returnTheRevocationError_when_theAuditPluginAlsoFails() throws Exception {
+        authenticateWithToken("iaca-admin");
+        when(keymanagerService.revokeIACAKey(any())).thenThrow(new NoUniqueAliasException(
+                KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode(), "no current key"));
+        doThrow(new IllegalStateException("audit store is down")).when(auditWrapper)
+                .logAudit(any(), any(), any(), any(), any());
+
+        revoke(REVOKE_DS_KEY).andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_not_found"));
+
+        auditedRevocation("iaca-admin", ActionStatus.ERROR);
+    }
+
+    @Test
     public void should_clearCertificateCaches_when_keyIsRevoked() throws Exception {
         authenticateWithScopes("SCOPE_revoke_iaca_key");
         Cache jwks = mock(Cache.class);

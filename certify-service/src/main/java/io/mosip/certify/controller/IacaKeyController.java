@@ -75,8 +75,8 @@ public class IacaKeyController {
      * DS certificate. Revoking the root also revokes every current DS key it issued.
      * <p>
      * Keymanager writes the reason code into the CRL entry as an extension, which ISO/IEC 18013-5 Table B.9 does not
-     * allow. Until keymanager stops doing so, the requested reason is validated here and recorded with the caller in
-     * Certify's audit and log, and keymanager is sent UNSPECIFIED, which leaves the CRL entry without a reason.
+     * allow. Until keymanager stops doing so, the requested reason is validated here, logged with the caller and passed
+     * to the audit plugin, and keymanager is sent UNSPECIFIED, which leaves the CRL entry without a reason.
      */
     @PutMapping(value = "/revoke-key", produces = "application/json")
     public ResponseWrapper<RevokeIACAKeyResponseDto> revokeKey(
@@ -106,12 +106,24 @@ public class IacaKeyController {
             log.info("IACA key revoked by {}: applicationId: {}, referenceId: {}, revoked certificate serial: {}, "
                             + "reasonCode: {} (not written into the CRL)", caller, request.getApplicationId(),
                     request.getReferenceId(), audit.getTransactionId(), reason);
-            auditWrapper.logAudit(caller, Action.IACA_KEY_REVOCATION, ActionStatus.SUCCESS, audit, null);
+            auditRevocation(caller, ActionStatus.SUCCESS, audit, null);
         } catch (CertifyException e) {
-            auditWrapper.logAudit(caller, Action.IACA_KEY_REVOCATION, ActionStatus.ERROR, audit, e);
+            auditRevocation(caller, ActionStatus.ERROR, audit, e);
             throw e;
         }
         return afterRevocation(request, revoked);
+    }
+
+    /**
+     * An audit plugin that fails must not turn a committed revocation into an error, which would skip the cache
+     * eviction, nor replace the error of a failed one.
+     */
+    private void auditRevocation(String caller, ActionStatus status, AuditDTO audit, Throwable t) {
+        try {
+            auditWrapper.logAudit(caller, Action.IACA_KEY_REVOCATION, status, audit, t);
+        } catch (RuntimeException auditFailure) {
+            log.error("Could not audit the IACA key revocation by {} with status {}", caller, status, auditFailure);
+        }
     }
 
     /**

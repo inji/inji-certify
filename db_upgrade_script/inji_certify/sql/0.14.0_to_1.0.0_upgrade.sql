@@ -258,7 +258,7 @@ SET key_manager_app_id = 'CERTIFY_ISO_MDL',
     qr_signature_algo = CASE
         WHEN jsonb_typeof(qr_settings) = 'array'
              AND qr_settings <> '[]'::jsonb
-             AND NULLIF(btrim(qr_signature_algo), '') IS NULL
+             AND (qr_signature_algo IS NULL OR qr_signature_algo ~ '^[[:space:]]*$')
         THEN signature_algo
         ELSE qr_signature_algo
     END
