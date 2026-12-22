@@ -165,7 +165,7 @@ public class MDocCredentialTest {
 
         CertifyException exception = assertThrows(CertifyException.class,
                 () -> mDocCredential.createCredential(templateParams, "mDocTemplate"));
-        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
     }
 
     @Test
@@ -619,7 +619,7 @@ public class MDocCredentialTest {
         CertifyException exception = assertThrows(CertifyException.class,
                 () -> mDocCredential.createCredential(templateParams, templateName));
 
-        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
         // The response goes to a wallet: it gives the reason, and names neither the key nor keymanager's error
         assertEquals("Failed to create mDoc credential: the issuer's signing key for this credential is not available",
                 exception.getMessage());
@@ -637,7 +637,7 @@ public class MDocCredentialTest {
         CertifyException exception = assertThrows(CertifyException.class,
                 () -> mDocCredential.createCredential(templateParams, templateName));
 
-        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
         assertTrue(exception.getMessage().endsWith("the issuer's signing key for this credential is not available"));
     }
 
@@ -653,7 +653,7 @@ public class MDocCredentialTest {
         CertifyException exception = assertThrows(CertifyException.class,
                 () -> mDocCredential.createCredential(templateParams, templateName));
 
-        assertEquals("MDOC_CREATION_FAILED", exception.getErrorCode());
+        assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
         assertEquals("Failed to create mDoc credential", exception.getMessage());
     }
 }

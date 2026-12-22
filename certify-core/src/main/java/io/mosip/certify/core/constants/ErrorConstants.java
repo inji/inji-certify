@@ -83,6 +83,8 @@ public class ErrorConstants {
     public static final String CONFIG_NOT_FOUND_FOR_UPDATE = "config_not_found_for_update";
     public static final String CONFIG_NOT_FOUND_FOR_DELETE = "config_not_found_for_delete";
     public static final String MDOC_TEMPLATE_PROCESSING_FAILED = "mdoc_template_processing_failed";
+    // Upper case, unlike the other codes: wallets already receive this value
+    public static final String MDOC_CREATION_FAILED = "MDOC_CREATION_FAILED";
     public static final String QR_SIGNATURE_ALGO_NOT_ALLOWED = "qr_signature_algo_not_allowed";
     public static final String INVALID_QR_SIGNING_ALGORITHM = "invalid_qr_signing_algorithm";
     public static final String INVALID_QR_SIGNED_RESULT = "invalid_qr_signed_result";

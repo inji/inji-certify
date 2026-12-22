@@ -69,14 +69,14 @@ public class MDocCredential extends Credential {
                                 + "was not revoked without a replacement.",
                         vcFormatter.getAppID(templateName), vcFormatter.getRefID(templateName), templateName,
                         e.getErrorCode(), e);
-                throw new CertifyException("MDOC_CREATION_FAILED", "Failed to create mDoc credential: "
+                throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential: "
                         + "the issuer's signing key for this credential is not available", e);
             }
             log.error("Error creating mDoc credential: {}", e.getMessage(), e);
-            throw new CertifyException("MDOC_CREATION_FAILED", "Failed to create mDoc credential", e);
+            throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential", e);
         } catch (Exception e) {
             log.error("Error creating mDoc credential: {}", e.getMessage(), e);
-            throw new CertifyException("MDOC_CREATION_FAILED", "Failed to create mDoc credential", e);
+            throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential", e);
         }
     }
 
