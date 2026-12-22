@@ -137,6 +137,24 @@ class IacaRootMonitorTest {
         assertTrue(warnings().get(0).contains("generated during mdoc issuance in place of the previous one"));
     }
 
+    @Test
+    void should_readTheRootsAgainForTheSameDocumentSigner_when_theLookupFailed() {
+        when(keymanagerService.getAllCertificates(Constants.IACA_ROOT, Optional.empty()))
+                .thenReturn(roots(List.of(OLD_ROOT)))
+                .thenThrow(new IllegalStateException("keystore entry missing"))
+                .thenReturn(roots(List.of(OLD_ROOT, NEW_ROOT)));
+        monitor.recordCurrentRoots();
+        X509Certificate documentSigner = documentSigner(BigInteger.TWO);
+
+        monitor.checkDocumentSigner(documentSigner);
+        monitor.checkDocumentSigner(documentSigner);
+
+        verify(keymanagerService, times(3)).getAllCertificates(Constants.IACA_ROOT, Optional.empty());
+        assertEquals(2, warnings().size());
+        assertTrue(warnings().get(0).startsWith("Could not read the IACA root certificates"));
+        assertTrue(warnings().get(1).contains("generated during mdoc issuance in place of the previous one"));
+    }
+
     @SafeVarargs
     private void rootsPerRead(List<String>... certificatesPerRead) {
         AllCertificatesDataResponseDto[] reads = Arrays.stream(certificatesPerRead)

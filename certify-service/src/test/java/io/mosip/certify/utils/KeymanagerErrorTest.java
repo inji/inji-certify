@@ -11,7 +11,7 @@ import static org.junit.Assert.assertTrue;
 public class KeymanagerErrorTest {
 
     @Test
-    public void should_readEachHandledKeymanagerCode() {
+    public void should_readEachHandledKeymanagerCode_when_codeIsHandled() {
         assertEquals(KeymanagerError.NO_KEY_GENERATED, KeymanagerError.of("KER-KMS-012"));
         assertEquals(KeymanagerError.NO_SINGLE_CURRENT_KEY, KeymanagerError.of("KER-KMS-003"));
         assertEquals(KeymanagerError.NO_KEY_POLICY, KeymanagerError.of("KER-KMS-002"));
@@ -27,7 +27,7 @@ public class KeymanagerErrorTest {
     }
 
     @Test
-    public void should_readTheExceptionsErrorCode() {
+    public void should_readTheExceptionsErrorCode_when_exceptionIsProvided() {
         KeymanagerServiceException e = new KeymanagerServiceException(
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode(),
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorMessage());
@@ -36,7 +36,7 @@ public class KeymanagerErrorTest {
     }
 
     @Test
-    public void should_reportNoCurrentKey_onlyForNoKeyGeneratedAndNoSingleCurrentKey() {
+    public void should_reportNoCurrentKey_when_errorIsNoKeyGeneratedOrNoSingleCurrentKey() {
         for (KeymanagerError error : KeymanagerError.values()) {
             boolean expected = error == KeymanagerError.NO_KEY_GENERATED
                     || error == KeymanagerError.NO_SINGLE_CURRENT_KEY;

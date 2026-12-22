@@ -113,6 +113,8 @@ public class IacaRootMonitor {
                     .filter(root -> root.getCertificateData() != null)
                     .toList());
         } catch (RuntimeException e) {
+            // Forget the Document Signer certificate, so the next mdoc it signs reads the roots again
+            lastDocumentSignerSerial.set(null);
             log.warn("Could not read the IACA root certificates, so a newly generated IACA root may not be reported", e);
             return Optional.empty();
         }

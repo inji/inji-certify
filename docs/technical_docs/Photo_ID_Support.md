@@ -36,6 +36,8 @@ mosip.certify.plugin-mode=DataProvider
 # PhotoIDCredential signs with CERTIFY_ISO_MDL, the Document Signer key, so Certify generates the IACA root and that key
 # at startup. Their certificate attributes are the mosip.kernel.keymanager.iaca.* properties in certify-default.properties.
 mosip.certify.mdoc.iaca.enabled=true
+# Use a URL reachable by the verifier before generating either certificate.
+mosip.kernel.keymanager.iaca.crl-distribution-url=http://localhost:8090/v1/certify/crl/iaca.crl
 
 # Issuer DID. It also feeds inji.did.verify.uri, which the verify library resolves during VP verification.
 # A Photo ID mdoc is verified with the certificate inside it, not with this DID.
@@ -57,6 +59,8 @@ mosip.certify.credential-config.issuer.display={\
   }\
 }
 ```
+
+Use the public host in `mosip.kernel.keymanager.iaca.crl-distribution-url` instead when the verifier runs on another machine.
 
 **2. Add the holders' data** as `config/photo_id_data.csv`: the sample file above, or your own. The first line is the header with these 31 columns, in this order, and each following line is one holder. Give every column a value: the sample template reads all of them.
 

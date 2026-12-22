@@ -250,9 +250,18 @@ ON CONFLICT (app_id) DO NOTHING;
 -- Before restarting Certify, set the mosip.kernel.keymanager.iaca.* properties, mosip.certify.mdoc.iaca.enabled=true
 -- and the CERTIFY_ISO_MDL pair in the key-alias-mapper. Without the property, issuance fails with MDOC_CREATION_FAILED;
 -- without the pair, an Update of these configurations is rejected.
+-- The Document Signer key does not sign QR codes, so a configuration with qr_settings and no qr_signature_algo gets
+-- its signature_algo as qr_signature_algo: its QR keeps the first key-alias-mapper pair for that algorithm.
 -- The rollback moves them back to CERTIFY_VC_SIGN_EC_R1.
 UPDATE certify.credential_config
-SET key_manager_app_id = 'CERTIFY_ISO_MDL'
+SET key_manager_app_id = 'CERTIFY_ISO_MDL',
+    qr_signature_algo = CASE
+        WHEN jsonb_typeof(qr_settings) = 'array'
+             AND qr_settings <> '[]'::jsonb
+             AND NULLIF(btrim(qr_signature_algo), '') IS NULL
+        THEN signature_algo
+        ELSE qr_signature_algo
+    END
 WHERE credential_format = 'mso_mdoc'
   AND doctype IN ('org.iso.18013.5.1.mDL', 'org.iso.23220.photoid.1')
   AND key_manager_app_id = 'CERTIFY_VC_SIGN_EC_R1'
