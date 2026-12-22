@@ -84,9 +84,18 @@ class AppConfigTest {
         ReflectionTestUtils.setField(appConfig, "pluginMode", "VCIssuance");
         ReflectionTestUtils.setField(appConfig, "mdocIacaEnabled", true);
 
-        appConfig.run(null);
+        List<String> warnings = warningsOfRun();
 
         verify(keymanagerService, never()).generateIACAKey(any(), any());
+        assertEquals(List.of("mosip.certify.mdoc.iaca.enabled=true has no effect in VCIssuance plugin mode: Certify "
+                + "generates the IACA root and the Document Signer key in DataProvider mode only"), warnings);
+    }
+
+    @Test
+    void should_notWarnAboutIacaFlag_when_pluginModeIsVCIssuanceAndFlagIsOff() throws Exception {
+        ReflectionTestUtils.setField(appConfig, "pluginMode", "VCIssuance");
+
+        assertTrue(warningsOfRun().isEmpty());
     }
 
     @Test

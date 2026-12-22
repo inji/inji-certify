@@ -169,6 +169,9 @@ public class AppConfig implements ApplicationRunner {
             if (mdocIacaEnabled) {
                 initIacaKeys();
             }
+        } else if (mdocIacaEnabled) {
+            log.warn("mosip.certify.mdoc.iaca.enabled=true has no effect in {} plugin mode: Certify generates the "
+                    + "IACA root and the Document Signer key in DataProvider mode only", pluginMode);
         }
         log.info("===================== CERTIFY KEY SETUP COMPLETED ========================");
         log.info("===================== INJI Certify -- Started ============================");
