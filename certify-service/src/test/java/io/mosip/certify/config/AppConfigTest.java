@@ -148,7 +148,7 @@ class AppConfigTest {
 
         assertTrue(warningsOfRun().isEmpty());
 
-        // A root generated later, during mDL issuance, is reported against these
+        // A root generated later, during mdoc issuance, is reported against these
         verify(keymanagerService, times(1)).getAllCertificates(Constants.IACA_ROOT, Optional.empty());
         verify(keymanagerService, never()).generateIACAKey(any(), any());
     }

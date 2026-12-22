@@ -472,11 +472,12 @@ public class CredentialConfigurationSupportedServiceImplTest {
         mdocDTO.setVcTemplate("mdoc_template");
         mdocDTO.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019"); // optional, not stored
         mdocDTO.setSignatureAlgo("ES256"); // required
-        mdocDTO.setKeyManagerAppId("TEST_EC"); // required: the key-alias-mapper pair for ES256
-        mdocDTO.setKeyManagerRefId("TEST_EC-REF");
+        // required: an mso_mdoc is signed with the Document Signer key, a key-alias-mapper pair for ES256
+        mdocDTO.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        mdocDTO.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
         // An mdoc is signed with signatureAlgo, so the deployment must hold a key for it.
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper",
-                Map.of("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"))));
+                Map.of("ES256", List.of(List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN))));
         selectMetadataAttributes(mdocDTO, "mso_mdoc", "cose_key", "ES256");
 
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(mdocConfig);

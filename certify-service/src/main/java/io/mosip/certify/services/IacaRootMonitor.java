@@ -20,12 +20,12 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Logs a warning for every IACA root that keymanager generates while Certify runs. Verifiers trust a root only once
- * they are given it, so an mDL signed under a root they don't have does not verify.
+ * they are given it, so an mdoc signed under a root they don't have does not verify.
  * <p>
  * Keymanager generates a root at startup, when a key is revoked with autoGenNewKey, and whenever it generates a
- * Document Signer key while no root is current, for example during mDL issuance after the root was revoked
+ * Document Signer key while no root is current, for example during mdoc issuance after the root was revoked
  * without a replacement or has expired. The last case happens inside keymanager, so it is detected from the
- * Document Signer certificate an mDL is signed with: a new root always comes with a new Document Signer key.
+ * Document Signer certificate an mdoc is signed with: a new root always comes with a new Document Signer key.
  * <p>
  * Each instance remembers the roots it has seen since it started, so with several instances the warning can be
  * logged by more than one of them.
@@ -80,7 +80,7 @@ public class IacaRootMonitor {
         }
         for (CertificateDataResponseDto root : newRoots) {
             log.warn("A new IACA root certificate was generated {}{}, valid until {} UTC. Give it to the verifiers as "
-                            + "their trust anchor: an mDL signed with a Document Signer key that this root issued does "
+                            + "their trust anchor: an mdoc signed with a Document Signer key that this root issued does "
                             + "not verify against an earlier root.",
                     occasion, hadRoots ? " in place of the previous one" : "", root.getExpiryAt());
         }
@@ -88,13 +88,13 @@ public class IacaRootMonitor {
     }
 
     /**
-     * Called with the Document Signer certificate an mDL is signed with. Keymanager generates a root only together
+     * Called with the Document Signer certificate an mdoc is signed with. Keymanager generates a root only together
      * with a Document Signer key, so the roots are read again only when this certificate changes.
      */
     public void checkDocumentSigner(X509Certificate documentSignerCertificate) {
         BigInteger serial = documentSignerCertificate.getSerialNumber();
         if (!serial.equals(lastDocumentSignerSerial.getAndSet(serial))) {
-            warnAboutNewRoots("during mDL issuance");
+            warnAboutNewRoots("during mdoc issuance");
         }
     }
 

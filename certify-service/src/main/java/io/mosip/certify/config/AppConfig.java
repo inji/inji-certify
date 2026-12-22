@@ -163,7 +163,7 @@ public class AppConfig implements ApplicationRunner {
             ecR1Req.setReferenceId(Constants.EC_SECP256R1_SIGN);
             keymanagerService.generateECSignKey("certificate", ecR1Req);
 
-            // Also with the flag off: keymanager still generates a root during mDL issuance when an earlier one
+            // Also with the flag off: keymanager still generates a root during mdoc issuance when an earlier one
             // exists but none is current, and IacaRootMonitor reports a root only against the ones seen before
             iacaRootMonitor.recordCurrentRoots();
             if (mdocIacaEnabled) {

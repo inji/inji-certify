@@ -89,7 +89,8 @@ public class CredentialConfigSdClaimValidationTest {
 
         Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
         keyAliasMapper.put("EdDSA", List.of(List.of("CERTIFY_VC_SIGN_ED25519", "ED25519_SIGN")));
-        keyAliasMapper.put("ES256", List.of(List.of("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN")));
+        keyAliasMapper.put("ES256", List.of(List.of("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN"),
+                List.of("CERTIFY_ISO_MDL", "EC_SECP256R1_SIGN")));
 
         ReflectionTestUtils.setField(credentialConfigurationService, "credentialIssuer", "http://example.com/");
         ReflectionTestUtils.setField(credentialConfigurationService, "authUrl", "http://auth.com");
@@ -190,7 +191,7 @@ public class CredentialConfigSdClaimValidationTest {
         dto.setDocType("org.iso.18013.5.1.T1077");
         dto.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
         dto.setSignatureAlgo("ES256");
-        dto.setKeyManagerAppId("CERTIFY_VC_SIGN_EC_R1");
+        dto.setKeyManagerAppId("CERTIFY_ISO_MDL");
         dto.setKeyManagerRefId("EC_SECP256R1_SIGN");
         dto.setCryptographicBindingMethodsSupported(new ArrayList<>(List.of("cose_key")));
         dto.setProofTypesSupported(new LinkedHashMap<>(Map.of("jwt",

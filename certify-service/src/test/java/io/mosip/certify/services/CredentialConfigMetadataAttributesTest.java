@@ -13,6 +13,7 @@ import io.mosip.certify.core.exception.CredentialConfigValidationException;
 import io.mosip.certify.entity.CredentialConfig;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.CredentialConfigMapper;
+import io.mosip.certify.utils.PhotoIdDataElements;
 import io.mosip.certify.utils.CredentialConfigMetadataResolver;
 import io.mosip.certify.utils.MdlDataElements;
 import org.junit.Assert;
@@ -77,7 +78,8 @@ public class CredentialConfigMetadataAttributesTest {
 
         Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
         keyAliasMapper.put("EdDSA", List.of(List.of("TEST2019", "TEST2019-REF")));
-        keyAliasMapper.put("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF")));
+        keyAliasMapper.put("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"),
+                List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
 
         ReflectionTestUtils.setField(credentialConfigurationService, "credentialIssuer", "http://example.com/");
         ReflectionTestUtils.setField(credentialConfigurationService, "authUrl", "http://auth.com");
@@ -174,6 +176,22 @@ public class CredentialConfigMetadataAttributesTest {
                     .collect(java.util.stream.Collectors.joining(", "))
                     + "]}}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
+    /** A Photo ID template declaring every mandatory element and the validityInfo placeholders, so the template checks pass. */
+    private static final String PHOTO_ID_TEMPLATE = java.util.Base64.getEncoder().encodeToString(
+            ("{" + DOC_TYPE_REFERENCE + ", " + VALIDITY_INFO_PLACEHOLDERS + ", \"nameSpaces\": {\"" + PhotoIdDataElements.NAMESPACE + "\": ["
+                    + PhotoIdDataElements.MANDATORY.stream()
+                    .map(element -> "{\"elementIdentifier\": \"" + element + "\", \"elementValue\": \"x\"}")
+                    .collect(java.util.stream.Collectors.joining(", "))
+                    + "]}}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+    /** A Photo ID request that passes every check. */
+    private CredentialConfigurationDTO photoIdRequest() {
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setDocType(PhotoIdDataElements.DOC_TYPE);
+        request.setVcTemplate(PHOTO_ID_TEMPLATE);
+        return request;
+    }
+
     private CredentialConfigurationDTO msoMdocConfig() {
         CredentialConfigurationDTO dto = new CredentialConfigurationDTO();
         dto.setCredentialConfigKeyId("test-mso-mdoc");
@@ -183,8 +201,8 @@ public class CredentialConfigMetadataAttributesTest {
         dto.setDocType("org.iso.18013.5.1.mDL");
         dto.setSignatureAlgo("ES256");
         dto.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
-        dto.setKeyManagerAppId("TEST_EC");
-        dto.setKeyManagerRefId("TEST_EC-REF");
+        dto.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        dto.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
         return dto;
     }
 
@@ -755,7 +773,7 @@ public class CredentialConfigMetadataAttributesTest {
         verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 
-    /** Lists the mDL Document Signer pair under ES256, after the existing pair, as the shipped properties do. */
+    /** Lists the Document Signer pair under ES256, after the existing pair, as the shipped properties do. */
     private void listDocumentSignerKey() {
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of(
                 "EdDSA", List.of(List.of("TEST2019", "TEST2019-REF")),
@@ -834,6 +852,83 @@ public class CredentialConfigMetadataAttributesTest {
         request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
         request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(sdJwtEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_rejectMsoMdoc_when_keyIsNotTheDocumentSignerKey() {
+        // TEST_EC is listed under ES256 in the mapper, so only the mso_mdoc rule rejects it, whatever the docType
+        CredentialConfigurationDTO otherDocType = msoMdocRequest();
+        otherDocType.setDocType("org.example.custom.document");
+        for (CredentialConfigurationDTO request : List.of(msoMdocRequest(), photoIdRequest(), otherDocType)) {
+            request.setKeyManagerAppId("TEST_EC");
+            request.setKeyManagerRefId("TEST_EC-REF");
+
+            CertifyException exception = Assert.assertThrows(request.getDocType(), CertifyException.class,
+                    () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+            Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+            Assert.assertEquals("The mso_mdoc format is signed with the Document Signer key: set keyManagerAppId to "
+                    + "CERTIFY_ISO_MDL and keyManagerRefId to EC_SECP256R1_SIGN, not TEST_EC / TEST_EC-REF.", exception.getMessage());
+        }
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectMsoMdoc_when_documentSignerKeyHasAnotherReferenceId() {
+        // listed in the mapper, so only the mso_mdoc rule rejects it
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of(
+                "ES256", List.of(List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256K1_SIGN))));
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerRefId(Constants.EC_SECP256K1_SIGN);
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_acceptPhotoId_when_keyIsTheDocumentSignerKey() {
+        CredentialConfigurationDTO request = photoIdRequest();
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_rejectMsoMdocUpdate_when_storedConfigKeepsAnotherKey() {
+        // An update that does not send the key is validated with the stored one, e.g. an mso_mdoc configuration that
+        // the upgrade script did not move because it signs with a key other than CERTIFY_VC_SIGN_EC_R1 / EC_SECP256R1_SIGN
+        CredentialConfigurationDTO merged = msoMdocConfig();
+        merged.setKeyManagerAppId("TEST_EC");
+        merged.setKeyManagerRefId("TEST_EC-REF");
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-mso-mdoc")).thenReturn(Optional.of(msoMdocEntity()));
+        when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(merged);
+        doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(null);
+        request.setKeyManagerRefId(null);
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.updateCredentialConfiguration("test-mso-mdoc", request));
+
+        Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_notCheckTheMsoMdocKey_when_pluginModeIsVcIssuance() {
+        // the VCIssuance plugin signs the credential, so Certify never uses the key
+        ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
+        CredentialConfigurationDTO request = photoIdRequest();
+        request.setKeyManagerAppId("TEST_EC");
+        request.setKeyManagerRefId("TEST_EC-REF");
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
         when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
@@ -1141,7 +1236,7 @@ public class CredentialConfigMetadataAttributesTest {
     @Test
     public void should_rejectMsoMdoc_when_algorithmHasNoCoseEquivalent() {
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper",
-                Map.of("PS256", List.of(List.of("TEST_EC", "TEST_EC-REF"))));
+                Map.of("PS256", List.of(List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN))));
         CredentialConfig entity = msoMdocEntity();
         entity.setSignatureAlgo("PS256");
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(entity);
@@ -1167,7 +1262,7 @@ public class CredentialConfigMetadataAttributesTest {
     public void should_rejectConfiguration_when_msoMdocAlgorithmIsUnsupported() {
         Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
         for (String alg : List.of("ES256", "EdDSA", "RS256", "ES256K")) {
-            keyAliasMapper.put(alg, List.of(List.of("TEST_EC", "TEST_EC-REF")));
+            keyAliasMapper.put(alg, List.of(List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
         }
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", keyAliasMapper);
 

@@ -64,7 +64,7 @@ public class MDocCredential extends Credential {
         } catch (BaseUncheckedException e) {
             if (KeymanagerError.of(e).isNoCurrentKey()) {
                 // The key names stay in the log: the response goes to a wallet
-                log.error("The signing key {} / {} of the mdoc configuration {} has no current key ({}). For the mDL "
+                log.error("The signing key {} / {} of the mdoc configuration {} has no current key ({}). For the "
                                 + "Document Signer key, check that mosip.certify.mdoc.iaca.enabled is true and that the key "
                                 + "was not revoked without a replacement.",
                         vcFormatter.getAppID(templateName), vcFormatter.getRefID(templateName), templateName,
