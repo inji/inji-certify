@@ -328,6 +328,12 @@ The request needs an access token that carries the scope in `mosip.certify.mdoc.
 1. Keep `/iaca/**` out of `mosip.certify.security.ignore-auth-urls`, and add `**/iaca/**` to `mosip.certify.security.ignore-csrf-urls`.
 2. Have the authorization server in `mosip.certify.authn.jwk-set-uri` issue the revoke scope to administrators only.
 
+## A request without an access token is answered with `401` on every protected endpoint
+
+A request without an access token to an endpoint outside `mosip.certify.security.ignore-auth-urls` now gets `401`, with `UNAUTHORIZED` in the `errors` array. Before, it got `200` with `unknown_error` and the message "Full authentication is required to access this resource". This applies to every such endpoint, unknown paths included, not only `PUT /iaca/revoke-key`. Clients that read the `errors` array of a `200` response for this case need to handle `401` instead.
+
+Unchanged: a request with an invalid or expired token still gets `401` from the token check; a `POST`, `PUT` or `DELETE` outside `mosip.certify.security.ignore-csrf-urls` is still rejected with `403` by the CSRF check first; and `/issuance/**` and `/oauth/**` keep their own error responses.
+
 ## What a verifier needs to check who issued an mDL
 
 An mDL's `x5chain` holds only the Document Signer (DS) certificate. ISO/IEC 18013-5 keeps the IACA root out of it, so a verifier gets the root from the issuer and keeps it as a trust anchor:
