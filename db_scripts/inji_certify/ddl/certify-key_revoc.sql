@@ -1,6 +1,6 @@
 -- Database Name: inji_certify
 -- Table Name : key_revoc
--- Purpose    : Revoked IACA root and mDL Document Signer keys, used by keymanager to build the IACA CRL
+-- Purpose    : Revoked IACA root and Document Signer keys, used by keymanager to build the IACA CRL
 --
 --
 -- Modified Date        Modified By         Comments / Remarks

@@ -140,7 +140,7 @@ SET cryptographic_binding_methods_supported = ARRAY['jwk']
 WHERE credential_format = 'mso_mdoc';
 
 -- -------------------------------------------------------------------------------------------------
--- SECTION 7: Drop ISO/IEC 18013-5 IACA root and mDL Document Signer tables and key policies
+-- SECTION 7: Drop ISO/IEC 18013-5 IACA root and Document Signer tables and key policies
 -- Reverts: 1.0.0-rc.2
 -- -------------------------------------------------------------------------------------------------
 -- The revocation records and issued CRLs are lost. The IACA root and Document Signer keys

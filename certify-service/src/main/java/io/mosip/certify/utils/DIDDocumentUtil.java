@@ -293,8 +293,8 @@ public class DIDDocumentUtil {
             String appId = config.getKeyManagerAppId();
             String refId = config.getKeyManagerRefId();
 
-            // The mDL Document Signer key is not a DID verification method: a verifier takes its certificate
-            // from the mDL's x5chain and trusts it through the IACA root.
+            // The Document Signer key is not a DID verification method: a verifier takes its certificate
+            // from the mdoc's x5chain and trusts it through the IACA root.
             if (Constants.CERTIFY_ISO_MDL.equals(appId)) {
                 continue;
             }

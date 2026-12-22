@@ -314,11 +314,11 @@ credential. See [Local Development](./docs/technical_docs/Local_Development.md) 
 ### Enable VC Issuance with mDoc/mDL format
 
 Certify issues an ISO/IEC 18013-5 mDL (`mso_mdoc`) in `DataProvider` plugin mode: a data provider plugin supplies the
-holder's data, and Certify builds the mDL and signs it with its mDL Document Signer key, `CERTIFY_ISO_MDL` /
-`EC_SECP256R1_SIGN`, whose certificate Certify's IACA root issues. Every `mso_mdoc` configuration names that key
-(`keyManagerAppId`, `keyManagerRefId`) and `signatureAlgo` `ES256`. No external key onboarding is needed: with
-`mosip.certify.mdoc.iaca.enabled=true` Certify generates both keys at startup, and verifiers take the IACA root from
-`/.well-known/iaca/certificate` as their trust anchor.
+holder's data, and Certify builds the mDL and signs it with a keymanager key. No external key onboarding is needed for
+testing: the credential configuration names the key (`keyManagerAppId`, `keyManagerRefId`) and `signatureAlgo`, which
+are mandatory. For production verifiers that check an IACA trust chain, install a CA-signed certificate with
+`/system-info/generate-csr` and `/system-info/uploadCertificate` (see
+[PKI Support](./docs/technical_docs/PKI_Support_And_Integration_With_SD_JWT_VC.md)).
 
 The [docker-compose setup](./docker-compose/docker-compose-injistack/README.md) demonstrates this in DataProvider mode
 (`mock-mdl` profile), and [Credential Issuer Configuration](./docs/technical_docs/Credential_Issuer_Configuration.md)

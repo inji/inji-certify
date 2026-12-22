@@ -500,7 +500,7 @@ public class PublicKeyServiceImplTest {
 
     @Test
     public void should_returnEmptyWithoutAnyLookup_when_documentSignerKeyIsRequested() {
-        // The Document Signer key is listed in the key alias map and named by the mDL configuration
+        // The Document Signer key is listed in the key alias map and named by the mdoc configurations
         Map<String, List<List<String>>> mapper = new LinkedHashMap<>();
         mapper.put("ES256", List.of(Arrays.asList(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
         ReflectionTestUtils.setField(jwksService, "signatureAlgoKeyAliasMapper", mapper);

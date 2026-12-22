@@ -178,7 +178,7 @@ public class AppConfig implements ApplicationRunner {
     }
 
     /**
-     * Generates the ISO/IEC 18013-5 IACA root key and the mDL Document Signer (DS) key, unless a current one exists.
+     * Generates the ISO/IEC 18013-5 IACA root key and the Document Signer (DS) key, unless a current one exists.
      * Keymanager rejects the request when the mosip.kernel.keymanager.iaca.* properties are incomplete, which stops
      * Certify at startup; hence the mosip.certify.mdoc.iaca.enabled flag.
      */

@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Admin operations on the ISO/IEC 18013-5 IACA root key and the mDL Document Signer (DS) keys it issues.
+ * Admin operations on the ISO/IEC 18013-5 IACA root key and the Document Signer (DS) keys it issues.
  */
 @Slf4j
 @RestController

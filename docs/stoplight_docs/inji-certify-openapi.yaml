@@ -728,7 +728,7 @@ paths:
         - `ldp_vc`: `signatureCryptoSuite` must be declared in `mosip.certify.credential-config.credential-signing-alg-values-supported` (`unsupported_crypto_suite`), and `signatureAlgo` must be one of its algorithms (`unsupported_signature_algo`). Data Integrity suites: `eddsa-rdfc-2022` and `eddsa-jcs-2022` use `EdDSA`; `ecdsa-rdfc-2019` and `ecdsa-jcs-2019` use `ES256K` or `ES256`.
         - `mso_mdoc` and `dc+sd-jwt`: `signatureAlgo` must have a key in `mosip.certify.signature-algo.key-alias-mapper` (`key_chooser_config_not_found`). `mso_mdoc` accepts only `ES256` (`unsupported_credential_signing_alg`), and ignores `signatureCryptoSuite`.
         - `ldp_vc` and `mso_mdoc` in DataProvider plugin mode: `keyManagerAppId` and `keyManagerRefId` must be a pair the key-alias mapper gives for `signatureAlgo` (`key_chooser_app_ref_not_found`).
-        - `CERTIFY_ISO_MDL`, the mDL Document Signer key, signs `mso_mdoc` only: in DataProvider plugin mode an `ldp_vc` or `dc+sd-jwt` configuration that names it as `keyManagerAppId` is rejected (`key_not_allowed_for_format`), and so is an `mso_mdoc` one with `qrSettings` but no `qrSignatureAlgo`, whose QR code it would sign.
+        - `CERTIFY_ISO_MDL`, the Document Signer key, signs `mso_mdoc` only: in DataProvider plugin mode an `ldp_vc` or `dc+sd-jwt` configuration that names it as `keyManagerAppId` is rejected (`key_not_allowed_for_format`), and so is an `mso_mdoc` one with `qrSettings` but no `qrSignatureAlgo`, whose QR code it would sign.
         - The issuer metadata advertises `signatureAlgo` in `credential_signing_alg_values_supported` (as its COSE identifier for `mso_mdoc`), or `signatureCryptoSuite` for `ldp_vc`. The request doesn't accept `credentialSigningAlgValuesSupported` (`invalid_request`).
 
         #### Binding methods and proof types
@@ -1298,8 +1298,8 @@ paths:
     put:
       tags:
         - System Information
-      summary: Revoke an IACA root or mDL Document Signer key
-      description: 'This endpoint revokes the current ISO/IEC 18013-5 IACA root key or mDL Document Signer (DS) key. The key stops being current, and the next IACA CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued; GET /crl/iaca.crl serves the CRL of the current root only, so it does not serve the CRL of a revoked root. The request needs an access token that carries the scope configured in mosip.certify.mdoc.iaca.revoke-key-scope (default revoke_iaca_key).'
+      summary: Revoke an IACA root or Document Signer key
+      description: 'This endpoint revokes the current ISO/IEC 18013-5 IACA root key or Document Signer (DS) key. The key stops being current, and the next IACA CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued; GET /crl/iaca.crl serves the CRL of the current root only, so it does not serve the CRL of a revoked root. The request needs an access token that carries the scope configured in mosip.certify.mdoc.iaca.revoke-key-scope (default revoke_iaca_key).'
       operationId: revokeIacaKey
       security:
         - bearerAuth: []
@@ -1385,7 +1385,7 @@ paths:
       tags:
         - System Information
       summary: IACA Certificate Revocation List
-      description: 'This endpoint returns the Certificate Revocation List (CRL) of the ISO/IEC 18013-5 IACA root, DER encoded. The IACA root and mDL Document Signer certificates carry its public URL in their CRL Distribution Points extension, so a verifier calls it without an access token to check that a Document Signer certificate is not revoked. It serves the CRL of the current IACA root only: after a new root takes over, or the root is revoked, the CRL of the previous root is not served. The Accept header is ignored. An error is answered with a status and no body.'
+      description: 'This endpoint returns the Certificate Revocation List (CRL) of the ISO/IEC 18013-5 IACA root, DER encoded. The IACA root and Document Signer certificates carry its public URL in their CRL Distribution Points extension, so a verifier calls it without an access token to check that a Document Signer certificate is not revoked. It serves the CRL of the current IACA root only: after a new root takes over, or the root is revoked, the CRL of the previous root is not served. The Accept header is ignored. An error is answered with a status and no body.'
       operationId: getIacaCrl
       responses:
         '200':
@@ -1409,7 +1409,7 @@ paths:
       tags:
         - Well-known
       summary: IACA root certificate
-      description: 'This endpoint returns the ISO/IEC 18013-5 IACA root certificate, the trust anchor of the mDLs Certify issues, as a PEM file. An mDL carries only its Document Signer certificate, so a verifier calls this endpoint without an access token to get the root. The file holds every IACA root that has not expired, newest first: normally one, and two while a new root takes over from the previous one. A revoked root is left out. The endpoint only reads the stored certificates and never generates a key. The Accept header is ignored. An error is answered with a status and no body.'
+      description: 'This endpoint returns the ISO/IEC 18013-5 IACA root certificate, the trust anchor of the mdocs Certify issues, as a PEM file. An mdoc carries only its Document Signer certificate, so a verifier calls this endpoint without an access token to get the root. The file holds every IACA root that has not expired, newest first: normally one, and two while a new root takes over from the previous one. A revoked root is left out. The endpoint only reads the stored certificates and never generates a key. The Accept header is ignored. An error is answered with a status and no body.'
       operationId: getIacaRootCertificates
       responses:
         '200':

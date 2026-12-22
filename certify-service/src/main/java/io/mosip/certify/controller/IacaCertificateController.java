@@ -21,9 +21,9 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Serves the ISO/IEC 18013-5 IACA root certificate, the trust anchor of the mDLs Certify issues.
+ * Serves the ISO/IEC 18013-5 IACA root certificate, the trust anchor of the mdocs Certify issues.
  * <p>
- * An mDL carries only its Document Signer certificate, so a verifier gets the root here, without an account.
+ * An mdoc carries only its Document Signer certificate, so a verifier gets the root here, without an account.
  */
 @Slf4j
 @RestController

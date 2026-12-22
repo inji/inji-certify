@@ -17,7 +17,7 @@ import java.util.Base64;
 /**
  * Serves the Certificate Revocation List (CRL) of the ISO/IEC 18013-5 IACA root.
  * <p>
- * The IACA root and mDL Document Signer certificates carry this endpoint's public URL in their CRL Distribution
+ * The IACA root and Document Signer certificates carry this endpoint's public URL in their CRL Distribution
  * Points extension (mosip.kernel.keymanager.iaca.crl-distribution-url), so a verifier fetches it without an account.
  */
 @Slf4j

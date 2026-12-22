@@ -166,7 +166,7 @@ ALTER TABLE certify.credential_config
     ALTER COLUMN proof_types_supported DROP NOT NULL;
 
 -- -------------------------------------------------------------------------------------------------
--- SECTION 7: ISO/IEC 18013-5 IACA root and mDL Document Signer keys (keymanager 1.4.2)
+-- SECTION 7: ISO/IEC 18013-5 IACA root and Document Signer keys (keymanager 1.4.2)
 -- Introduced in: 1.0.0-rc.2
 -- -------------------------------------------------------------------------------------------------
 -- key_revoc: revoked IACA root / Document Signer keys, used to build the CRL
@@ -240,20 +240,20 @@ COMMENT ON COLUMN certify.crl_store.upd_dtimes IS 'Date and Timestamp when any o
 COMMENT ON COLUMN certify.crl_store.is_deleted IS 'Flag to mark whether the record is Soft deleted.';
 COMMENT ON COLUMN certify.crl_store.del_dtimes IS 'Date and Timestamp when the record is soft deleted with is_deleted=TRUE';
 
--- Key policies for the IACA root (20 years, ISO 18013-5 Table B.1) and the mDL Document Signer (457 days, Table B.3)
+-- Key policies for the IACA root (20 years, ISO 18013-5 Table B.1) and the Document Signer (457 days, Table B.3)
 INSERT INTO certify.key_policy_def (app_id, key_validity_duration, pre_expire_days, access_allowed, is_active, cr_by, cr_dtimes)
 VALUES ('IACA_ROOT', 7305, 1125, 'NA', true, 'mosipadmin', now()),
        ('CERTIFY_ISO_MDL', 457, 30, 'NA', true, 'mosipadmin', now())
 ON CONFLICT (app_id) DO NOTHING;
 
--- Every mso_mdoc configuration signs with the Document Signer key, whose certificate the IACA root issues: Add and
--- Update reject any other key. Before restarting Certify, set the mosip.kernel.keymanager.iaca.* properties,
--- mosip.certify.mdoc.iaca.enabled=true and the CERTIFY_ISO_MDL pair in the key-alias-mapper. Without the property,
--- issuance fails with MDOC_CREATION_FAILED; without the pair, an Update of these configurations is rejected.
--- An mso_mdoc configuration with another key is left as it is: change it with an Update.
+-- The mDL and Photo ID configurations sign with the Document Signer key, whose certificate the IACA root issues.
+-- Before restarting Certify, set the mosip.kernel.keymanager.iaca.* properties, mosip.certify.mdoc.iaca.enabled=true
+-- and the CERTIFY_ISO_MDL pair in the key-alias-mapper. Without the property, issuance fails with MDOC_CREATION_FAILED;
+-- without the pair, an Update of these configurations is rejected.
 -- The rollback moves them back to CERTIFY_VC_SIGN_EC_R1.
 UPDATE certify.credential_config
 SET key_manager_app_id = 'CERTIFY_ISO_MDL'
 WHERE credential_format = 'mso_mdoc'
+  AND doctype IN ('org.iso.18013.5.1.mDL', 'org.iso.23220.photoid.1')
   AND key_manager_app_id = 'CERTIFY_VC_SIGN_EC_R1'
   AND key_manager_ref_id = 'EC_SECP256R1_SIGN';

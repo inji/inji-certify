@@ -24,7 +24,7 @@ public class Constants {
     public static final String CERTIFY_VC_SIGN_EC_R1 = "CERTIFY_VC_SIGN_EC_R1";
     public static final String EC_SECP256K1_SIGN = "EC_SECP256K1_SIGN";
     public static final String EC_SECP256R1_SIGN = "EC_SECP256R1_SIGN";
-    // ISO/IEC 18013-5 keys: the IACA root, and the mDL Document Signer whose certificate the root issues
+    // ISO/IEC 18013-5 keys: the IACA root, and the Document Signer whose certificate the root issues
     public static final String IACA_ROOT = "IACA_ROOT";
     public static final String CERTIFY_ISO_MDL = "CERTIFY_ISO_MDL";
     public static final String ACTIVE = "active";

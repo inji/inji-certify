@@ -74,7 +74,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         signatureAlgoKeyAliasMapper.forEach((algo, keyAliases) -> {
             keyAliases.forEach(keyAlias -> {
                 String appId = keyAlias.get(0);
-                // The mDL Document Signer key signs mdocs only: a verifier takes its certificate from the mDL's
+                // The Document Signer key signs mdocs only: a verifier takes its certificate from the mdoc's
                 // x5chain and trusts it through the IACA root, so it is not published as a JWK.
                 if (Constants.CERTIFY_ISO_MDL.equals(appId)) {
                     return;
@@ -251,8 +251,8 @@ public class PublicKeyServiceImpl implements PublicKeyService {
 
     // Same sources the QR signer reads: the algo key-alias map and each credential config's key.
     private boolean isQrSigningKey(String applicationId, String referenceId) {
-        // The mDL Document Signer key signs mdocs only, never a QR code, so its certificate is not served here. It is
-        // in the key alias map and in the mDL configuration, so the checks below would match it.
+        // The Document Signer key signs mdocs only, never a QR code, so its certificate is not served here. It is
+        // in the key alias map and in the mdoc configurations that name it, so the checks below would match it.
         if (Constants.CERTIFY_ISO_MDL.equals(applicationId)) {
             return false;
         }
