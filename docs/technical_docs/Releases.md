@@ -210,7 +210,7 @@ Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key
 | `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
 | `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
 
-**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. It also moves the stored mDL and Photo ID configurations to the Document Signer key (see [The shipped mDL configuration is signed with the Document Signer key](#the-shipped-mdl-configuration-is-signed-with-the-document-signer-key)). The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
+**Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. It also moves the stored mDL and Photo ID configurations to the Document Signer key (see [The shipped mDL and Photo ID configurations are signed with the Document Signer key](#the-shipped-mdl-and-photo-id-configurations-are-signed-with-the-document-signer-key)). The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
 
 Rolling back with `0.14.0_to_1.0.0_rollback.sql` drops both tables and deletes both key policies. A configuration that signs with `CERTIFY_ISO_MDL` goes back to `CERTIFY_VC_SIGN_EC_R1`, so it keeps issuing. The revocation records and the issued CRLs are lost.
 
@@ -243,16 +243,17 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 
 **Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
 
-## The shipped mDL configuration is signed with the Document Signer key
+## The shipped mDL and Photo ID configurations are signed with the Document Signer key
 
 These now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as the signing key, instead of `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN`:
 
 - the `DrivingLicenseCredential` configuration that Docker Compose seeds (`certify_init.sql`);
-- the Mobile Driving Licence requests of the credential configuration Postman collection.
+- the Mobile Driving Licence requests of the credential configuration Postman collection;
+- the Photo ID requests of the same collection, and the `mdoc-photoid` profile in [Photo ID Support](./Photo_ID_Support.md), which now sets `mosip.certify.mdoc.iaca.enabled=true`.
 
-Both templates also carry the optional `issuing_jurisdiction` element, set to `IN-KA`, the default of `mosip.kernel.keymanager.iaca.root.state-or-province`. Change the two together.
+Both mDL templates also carry the optional `issuing_jurisdiction` element, set to `IN-KA`, the default of `mosip.kernel.keymanager.iaca.root.state-or-province`. Change the two together.
 
-The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID configuration added with the Postman collection keeps `CERTIFY_VC_SIGN_EC_R1`; the upgrade script moves a stored one to the Document Signer key (see below).
+The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true`. An mDL's `x5chain` then holds the Document Signer certificate, which the IACA root issued; the root certificate is not in `x5chain`. The Photo ID shares that key: keymanager issues Document Signer certificates for `CERTIFY_ISO_MDL` only, always with the mDL extended key usage (`1.0.18013.5.1.2`), so a Photo ID carries that certificate too.
 
 **Action for existing deployments:** `0.14.0_to_1.0.0_upgrade.sql` moves every stored `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` or `org.iso.23220.photoid.1` that signs with `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN` to `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`. Other configurations keep their key. Before restarting Certify on the upgraded database, set the `mosip.kernel.keymanager.iaca.*` properties and `mosip.certify.mdoc.iaca.enabled=true`, and add the `CERTIFY_ISO_MDL` pair to the key-alias-mapper. Without the property, no Document Signer key is generated and mDL and Photo ID issuance fails with `MDOC_CREATION_FAILED`. Without the pair, an Update of these configurations is rejected with `key_chooser_app_ref_not_found`.
 
