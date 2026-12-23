@@ -7,6 +7,7 @@ import io.mosip.certify.api.util.ActionStatus;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.dto.ParsedAccessToken;
 import io.mosip.certify.dpop.DpopProofValidator;
+import io.mosip.certify.services.IacaKeyRevocationAudit;
 import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.keymanagerservice.constant.KeymanagerErrorConstant;
 import io.mosip.kernel.keymanagerservice.dto.RevokeIACAKeyRequestDto;
@@ -21,10 +22,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -36,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -51,6 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @RunWith(SpringRunner.class)
 @WebMvcTest(IacaKeyController.class)
+@Import(IacaKeyRevocationAudit.class)
 public class IacaKeyControllerTest {
 
     private static final String REVOKE_URL = "/iaca/revoke-key";
@@ -240,26 +245,61 @@ public class IacaKeyControllerTest {
         verifyNoInteractions(iacaRootMonitor);
     }
 
-    @Test
-    public void should_returnUnauthorized_when_thereIsNoAccessToken() throws Exception {
-        revoke(REVOKE_DS_KEY).andExpect(status().isUnauthorized());
-
-        verify(keymanagerService, never()).revokeIACAKey(any());
+    private static void assertRequestedDsKey(AuditDTO audit) {
+        assertEquals("CERTIFY_ISO_MDL", audit.getApplicationId());
+        assertEquals("EC_SECP256R1_SIGN", audit.getReferenceId());
+        assertEquals("KEY_COMPROMISE", audit.getReasonCode());
+        assertNull(audit.getTransactionId());
     }
 
     @Test
-    public void should_returnUnauthorized_when_requestIsAnonymous() throws Exception {
+    public void should_returnUnauthorizedAndAuditTheRequestedKey_when_thereIsNoAccessToken() throws Exception {
+        revoke(REVOKE_DS_KEY).andExpect(status().isUnauthorized());
+
+        verify(keymanagerService, never()).revokeIACAKey(any());
+        assertRequestedDsKey(auditedRevocation(null, ActionStatus.ERROR));
+    }
+
+    @Test
+    public void should_returnUnauthorizedAndAuditTheRequestedKey_when_requestIsAnonymous() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
                 "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
 
         revoke(REVOKE_DS_KEY).andExpect(status().isUnauthorized());
 
         verify(keymanagerService, never()).revokeIACAKey(any());
+        assertRequestedDsKey(auditedRevocation(null, ActionStatus.ERROR));
     }
 
     @Test
-    public void should_returnForbidden_when_tokenHasOnlyACredentialScope() throws Exception {
+    public void should_returnForbiddenAndAuditTheCallerAndRequestedKey_when_tokenHasOnlyACredentialScope() throws Exception {
         authenticateWithScopes("SCOPE_mock_identity_vc_ldp");
+
+        revoke(REVOKE_DS_KEY).andExpect(status().isForbidden());
+
+        verify(keymanagerService, never()).revokeIACAKey(any());
+        assertRequestedDsKey(auditedRevocation("admin", ActionStatus.ERROR));
+        verify(auditWrapper).logAudit(eq("admin"), eq(Action.IACA_KEY_REVOCATION), eq(ActionStatus.ERROR), any(),
+                any(AccessDeniedException.class));
+    }
+
+    @Test
+    public void should_auditTheTokenClaimAsCaller_when_tokenLacksTheRevokeScope() throws Exception {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("0f6a1c2e-wallet-sub")
+                .claim("preferred_username", "wallet-user").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+                AuthorityUtils.createAuthorityList("SCOPE_mock_identity_vc_ldp")));
+
+        revoke(REVOKE_DS_KEY).andExpect(status().isForbidden());
+
+        assertRequestedDsKey(auditedRevocation("wallet-user", ActionStatus.ERROR));
+    }
+
+    @Test
+    public void should_returnForbidden_when_theAuditPluginFailsOnADeniedRevocation() throws Exception {
+        authenticateWithScopes("SCOPE_mock_identity_vc_ldp");
+        doThrow(new IllegalStateException("audit store is down")).when(auditWrapper)
+                .logAudit(any(), any(), any(), any(), any());
 
         revoke(REVOKE_DS_KEY).andExpect(status().isForbidden());
 

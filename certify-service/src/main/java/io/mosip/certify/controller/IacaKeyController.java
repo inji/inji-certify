@@ -1,14 +1,13 @@
 package io.mosip.certify.controller;
 
 import io.mosip.certify.api.dto.AuditDTO;
-import io.mosip.certify.api.spi.AuditPlugin;
-import io.mosip.certify.api.util.Action;
 import io.mosip.certify.api.util.ActionStatus;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.ResponseWrapper;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.util.CommonUtil;
+import io.mosip.certify.services.IacaKeyRevocationAudit;
 import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.certify.utils.KeymanagerError;
 import io.mosip.kernel.core.exception.BaseUncheckedException;
@@ -26,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -53,7 +53,7 @@ public class IacaKeyController {
     private final KeymanagerService keymanagerService;
     private final CacheManager cacheManager;
     private final IacaRootMonitor iacaRootMonitor;
-    private final AuditPlugin auditWrapper;
+    private final IacaKeyRevocationAudit revocationAudit;
 
     @Value("${mosip.certify.mdoc.iaca.revoke-key-scope:revoke_iaca_key}")
     private String revokeKeyScope;
@@ -63,11 +63,11 @@ public class IacaKeyController {
     private String auditClaimName;
 
     public IacaKeyController(KeymanagerService keymanagerService, CacheManager cacheManager,
-                             IacaRootMonitor iacaRootMonitor, AuditPlugin auditWrapper) {
+                             IacaRootMonitor iacaRootMonitor, IacaKeyRevocationAudit revocationAudit) {
         this.keymanagerService = keymanagerService;
         this.cacheManager = cacheManager;
         this.iacaRootMonitor = iacaRootMonitor;
-        this.auditWrapper = auditWrapper;
+        this.revocationAudit = revocationAudit;
     }
 
     /**
@@ -77,19 +77,29 @@ public class IacaKeyController {
      * Keymanager writes the reason code into the CRL entry as an extension, which ISO/IEC 18013-5 Table B.9 does not
      * allow. Until keymanager stops doing so, the requested reason is validated here, logged with the caller and passed
      * to the audit plugin, and keymanager is sent UNSPECIFIED, which leaves the CRL entry without a reason.
+     * <p>
+     * A request denied for a missing access token or a missing scope is audited too, with the requested key. A request
+     * without a valid access token normally stops in SecurityConfig, whose entry point audits it.
      */
     @PutMapping(value = "/revoke-key", produces = "application/json")
     public ResponseWrapper<RevokeIACAKeyResponseDto> revokeKey(
             @RequestBody RequestWrapper<RevokeIACAKeyRequestDto> requestWrapper) {
-        String caller = caller(requireRevokeKeyScope());
-
         RevokeIACAKeyRequestDto request = requestWrapper.getRequest();
-        AuditDTO audit = new AuditDTO();
-        if (request != null) {
-            audit.setApplicationId(request.getApplicationId());
-            audit.setReferenceId(request.getReferenceId());
-            audit.setReasonCode(request.getReasonCode());
+        AuditDTO audit = request == null ? new AuditDTO() : IacaKeyRevocationAudit.requestedKey(
+                request.getApplicationId(), request.getReferenceId(), request.getReasonCode());
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String caller;
+        try {
+            caller = caller(requireRevokeKeyScope(authentication));
+        } catch (AuthenticationException | AccessDeniedException e) {
+            String deniedCaller = isAuthenticated(authentication) ? caller(authentication) : null;
+            log.warn("IACA key revocation denied for {}: {} (applicationId: {}, referenceId: {})", deniedCaller,
+                    e.getMessage(), audit.getApplicationId(), audit.getReferenceId());
+            revocationAudit.audit(deniedCaller, ActionStatus.ERROR, audit, e);
+            throw e;
         }
+
         RevokeIACAKeyResponseDto revoked;
         try {
             if (request == null || StringUtils.isBlank(request.getApplicationId())) {
@@ -106,24 +116,12 @@ public class IacaKeyController {
             log.info("IACA key revoked by {}: applicationId: {}, referenceId: {}, revoked certificate serial: {}, "
                             + "reasonCode: {} (not written into the CRL)", caller, request.getApplicationId(),
                     request.getReferenceId(), audit.getTransactionId(), reason);
-            auditRevocation(caller, ActionStatus.SUCCESS, audit, null);
+            revocationAudit.audit(caller, ActionStatus.SUCCESS, audit, null);
         } catch (CertifyException e) {
-            auditRevocation(caller, ActionStatus.ERROR, audit, e);
+            revocationAudit.audit(caller, ActionStatus.ERROR, audit, e);
             throw e;
         }
         return afterRevocation(request, revoked);
-    }
-
-    /**
-     * An audit plugin that fails must not turn a committed revocation into an error, which would skip the cache
-     * eviction, nor replace the error of a failed one.
-     */
-    private void auditRevocation(String caller, ActionStatus status, AuditDTO audit, Throwable t) {
-        try {
-            auditWrapper.logAudit(caller, Action.IACA_KEY_REVOCATION, status, audit, t);
-        } catch (RuntimeException auditFailure) {
-            log.error("Could not audit the IACA key revocation by {} with status {}", caller, status, auditFailure);
-        }
     }
 
     /**
@@ -193,10 +191,8 @@ public class IacaKeyController {
      * SecurityConfig only checks that a request outside mosip.certify.security.ignore-auth-urls carries a valid access
      * token, and a wallet's token is one. Revocation therefore also needs the dedicated scope.
      */
-    private Authentication requireRevokeKeyScope() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()
-                || authentication instanceof AnonymousAuthenticationToken) {
+    private Authentication requireRevokeKeyScope(Authentication authentication) {
+        if (!isAuthenticated(authentication)) {
             throw new AuthenticationCredentialsNotFoundException("An access token is required to revoke an IACA key");
         }
         String requiredAuthority = SCOPE_AUTHORITY_PREFIX + revokeKeyScope;
@@ -206,6 +202,11 @@ public class IacaKeyController {
             throw new AccessDeniedException("The access token does not carry the scope to revoke an IACA key");
         }
         return authentication;
+    }
+
+    private static boolean isAuthenticated(Authentication authentication) {
+        return authentication != null && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
     /** The caller named in the audit and log: the mosip.certify.audit.claim-name claim, else the token subject. */

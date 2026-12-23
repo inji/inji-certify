@@ -1,6 +1,7 @@
 package io.mosip.certify.config;
 
 import io.mosip.certify.core.config.LocalAuthenticationEntryPoint;
+import io.mosip.certify.services.IacaKeyRevocationAudit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +16,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -36,6 +38,7 @@ import java.util.Map;
 public class SecurityConfig {
 
     private final LocalAuthenticationEntryPoint localAuthenticationEntryPoint;
+    private final IacaKeyRevocationAudit iacaKeyRevocationAudit;
 
     @Value("${server.servlet.path}")
     private String servletPath;
@@ -61,8 +64,10 @@ public class SecurityConfig {
     @Value("${mosip.certify.security.cors-enabled-get-method-urls:}")
     private String corsEnabledGetMethodUrls;
 
-    public SecurityConfig(LocalAuthenticationEntryPoint localAuthenticationEntryPoint) {
+    public SecurityConfig(LocalAuthenticationEntryPoint localAuthenticationEntryPoint,
+                          IacaKeyRevocationAudit iacaKeyRevocationAudit) {
         this.localAuthenticationEntryPoint = localAuthenticationEntryPoint;
+        this.iacaKeyRevocationAudit = iacaKeyRevocationAudit;
     }
 
     @Bean
@@ -77,6 +82,9 @@ public class SecurityConfig {
                 .requestMatchers(ignoreAuthUrls).permitAll()
                 .anyRequest().authenticated()
         ).oauth2ResourceServer(oauth2 -> oauth2
+                // The default entry point for an invalid access token, wrapped to audit a denied IACA key revocation
+                .authenticationEntryPoint(new IacaRevokeKeyAuthenticationEntryPoint(
+                        new BearerTokenAuthenticationEntryPoint(), iacaKeyRevocationAudit))
                 .jwt(jwt -> jwt
                         .decoder(NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
                                 .jwsAlgorithms((signatureAlgorithms -> {
@@ -87,7 +95,9 @@ public class SecurityConfig {
                                 .build())
                 )
         );
-        http.exceptionHandling(exceptionConfigurer -> exceptionConfigurer.authenticationEntryPoint(localAuthenticationEntryPoint));
+        // A request without an access token; a denied IACA key revocation is audited first
+        http.exceptionHandling(exceptionConfigurer -> exceptionConfigurer.authenticationEntryPoint(
+                new IacaRevokeKeyAuthenticationEntryPoint(localAuthenticationEntryPoint, iacaKeyRevocationAudit)));
         http.sessionManagement(sessionConfigurer -> sessionConfigurer.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         return http.build();
     }
