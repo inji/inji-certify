@@ -475,6 +475,15 @@
 				name="io.inji.testrig.apirig.injicertify.testscripts.SimplePostForAutoGenId" />
 		</classes>
 	</test>
+	<test name="UpdateLandRegistryBearerCredentialConfig">
+		<parameter name="ymlFile"
+			value="injicertify/VCILandRegistry/UpdateCredentialConfigBearer/UpdateCredentialConfiguration.yml" />
+		<parameter name="pathParams" value="configurationId" />
+		<classes>
+			<class
+				name="io.inji.testrig.apirig.injicertify.testscripts.PutWithPathParamsAndBody" />
+		</classes>
+	</test>
 	<test name="GetCredentialForLandRegistry">
 		<parameter name="ymlFile"
 			value="injicertify/VCILandRegistry/GetCredentialForLandRegistry/GetCredentialForLandRegistry.yml" />
@@ -652,6 +661,13 @@
 			<class name="io.inji.testrig.apirig.injicertify.testscripts.DeleteWithParam" />
 		</classes>
 	</test>
+	<test name="GetDeletedCredentialConfig">
+		<parameter name="ymlFile"
+			value="injicertify/CredentialConfig/GetCredentialConfiguration/GetDeletedCredentialConfiguration.yml" />
+		<classes>
+			<class name="io.inji.testrig.apirig.injicertify.testscripts.GetWithParam" />
+		</classes>
+	</test>
 	<test name="GetSVGTemplate">
 		<parameter name="ymlFile"
 			value="injicertify/SVGTemplate/GetSVGTemplate/GetSVGtemplate.yml" />
@@ -804,6 +820,15 @@
 		<classes>
 			<class
 				name="io.inji.testrig.apirig.injicertify.testscripts.SimplePostForAutoGenId" />
+		</classes>
+	</test>
+	<test name="UpdateBearerCredentialConfigForSd_jwt">
+		<parameter name="ymlFile"
+			value="injicertify/Sd_Jwt/UpdateCredentialConfigSd_Jwt/UpdateCredentialConfigurationSd_Jwt.yml" />
+		<parameter name="pathParams" value="configurationId" />
+		<classes>
+			<class
+				name="io.inji.testrig.apirig.injicertify.testscripts.PutWithPathParamsAndBody" />
 		</classes>
 	</test>
 	<test name="GetCredentialForSd_jwt">

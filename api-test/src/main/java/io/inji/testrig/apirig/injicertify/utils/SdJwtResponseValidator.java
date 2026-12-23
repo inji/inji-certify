@@ -77,7 +77,8 @@ public final class SdJwtResponseValidator {
 		add(expected, actual, "Credential type (vct)", expectedValues.getString("expectedVct"),
 				payload == null ? "<missing>" : payload.optString("vct", "<missing>"));
 		JSONObject cnf = payload == null ? null : payload.optJSONObject("cnf");
-		add(expected, actual, "Holder binding (cnf.jwk)", "true",
+		add(expected, actual, "Holder binding (cnf.jwk)",
+				String.valueOf(expectedValues.optBoolean("expectHolderBinding", true)),
 				String.valueOf(cnf != null && cnf.optJSONObject("jwk") != null));
 
 		if (expectedValues.has("expectDisclosures")) {
