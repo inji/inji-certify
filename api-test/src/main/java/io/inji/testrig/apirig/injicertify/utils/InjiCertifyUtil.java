@@ -2219,6 +2219,27 @@ public static void configureOtp() {
 	@Override
 	protected Response postRequestWithCookieAuthHeaderAndXsrfToken(String url, String jsonInput, String cookieName,
 			String testCaseName) throws SecurityXSSException {
+		if (url.contains("/issuance/credential") && !isDpopCase(testCaseName)
+				&& new JSONObject(jsonInput).has("rawCredentialRequest")) {
+			JSONObject body = new JSONObject(inputJsonKeyWordHandeler(jsonInput, testCaseName));
+			String accessToken = body.getString("idpAccessToken");
+			String payload = body.has("rawCredentialRequest")
+					? body.getString("rawCredentialRequest")
+					: null;
+			body.remove("idpAccessToken");
+			body.remove("client_id");
+			body.remove("rawCredentialRequest");
+			if (payload == null) {
+				payload = body.toString();
+			}
+			Map<String, String> headers = Map.of("Authorization", "Bearer " + accessToken);
+			GlobalMethods.reportRequest(headers.toString(), payload, url);
+			Response response = RestClient.postRequestWithMultipleHeadersWithoutCookie(url, payload,
+					MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, headers);
+			GlobalMethods.checkXSSProtectionHeader(response, url);
+			GlobalMethods.reportResponse(response.getHeaders().asList().toString(), url, response);
+			return response;
+		}
 		if (!isDpopCase(testCaseName)
 				|| (!testCaseName.contains("_GetCredential") && !isDpopBearerCase(testCaseName))) {
 			return super.postRequestWithCookieAuthHeaderAndXsrfToken(url, jsonInput, cookieName, testCaseName);
