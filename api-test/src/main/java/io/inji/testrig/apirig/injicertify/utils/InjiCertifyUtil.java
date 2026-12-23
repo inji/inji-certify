@@ -2220,7 +2220,7 @@ public static void configureOtp() {
 	protected Response postRequestWithCookieAuthHeaderAndXsrfToken(String url, String jsonInput, String cookieName,
 			String testCaseName) throws SecurityXSSException {
 		if (url.contains("/issuance/credential") && !isDpopCase(testCaseName)
-				&& new JSONObject(jsonInput).has("idpAccessToken")) {
+				&& new JSONObject(jsonInput).has("rawCredentialRequest")) {
 			JSONObject body = new JSONObject(inputJsonKeyWordHandeler(jsonInput, testCaseName));
 			String accessToken = body.getString("idpAccessToken");
 			String payload = body.has("rawCredentialRequest")

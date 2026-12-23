@@ -511,6 +511,38 @@
         "TC_InjiCertify_Sd_jwt_Signature_06",
         "TC_landRegistryDependent_GenerateNonce_sd_jwt_01"
     ],
+    "TC_InjiCertify_GetCredentialFor_Sd_jwt_17": [
+        "TC_InjiCertify_Sd_jwt_Signature_01",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_landRegistryDependent_GenerateNonce_sd_jwt_01"
+    ],
+    "TC_InjiCertify_GetCredentialFor_Sd_jwt_18": [
+        "TC_InjiCertify_Sd_jwt_Signature_01",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04",
+        "TC_landRegistryDependent_GenerateNonce_sd_jwt_01"
+    ],
+    "TC_InjiCertify_GetCredentialFor_Sd_jwt_19": [
+        "TC_InjiCertify_Sd_jwt_Signature_01",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04"
+    ],
+    "TC_InjiCertify_GetCredentialFor_Sd_jwt_20": [
+        "TC_InjiCertify_Sd_jwt_Signature_01",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04"
+    ],
+    "TC_InjiCertify_GetCredentialFor_Sd_jwt_21": [
+        "TC_InjiCertify_Sd_jwt_Signature_01",
+        "TC_esignetDependent_GenerateToken_07",
+        "TC_DBDependent_InsertQuery_02",
+        "TC_esignetDependent_CreateOidc_For_EccR1_04"
+    ],
     "TC_InjiCertify_GetCredentialFor_Sd_jwt_16": [
         "TC_esignetDependent_GenerateToken_07",
         "TC_esignetDependent_CreateOidc_For_EccR1_04",
@@ -1233,26 +1265,26 @@
         "TC_esignetDependent_OAuthdetailsRequest_DPoP_01",
         "TC_esignetDependent_AuthenticateUser_DPoP_01"
     ],
-    "TC_InjiCertify_GetCredentialForLandRegistry_UnknownParams": [
+    "TC_InjiCertify_GetCredentialForLandRegistry_49": [
         "TC_DBDependent_InsertQuery_02",
         "TC_esignetDependent_GenerateToken_14",
         "TC_esignetDependent_CreateOidc_03",
         "TC_landRegistryDependent_GenerateNonce_01"
     ],
-    "TC_InjiCertify_GetCredentialForLandRegistry_MissingConfigId": [
+    "TC_InjiCertify_GetCredentialForLandRegistry_50": [
         "TC_esignetDependent_GenerateToken_14",
         "TC_esignetDependent_CreateOidc_03",
         "TC_landRegistryDependent_GenerateNonce_01"
     ],
-    "TC_InjiCertify_GetCredentialForLandRegistry_MissingProofs": [
+    "TC_InjiCertify_GetCredentialForLandRegistry_51": [
         "TC_esignetDependent_GenerateToken_14",
         "TC_esignetDependent_CreateOidc_03"
     ],
-    "TC_InjiCertify_GetCredentialForLandRegistry_EmptyProofs": [
+    "TC_InjiCertify_GetCredentialForLandRegistry_52": [
         "TC_esignetDependent_GenerateToken_14",
         "TC_esignetDependent_CreateOidc_03"
     ],
-    "TC_InjiCertify_GetCredentialForLandRegistry_MalformedJson": [
+    "TC_InjiCertify_GetCredentialForLandRegistry_53": [
         "TC_esignetDependent_GenerateToken_14",
         "TC_esignetDependent_CreateOidc_03"
     ]

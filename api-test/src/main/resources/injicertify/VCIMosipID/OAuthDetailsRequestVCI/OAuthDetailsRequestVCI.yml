@@ -169,7 +169,7 @@ OAuthDetailsRequestVCI:
 
    InjiCertify_ESignet_OAuthDetailsRequest_VCI_MOSIPID_uin_UnknownParams_sid:
       endPoint: $ESIGNETMOSIPIDBASEURL$/v1/esignet/authorization/v2/oauth-details
-      uniqueIdentifier: TC_esignetDependent_OAuthdetailsRequest_UnknownParams
+      uniqueIdentifier: TC_esignetDependent_OAuthdetailsRequest_23
       description: Start a separate MOSIP ID authorization for the unknown parameter credential case
       role: resident
       restMethod: post

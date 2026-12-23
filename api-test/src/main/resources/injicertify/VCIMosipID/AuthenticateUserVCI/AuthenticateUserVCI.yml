@@ -200,7 +200,7 @@ AuthenticateUserVCI:
 
    InjiCertify_ESignet_AuthenticateUserVCI_MOSIPID_uin_UnknownParams:
       endPoint: $ESIGNETMOSIPIDBASEURL$/v1/esignet/authorization/authenticate
-      uniqueIdentifier: TC_esignetDependent_AuthenticateUser_UnknownParams
+      uniqueIdentifier: TC_esignetDependent_AuthenticateUser_28
       description: Authenticate the separate MOSIP ID authorization for the unknown parameter credential case
       role: resident
       restMethod: post

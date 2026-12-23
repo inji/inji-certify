@@ -115,11 +115,11 @@ AuthorizationCodeVCI:
 
    InjiCertify_ESignet_AuthorizationCode_VCI_MOSIPID_uin_UnknownParams_sid:
       endPoint: $ESIGNETMOSIPIDBASEURL$/v1/esignet/authorization/auth-code
-      uniqueIdentifier: TC_esignetDependent_AuthorizationCode_UnknownParams
+      uniqueIdentifier: TC_esignetDependent_AuthorizationCode_29
       description: Get an authorization code for the unknown parameter credential case
       role: resident
       restMethod: post
-      additionalDependencies: TC_esignetDependent_AuthenticateUser_UnknownParams
+      additionalDependencies: TC_esignetDependent_AuthenticateUser_28
       checkErrorsOnlyInResponse: true
       validityCheckRequired: true
       inputTemplate: injicertify/VCIMosipID/AuthorizationCodeVCI/AuthorizationCodeVCI

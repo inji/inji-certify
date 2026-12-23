@@ -133,7 +133,7 @@ GenerateTokenVCI:
 
    InjiCertify_ESignet_GenerateTokenVCIMOSIPID_uin_UnknownParams_sid:
       endPoint: $ESIGNETMOSIPIDBASEURL$/v1/esignet/oauth/v2/token
-      uniqueIdentifier: TC_esignetDependent_GenerateToken_UnknownParams
+      uniqueIdentifier: TC_esignetDependent_GenerateToken_29
       description: Generate a separate access token for the unknown parameter credential case
       role: resident
       restMethod: post

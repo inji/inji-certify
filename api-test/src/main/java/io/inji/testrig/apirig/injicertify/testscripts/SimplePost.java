@@ -283,6 +283,9 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 			if ("mso_mdoc".equals(expectation.optString("expectedCredentialFormat"))) {
 				addComparison(expected, actual, "Issued mDoc value", "true",
 						String.valueOf(encodedCredential != null));
+			} else if ("vc+sd-jwt".equals(expectation.optString("expectedCredentialFormat"))) {
+				addComparison(expected, actual, "Issued SD-JWT value", "true",
+						String.valueOf(encodedCredential != null));
 			} else {
 				addComparison(expected, actual, "Issued VC object", "true",
 						String.valueOf(credential != null && credential.length() > 0));
