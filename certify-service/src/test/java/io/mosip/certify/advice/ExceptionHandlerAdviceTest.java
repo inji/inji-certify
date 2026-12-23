@@ -366,7 +366,7 @@ public class ExceptionHandlerAdviceTest {
         // What LocalAuthenticationEntryPoint passes on for a protected URL called without an access token
         ResponseEntity<?> response = advice.handleExceptions(
                 new InsufficientAuthenticationException("Full authentication is required to access this resource"),
-                webRequest("/iaca/revoke-key"));
+                webRequest("/other"));
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
     }
 

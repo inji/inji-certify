@@ -14,7 +14,6 @@ import io.mosip.kernel.keymanagerservice.dto.RevokeIACAKeyResponseDto;
 import io.mosip.kernel.keymanagerservice.exception.KeymanagerServiceException;
 import io.mosip.kernel.keymanagerservice.exception.NoUniqueAliasException;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
-import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -24,19 +23,12 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.junit4.SpringRunner;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -79,30 +71,9 @@ public class IacaKeyControllerTest {
     @MockBean
     DpopProofValidator dpopProofValidator;
 
-    @After
-    public void clearAuthentication() {
-        SecurityContextHolder.clearContext();
-    }
-
-    // The test profile has no security filter chain, so the token's scopes are put in the context directly
-    private static void authenticateWithScopes(String... scopeAuthorities) {
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("admin", "n/a", scopeAuthorities));
-    }
-
-    // As SecurityConfig authenticates a request: a JWT whose scopes are authorities
-    private static void authenticateWithToken(String preferredUsername) {
-        Jwt.Builder jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("0f6a1c2e-admin-sub");
-        if (preferredUsername != null) {
-            jwt.claim("preferred_username", preferredUsername);
-        }
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt.build(),
-                AuthorityUtils.createAuthorityList("SCOPE_revoke_iaca_key")));
-    }
-
-    private AuditDTO auditedRevocation(String caller, ActionStatus status) {
+    private AuditDTO auditedRevocation(ActionStatus status) {
         ArgumentCaptor<AuditDTO> audit = ArgumentCaptor.forClass(AuditDTO.class);
-        verify(auditWrapper).logAudit(eq(caller), eq(Action.IACA_KEY_REVOCATION), eq(status), audit.capture(), any());
+        verify(auditWrapper).logAudit(isNull(), eq(Action.IACA_KEY_REVOCATION), eq(status), audit.capture(), any());
         return audit.getValue();
     }
 
@@ -111,8 +82,7 @@ public class IacaKeyControllerTest {
     }
 
     @Test
-    public void should_revokeKey_when_tokenCarriesTheRevokeScope() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
+    public void should_revokeKey_when_thereIsNoAccessToken() throws Exception {
         RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
         revoked.setStatus("REVOKED");
         revoked.setRevokedCertificateSerialNumber("62c9e8493b67");
@@ -133,8 +103,7 @@ public class IacaKeyControllerTest {
     }
 
     @Test
-    public void should_sendUnspecifiedToKeymanagerAndAuditTheReasonWithTheCaller_when_keyIsRevokedForKeyCompromise() throws Exception {
-        authenticateWithToken("iaca-admin");
+    public void should_sendUnspecifiedToKeymanagerAndAuditTheReason_when_keyIsRevokedForKeyCompromise() throws Exception {
         RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
         revoked.setRevokedCertificateSerialNumber("62c9e8493b67");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);
@@ -145,57 +114,44 @@ public class IacaKeyControllerTest {
         ArgumentCaptor<RevokeIACAKeyRequestDto> request = ArgumentCaptor.forClass(RevokeIACAKeyRequestDto.class);
         verify(keymanagerService).revokeIACAKey(request.capture());
         assertEquals("UNSPECIFIED", request.getValue().getReasonCode());
-        // The reason the caller gave is in Certify's audit, with the key, the revoked serial and the caller
-        AuditDTO audit = auditedRevocation("iaca-admin", ActionStatus.SUCCESS);
+        // The requested reason is in Certify's audit, with the key and the revoked serial
+        AuditDTO audit = auditedRevocation(ActionStatus.SUCCESS);
         assertEquals("KEY_COMPROMISE", audit.getReasonCode());
         assertEquals("CERTIFY_ISO_MDL", audit.getApplicationId());
         assertEquals("EC_SECP256R1_SIGN", audit.getReferenceId());
         assertEquals("62c9e8493b67", audit.getTransactionId());
         assertEquals("revokedCertificateSerialNumber", audit.getIdType());
-        verify(auditWrapper).logAudit(eq("iaca-admin"), eq(Action.IACA_KEY_REVOCATION), eq(ActionStatus.SUCCESS), any(), isNull());
-    }
-
-    @Test
-    public void should_auditTheTokenSubject_when_tokenHasNoAuditClaim() throws Exception {
-        authenticateWithToken(null);
-        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
-
-        revoke(REVOKE_DS_KEY).andExpect(status().isOk());
-
-        auditedRevocation("0f6a1c2e-admin-sub", ActionStatus.SUCCESS);
+        verify(auditWrapper).logAudit(isNull(), eq(Action.IACA_KEY_REVOCATION), eq(ActionStatus.SUCCESS), any(), isNull());
     }
 
     @Test
     public void should_auditUnspecified_when_reasonCodeIsLeftOut() throws Exception {
-        authenticateWithToken("iaca-admin");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
 
         revoke("""
                 {"request": {"applicationId": "IACA_ROOT", "referenceId": "", "autoGenNewKey": false}}""")
                 .andExpect(status().isOk());
 
-        assertEquals("UNSPECIFIED", auditedRevocation("iaca-admin", ActionStatus.SUCCESS).getReasonCode());
+        assertEquals("UNSPECIFIED", auditedRevocation(ActionStatus.SUCCESS).getReasonCode());
     }
 
     @Test
     public void should_acceptTheReasonInAnyCase_when_keymanagerWouldHave() throws Exception {
-        authenticateWithToken("iaca-admin");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
 
         revoke(REVOKE_DS_KEY.replace("KEY_COMPROMISE", " key_compromise ")).andExpect(status().isOk());
 
-        assertEquals("KEY_COMPROMISE", auditedRevocation("iaca-admin", ActionStatus.SUCCESS).getReasonCode());
+        assertEquals("KEY_COMPROMISE", auditedRevocation(ActionStatus.SUCCESS).getReasonCode());
     }
 
     @Test
-    public void should_auditTheFailedRevocationWithTheCaller_when_keymanagerFails() throws Exception {
-        authenticateWithToken("iaca-admin");
+    public void should_auditTheFailedRevocation_when_keymanagerFails() throws Exception {
         when(keymanagerService.revokeIACAKey(any()))
                 .thenThrow(new KeymanagerServiceException("KER-KMS-003", "No unique alias is found"));
 
         revoke(REVOKE_DS_KEY).andExpect(status().isOk());
 
-        AuditDTO audit = auditedRevocation("iaca-admin", ActionStatus.ERROR);
+        AuditDTO audit = auditedRevocation(ActionStatus.ERROR);
         assertEquals("KEY_COMPROMISE", audit.getReasonCode());
         assertEquals("CERTIFY_ISO_MDL", audit.getApplicationId());
         verify(auditWrapper, never()).logAudit(any(), any(), eq(ActionStatus.SUCCESS), any(), any());
@@ -203,7 +159,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_checkForANewIacaRoot_when_keyIsRevokedWithAutoGenNewKey() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
 
         revoke("""
@@ -216,7 +171,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_notCheckForANewIacaRoot_when_keyIsRevokedWithoutAutoGenNewKey() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
 
         revoke("""
@@ -229,7 +183,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_notCheckForANewIacaRoot_when_revocationFails() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any()))
                 .thenThrow(new KeymanagerServiceException("KER-KMS-003", "No unique alias is found"));
 
@@ -238,71 +191,28 @@ public class IacaKeyControllerTest {
         verifyNoInteractions(iacaRootMonitor);
     }
 
-    private static void assertRequestedDsKey(AuditDTO audit) {
-        assertEquals("CERTIFY_ISO_MDL", audit.getApplicationId());
-        assertEquals("EC_SECP256R1_SIGN", audit.getReferenceId());
-        assertEquals("KEY_COMPROMISE", audit.getReasonCode());
-        assertNull(audit.getTransactionId());
-    }
-
     @Test
-    public void should_returnUnauthorizedAndAuditTheRequestedKey_when_thereIsNoAccessToken() throws Exception {
-        revoke(REVOKE_DS_KEY).andExpect(status().isUnauthorized());
+    public void should_sanitizeTheRequestValues_when_theyHoldLineBreaksOrAreTooLong() throws Exception {
+        String forged = "X\\r\\nINFO forged\\u2028line\\u001b[31m";
 
-        verify(keymanagerService, never()).revokeIACAKey(any());
-        assertRequestedDsKey(auditedRevocation(null, ActionStatus.ERROR));
-    }
+        revoke("{\"request\": {\"applicationId\": \"" + forged + "\", \"referenceId\": \"" + "r".repeat(5000)
+                + "\", \"reasonCode\": \"" + forged + "\"}}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors[0].errorCode").value("invalid_request"));
 
-    @Test
-    public void should_returnUnauthorizedAndAuditTheRequestedKey_when_requestIsAnonymous() throws Exception {
-        SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
-                "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
-
-        revoke(REVOKE_DS_KEY).andExpect(status().isUnauthorized());
-
-        verify(keymanagerService, never()).revokeIACAKey(any());
-        assertRequestedDsKey(auditedRevocation(null, ActionStatus.ERROR));
-    }
-
-    @Test
-    public void should_returnForbiddenAndAuditTheCallerAndRequestedKey_when_tokenHasOnlyACredentialScope() throws Exception {
-        authenticateWithScopes("SCOPE_mock_identity_vc_ldp");
-
-        revoke(REVOKE_DS_KEY).andExpect(status().isForbidden());
-
-        verify(keymanagerService, never()).revokeIACAKey(any());
-        assertRequestedDsKey(auditedRevocation("admin", ActionStatus.ERROR));
-        verify(auditWrapper).logAudit(eq("admin"), eq(Action.IACA_KEY_REVOCATION), eq(ActionStatus.ERROR), any(),
-                any(AccessDeniedException.class));
-    }
-
-    @Test
-    public void should_auditTheTokenClaimAsCaller_when_tokenLacksTheRevokeScope() throws Exception {
-        Jwt jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("0f6a1c2e-wallet-sub")
-                .claim("preferred_username", "wallet-user").build();
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
-                AuthorityUtils.createAuthorityList("SCOPE_mock_identity_vc_ldp")));
-
-        revoke(REVOKE_DS_KEY).andExpect(status().isForbidden());
-
-        assertRequestedDsKey(auditedRevocation("wallet-user", ActionStatus.ERROR));
-    }
-
-    @Test
-    public void should_returnForbidden_when_theAuditPluginFailsOnADeniedRevocation() throws Exception {
-        authenticateWithScopes("SCOPE_mock_identity_vc_ldp");
-        doThrow(new IllegalStateException("audit store is down")).when(auditWrapper)
-                .logAudit(any(), any(), any(), any(), any());
-
-        revoke(REVOKE_DS_KEY).andExpect(status().isForbidden());
-
-        verify(keymanagerService, never()).revokeIACAKey(any());
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(auditWrapper).logAudit(isNull(), eq(Action.IACA_KEY_REVOCATION), eq(ActionStatus.ERROR), any(), error.capture());
+        AuditDTO audit = auditedRevocation(ActionStatus.ERROR);
+        assertEquals("XINFO forgedline[31m", audit.getApplicationId());
+        assertEquals("r".repeat(64), audit.getReferenceId());
+        assertEquals("XINFO forgedline[31m", audit.getReasonCode());
+        // The audit plugin and the exception advice log the message of the exception too
+        assertTrue(error.getValue().getMessage(),
+                error.getValue().getMessage().startsWith("Unsupported reasonCode: XINFO forgedline[31m. Use one of "));
     }
 
     @Test
     public void should_returnInvalidRequest_when_applicationIdIsMissing() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
-
         revoke("{\"request\": {\"referenceId\": \"EC_SECP256R1_SIGN\"}}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.errors[0].errorCode").value("invalid_request"));
@@ -315,7 +225,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnInvalidIacaKey_when_pairIsNotAnIacaOrDsKey() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
                 KeymanagerErrorConstant.REFERENCE_ID_NOT_SUPPORTED.getErrorCode(),
                 KeymanagerErrorConstant.REFERENCE_ID_NOT_SUPPORTED.getErrorMessage()));
@@ -329,7 +238,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnIacaKeyNotFound_when_noKeyWasEverGenerated() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
                 KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorCode(),
                 KeymanagerErrorConstant.KEY_GENERATION_NOT_DONE.getErrorMessage()));
@@ -341,7 +249,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnIacaKeyNotFound_when_thereIsNoSingleCurrentKey() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new NoUniqueAliasException(
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode(),
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorMessage()));
@@ -353,8 +260,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnInvalidRequest_when_reasonCodeIsUnknown() throws Exception {
-        authenticateWithToken("iaca-admin");
-
         revoke(REVOKE_DS_KEY.replace("KEY_COMPROMISE", "STOLEN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.errors[0].errorCode").value("invalid_request"))
@@ -364,12 +269,11 @@ public class IacaKeyControllerTest {
 
         // Keymanager is sent UNSPECIFIED only, so Certify rejects the reason before calling it
         verifyNoInteractions(keymanagerService);
-        assertEquals("STOLEN", auditedRevocation("iaca-admin", ActionStatus.ERROR).getReasonCode());
+        assertEquals("STOLEN", auditedRevocation(ActionStatus.ERROR).getReasonCode());
     }
 
     @Test
     public void should_returnRevocationFailed_when_keymanagerFailsOtherwise() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException("KER-KMS-500", "HSM is down"));
 
         revoke(REVOKE_DS_KEY)
@@ -379,7 +283,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnRevocationFailed_withoutTheDetail_when_databaseFails() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new DataIntegrityViolationException(
                 "could not execute statement [insert into key_alias ...]; constraint [uni_ident_const]"));
 
@@ -391,7 +294,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnTheRevocation_when_theAuditPluginFails() throws Exception {
-        authenticateWithToken("iaca-admin");
         RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
         revoked.setStatus("REVOKED");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);
@@ -408,7 +310,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnTheRevocationError_when_theAuditPluginAlsoFails() throws Exception {
-        authenticateWithToken("iaca-admin");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new NoUniqueAliasException(
                 KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode(), "no current key"));
         doThrow(new IllegalStateException("audit store is down")).when(auditWrapper)
@@ -416,12 +317,11 @@ public class IacaKeyControllerTest {
 
         revoke(REVOKE_DS_KEY).andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_not_found"));
 
-        auditedRevocation("iaca-admin", ActionStatus.ERROR);
+        auditedRevocation(ActionStatus.ERROR);
     }
 
     @Test
     public void should_returnRevocationFailedWithKeymanagersReason_when_replacementKeyHasNoKeyPolicy() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
                 KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorCode(),
                 KeymanagerErrorConstant.APPLICATIONID_NOT_VALID.getErrorMessage()));
@@ -435,7 +335,6 @@ public class IacaKeyControllerTest {
 
     @Test
     public void should_returnRevocationFailedWithKeymanagersReason_when_keymanagerDoesNotAllowTheRevocation() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
         when(keymanagerService.revokeIACAKey(any())).thenThrow(new KeymanagerServiceException(
                 KeymanagerErrorConstant.REVOKE_NOT_ALLOWED.getErrorCode(),
                 KeymanagerErrorConstant.REVOKE_NOT_ALLOWED.getErrorMessage()));

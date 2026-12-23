@@ -267,7 +267,7 @@ An mdoc request whose signing key has no current key is still answered with `MDO
 An mDL or a Photo ID that is not signed with the Document Signer key has no IACA chain and no CRL, so verifiers cannot trust it. In DataProvider plugin mode:
 
 - Add and Update reject an `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` or `org.iso.23220.photoid.1` unless it names `CERTIFY_ISO_MDL` as `keyManagerAppId` and `mosip.certify.mdoc.iaca.enabled` is true, with the new error `mdoc_requires_iaca`. An Update checks the configuration as it would be saved, so a stored mDL or Photo ID configuration with another key is rejected on its next Update.
-- While `mosip.certify.mdoc.iaca.enabled` is false, issuance fails with `MDOC_CREATION_FAILED` for an mDL and a Photo ID, whatever their key, and for any other mdoc signed with `CERTIFY_ISO_MDL`. This applies to configurations stored before these checks too: seeded by `certify_init.sql` or moved by the upgrade script. The description says that the issuer has not enabled the IACA root that the credential needs; the log names the configuration, its key and the property.
+- Issuance fails with `MDOC_CREATION_FAILED` for an mDL or a Photo ID unless its key is `CERTIFY_ISO_MDL` and `mosip.certify.mdoc.iaca.enabled` is true, and for any other mdoc signed with `CERTIFY_ISO_MDL` while the property is false. This applies to configurations stored before these checks too: seeded by `certify_init.sql`, or moved or left on another key by the upgrade script. The description says that the issuer is not set up to sign the credential with its IACA Document Signer key; the log names the configuration, its key and the property.
 - Other docTypes may still use any key-alias-mapper pair. In VCIssuance plugin mode the plugin signs the mdoc, so none of these checks applies.
 
 **Action for existing deployments:** set `mosip.certify.mdoc.iaca.enabled=true`, with the `mosip.kernel.keymanager.iaca.*` properties, before issuing mDLs or Photo IDs. An mDL or Photo ID configuration with a key other than `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN`, which the upgrade script does not move, must be updated to `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`.
@@ -285,7 +285,7 @@ The endpoint serves the CRL of the current IACA root only, since keymanager's `g
 | `500`, no body | Keymanager could not build the CRL, for example `mosip.kernel.keymanager.iaca.crl.validity-days` is not between 1 and 90. |
 | `503`, no body | No IACA root is current: it was revoked without `autoGenNewKey`, or it reached its pre-expiry period. The CRL is back once keymanager generates the next root, at startup or with the next Document Signer key. |
 
-The `200` response carries `Cache-Control: public, max-age=<seconds>`: the seconds until the CRL's `nextUpdate` minus `mosip.kernel.keymanager.iaca.crl.refresh-before-hours`, when keymanager replaces it, and at least 0. Verifiers and proxies that keep the CRL that long do not reach the database and keymanager on every fetch. A cached copy does not show a revocation made after it was fetched, so with the defaults (`crl.validity-days=7`, `refresh-before-hours=24`) a revocation can take up to 6 days to reach them.
+The `200` response carries `Cache-Control: public, max-age=<seconds>`: `mosip.certify.mdoc.iaca.crl.max-age-seconds` (default 3600), or the seconds until the CRL's `nextUpdate` minus `mosip.kernel.keymanager.iaca.crl.refresh-before-hours`, when keymanager replaces it, if that is sooner; at least 0. Verifiers and proxies that keep the CRL that long do not reach the database and keymanager on every fetch. A cached copy does not show a revocation made after it was fetched, so with the default a revocation can take up to 1 hour to reach those that follow `max-age`. A lower value shortens that and costs more fetches; `0` turns caching off.
 
 `mosip.kernel.keymanager.iaca.crl-distribution-url` now defaults to this endpoint: `${mosip.certify.domain.url}${server.servlet.path}/crl/iaca.crl`. Behind a gateway that exposes the endpoint under another URL, set that public URL instead.
 
@@ -322,16 +322,14 @@ The `200` response carries `Cache-Control: public, max-age=<seconds>`: the secon
 
 The response holds `status`, `revokedCertificateSerialNumber`, `certificate` (with `autoGenNewKey`) and `timestamp`.
 
-The CRL entry carries no reason. Keymanager writes the reason code into the CRL entry as an extension, which ISO/IEC 18013-5 Table B.9 does not allow ([#1275](https://github.com/inji/inji-certify/issues/1275)), so Certify sends keymanager `UNSPECIFIED` whatever the `reasonCode`. Certify checks `reasonCode` itself, logs it and passes it to the audit plugin, with the key (`applicationId`, `referenceId`), the revoked certificate's serial number and the caller: the access token's `mosip.certify.audit.claim-name` claim (default `preferred_username`), or its subject when the claim is absent. A failed revocation is audited too, with status `ERROR`. So is a denied request, with the requested key: without an access token or with an invalid one (no caller; the key is read from the body), or without the revoke scope (with the caller). If the audit plugin fails, Certify logs "Could not audit the IACA key revocation" and still returns the revocation's result.
+The CRL entry carries no reason. Keymanager writes the reason code into the CRL entry as an extension, which ISO/IEC 18013-5 Table B.9 does not allow ([#1275](https://github.com/inji/inji-certify/issues/1275)), so Certify sends keymanager `UNSPECIFIED` whatever the `reasonCode`. Certify checks `reasonCode` itself, logs it and passes it to the audit plugin, with the key (`applicationId`, `referenceId`) and the revoked certificate's serial number. A failed revocation is audited too, with status `ERROR`. The request has no access token, so the audit names no caller. Control characters, line breaks included, are removed from the request values before they are logged or audited, and each is cut to 64 characters. If the audit plugin fails, Certify logs "Could not audit the IACA key revocation" and still returns the revocation's result.
 
-**Audit plugins:** the audit uses the new `Action.IACA_KEY_REVOCATION` (module `iaca-key-revocation`), and `AuditDTO` gains `applicationId`, `referenceId` and `reasonCode`, set for that action only. `transactionId` holds the revoked certificate's serial number and `idType` is `revokedCertificateSerialNumber`. A plugin that maps only the existing fields records the revocation and the caller, but not the reason. The shipped `LoggerAuditService` logs the action and the caller, for failed actions too.
+**Audit plugins:** the audit uses the new `Action.IACA_KEY_REVOCATION` (module `iaca-key-revocation`), and `AuditDTO` gains `applicationId`, `referenceId` and `reasonCode`, set for that action only. `transactionId` holds the revoked certificate's serial number and `idType` is `revokedCertificateSerialNumber`. A plugin that maps only the existing fields records the revocation, but not the reason. The shipped `LoggerAuditService` logs the action only; the key, reason and serial number are in Certify's own log.
 
-The request needs an access token that carries the scope in `mosip.certify.mdoc.iaca.revoke-key-scope` (default `revoke_iaca_key`). A token for a credential scope is not enough.
+**Access:** the endpoint takes no access token, like the other admin APIs (`/credential-configurations`, `/system-info`), so anyone who can reach it can revoke the IACA root. It must only be reachable from the admin network. In Helm, keep it off every public route; the CRL VirtualService exposes only `/inji/crl/`.
 
 | Response | When |
 |---|---|
-| `401` | No access token. |
-| `403` | The access token does not carry the revoke scope. |
 | `200` with `invalid_request` | `applicationId` is missing, or `reasonCode` is unknown. |
 | `200` with `invalid_iaca_key` | The pair is not the IACA root or a DS key. |
 | `200` with `iaca_key_not_found` | There is not exactly one current key for the pair. |
@@ -339,12 +337,12 @@ The request needs an access token that carries the scope in `mosip.certify.mdoc.
 
 **Action for existing deployments:**
 
-1. Keep `/iaca/**` out of `mosip.certify.security.ignore-auth-urls`, and add `**/iaca/**` to `mosip.certify.security.ignore-csrf-urls`.
-2. Have the authorization server in `mosip.certify.authn.jwk-set-uri` issue the revoke scope to administrators only.
+1. Check that `/v1/certify/iaca/revoke-key` is not reachable from outside the admin network.
+2. Add `**/iaca/revoke-key` to `mosip.certify.security.ignore-auth-urls`, and `**/iaca/**` to `mosip.certify.security.ignore-csrf-urls`.
 
 ## A request without an access token is answered with `401` on every protected endpoint
 
-A request without an access token to an endpoint outside `mosip.certify.security.ignore-auth-urls` now gets `401`, with `UNAUTHORIZED` in the `errors` array. Before, it got `200` with `unknown_error` and the message "Full authentication is required to access this resource". This applies to every such endpoint, unknown paths included, not only `PUT /iaca/revoke-key`. Clients that read the `errors` array of a `200` response for this case need to handle `401` instead.
+A request without an access token to an endpoint outside `mosip.certify.security.ignore-auth-urls` now gets `401`, with `UNAUTHORIZED` in the `errors` array. Before, it got `200` with `unknown_error` and the message "Full authentication is required to access this resource". This applies to every such endpoint, unknown paths included. Clients that read the `errors` array of a `200` response for this case need to handle `401` instead.
 
 Unchanged: a request with an invalid or expired token still gets `401` from the token check; a `POST`, `PUT` or `DELETE` outside `mosip.certify.security.ignore-csrf-urls` is still rejected with `403` by the CSRF check first; and `/issuance/**` and `/oauth/**` keep their own error responses.
 

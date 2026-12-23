@@ -31,7 +31,7 @@ The plugin is what the sample is written for, not a requirement. A use case can 
 
 The mDL and Photo ID collections have **IACA root certificate** and **IACA CRL** in folder `1. Well-known endpoints`: the trust material a verifier fetches, without an access token. They answer `404` until `mosip.certify.mdoc.iaca.enabled=true` makes Certify generate the IACA root.
 
-**IACA keys → Revoke IACA key** in the Credential Configuration collection revokes the Document Signer key or the IACA root. Set `iacaAdminAccessToken` in `ENV Credential Configuration` to an access token that carries the `revoke_iaca_key` scope, from the authorization server Certify trusts; while it is empty, the request is not sent and fails its `iacaAdminAccessToken is set` test. The request description lists the body's values. [Releases.md](../technical_docs/Releases.md#an-iaca-root-or-document-signer-key-is-revoked-with-put-iacarevoke-key) has the details and the known issues.
+**IACA keys → Revoke IACA key** in the Credential Configuration collection revokes the Document Signer key or the IACA root. It takes no access token, like `/credential-configurations`, so it must only be reachable from the admin network. The request description lists the body's values. [Releases.md](../technical_docs/Releases.md#an-iaca-root-or-document-signer-key-is-revoked-with-put-iacarevoke-key) has the details and the known issues.
 
 ## Registering an OIDC client
 

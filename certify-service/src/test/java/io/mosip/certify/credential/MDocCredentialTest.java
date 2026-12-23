@@ -92,6 +92,7 @@ public class MDocCredentialTest {
 
         when(vcFormatter.format(templateParams)).thenReturn(templatedJSON);
         when(mDocProcessor.processTemplatedJson(eq(templatedJSON), eq(templateParams), any())).thenReturn(finalMDoc);
+        when(vcFormatter.getAppID(templateName)).thenReturn("CERTIFY_ISO_MDL");
         when(vcFormatter.getDocType(templateName)).thenReturn("org.iso.18013.5.1.mDL");
         when(objectMapper.writeValueAsString(finalMDoc)).thenReturn(expectedResult);
 
@@ -122,6 +123,7 @@ public class MDocCredentialTest {
 
         when(vcFormatter.format(templateParams)).thenReturn(templatedJSON);
         when(mDocProcessor.processTemplatedJson(eq(templatedJSON), eq(templateParams), any())).thenReturn(finalMDoc);
+        when(vcFormatter.getAppID(templateName)).thenReturn("CERTIFY_ISO_MDL");
         when(vcFormatter.getDocType(templateName)).thenReturn("org.iso.18013.5.1.mDL");
         when(objectMapper.writeValueAsString(finalMDoc)).thenReturn("{}");
 
@@ -142,7 +144,7 @@ public class MDocCredentialTest {
                 () -> mDocCredential.createCredential(new HashMap<>(), templateName));
 
         assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
-        assertEquals("Failed to create mDoc credential: the issuer has not enabled the IACA root that this credential needs",
+        assertEquals("Failed to create mDoc credential: the issuer is not set up to sign this credential with its IACA Document Signer key",
                 exception.getMessage());
         verify(vcFormatter, never()).format(anyMap());
         verifyNoInteractions(mDocProcessor);
@@ -160,7 +162,7 @@ public class MDocCredentialTest {
                 () -> mDocCredential.createCredential(new HashMap<>(), templateName));
 
         assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
-        assertEquals("Failed to create mDoc credential: the issuer has not enabled the IACA root that this credential needs",
+        assertEquals("Failed to create mDoc credential: the issuer is not set up to sign this credential with its IACA Document Signer key",
                 exception.getMessage());
         verify(vcFormatter, never()).format(anyMap());
         verifyNoInteractions(mDocProcessor);
@@ -177,8 +179,27 @@ public class MDocCredentialTest {
                 () -> mDocCredential.createCredential(new HashMap<>(), templateName));
 
         assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
-        assertEquals("Failed to create mDoc credential: the issuer has not enabled the IACA root that this credential needs",
+        assertEquals("Failed to create mDoc credential: the issuer is not set up to sign this credential with its IACA Document Signer key",
                 exception.getMessage());
+        verify(vcFormatter, never()).format(anyMap());
+        verifyNoInteractions(mDocProcessor);
+    }
+
+    @Test
+    public void should_rejectAnMdlOrPhotoIdOnAnotherKey_when_iacaIsEnabled() {
+        // a stored configuration that the upgrade script did not move and Add and Update never checked
+        for (String docType : List.of("org.iso.18013.5.1.mDL", "org.iso.23220.photoid.1")) {
+            String templateName = "stored-" + docType;
+            when(vcFormatter.getAppID(templateName)).thenReturn("CERTIFY_VC_SIGN_ED25519");
+            when(vcFormatter.getDocType(templateName)).thenReturn(docType);
+
+            CertifyException exception = assertThrows(docType, CertifyException.class,
+                    () -> mDocCredential.createCredential(new HashMap<>(), templateName));
+
+            assertEquals(ErrorConstants.MDOC_CREATION_FAILED, exception.getErrorCode());
+            assertEquals("Failed to create mDoc credential: the issuer is not set up to sign this credential with its IACA Document Signer key",
+                    exception.getMessage());
+        }
         verify(vcFormatter, never()).format(anyMap());
         verifyNoInteractions(mDocProcessor);
     }
@@ -271,6 +292,7 @@ public class MDocCredentialTest {
 
         when(vcFormatter.format(templateParams)).thenReturn(templatedJSON);
         when(mDocProcessor.processTemplatedJson(eq(templatedJSON), eq(templateParams), any())).thenReturn(finalMDoc);
+        when(vcFormatter.getAppID(templateName)).thenReturn("CERTIFY_ISO_MDL");
         when(vcFormatter.getDocType(templateName)).thenReturn("org.iso.18013.5.1.mDL");
 
         CertifyException exception = assertThrows(CertifyException.class,

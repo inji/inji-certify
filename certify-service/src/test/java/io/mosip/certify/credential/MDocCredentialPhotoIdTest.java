@@ -73,7 +73,7 @@ import static org.mockito.Mockito.*;
 public class MDocCredentialPhotoIdTest {
 
     private static final String TEMPLATE_NAME = "PhotoIDCredential";
-    private static final String APP_ID = "CERTIFY_VC_SIGN_EC_R1";
+    private static final String APP_ID = "CERTIFY_ISO_MDL";
     private static final String REF_ID = "EC_SECP256R1_SIGN";
     private static final String PHOTO_ID_PROFILE_NAMESPACE = "org.iso.23220.photoid.1";
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46};

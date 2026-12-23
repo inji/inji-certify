@@ -88,26 +88,25 @@ public class MDocCredential extends Credential {
 
     /**
      * The IACA root issues the Document Signer certificate and publishes the CRL, so an mdoc signed with the
-     * Document Signer key, and every mDL and Photo ID whatever its key (see IacaDocTypes), needs
-     * mosip.certify.mdoc.iaca.enabled=true. Add and Update reject such a configuration while the flag is false, but
-     * one stored before that check (seeded by certify_init.sql, or moved to the Document Signer key by the upgrade
-     * script) can still be issued. With the flag off but an earlier root in the database, keymanager would sign it
+     * Document Signer key needs mosip.certify.mdoc.iaca.enabled=true, and an mDL or Photo ID (see IacaDocTypes) needs
+     * both that key and the flag. Add and Update reject any other configuration, but one stored before that check
+     * (seeded by certify_init.sql, moved to the Document Signer key by the upgrade script, or left on another key by
+     * it) can still be requested. With the flag off but an earlier root in the database, keymanager would sign it
      * with a Document Signer key that no published root covers. Other mdocs may be signed with any key. The key and
      * the flag stay in the log: the response goes to a wallet.
      */
     private void requireIaca(String templateName) {
-        if (mdocIacaEnabled) {
-            return;
-        }
         String appId = vcFormatter.getAppID(templateName);
-        if (!Constants.CERTIFY_ISO_MDL.equals(appId)
-                && !IacaDocTypes.requiresIaca(vcFormatter.getDocType(templateName))) {
+        boolean documentSignerKey = Constants.CERTIFY_ISO_MDL.equals(appId);
+        boolean needsIaca = documentSignerKey || IacaDocTypes.requiresIaca(vcFormatter.getDocType(templateName));
+        if (!needsIaca || (mdocIacaEnabled && documentSignerKey)) {
             return;
         }
-        log.error("The mdoc configuration {} (key {}) cannot be issued: an mDL, a Photo ID and an mdoc signed with "
-                + "the Document Signer key need the IACA root, so set mosip.certify.mdoc.iaca.enabled=true.", templateName, appId);
+        log.error("The mdoc configuration {} (key {}) cannot be issued: an mDL and a Photo ID must be signed with the "
+                + "Document Signer key, {}, and that key needs the IACA root, mosip.certify.mdoc.iaca.enabled=true "
+                + "(now {}).", templateName, appId, Constants.CERTIFY_ISO_MDL, mdocIacaEnabled);
         throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential: "
-                + "the issuer has not enabled the IACA root that this credential needs");
+                + "the issuer is not set up to sign this credential with its IACA Document Signer key");
     }
 
     /**

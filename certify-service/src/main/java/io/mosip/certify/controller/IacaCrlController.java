@@ -42,6 +42,10 @@ public class IacaCrlController {
     @Value("${mosip.kernel.keymanager.iaca.crl.refresh-before-hours:24}")
     private long crlRefreshBeforeHours;
 
+    // The longest a verifier or proxy may keep a cached CRL, so the longest a revocation can stay hidden from it
+    @Value("${mosip.certify.mdoc.iaca.crl.max-age-seconds:3600}")
+    private long crlMaxAgeSeconds;
+
     public IacaCrlController(KeymanagerService keymanagerService) {
         this.keymanagerService = keymanagerService;
     }
@@ -50,9 +54,9 @@ public class IacaCrlController {
      * Returns the current CRL, DER encoded. Keymanager issues a new one when the stored CRL is close to its
      * nextUpdate or a key was revoked since, so a revocation shows on the next request.
      * <p>
-     * Cache-Control lets verifiers and proxies keep the CRL until keymanager would replace it, so repeated fetches do
-     * not reach the database and keymanager, and concurrent regenerations, which can fail on keymanager's CRL number
-     * constraint, are rarer. A cached copy does not show a revocation made since it was fetched.
+     * Cache-Control lets verifiers and proxies keep the CRL for mosip.certify.mdoc.iaca.crl.max-age-seconds, so repeated
+     * fetches do not reach the database and keymanager, and concurrent regenerations, which can fail on keymanager's
+     * CRL number constraint, are rarer. A cached copy does not show a revocation made since it was fetched.
      * <p>
      * A failure is answered with a bare status and no body: the caller expects a CRL file, not Certify's JSON
      * error wrapper, which the exception advice sends with status 200.
@@ -89,8 +93,8 @@ public class IacaCrlController {
     }
 
     /**
-     * public, max-age: the seconds until the CRL's nextUpdate minus mosip.kernel.keymanager.iaca.crl.refresh-before-hours,
-     * at least 0. A CRL without a nextUpdate, or one that cannot be read, gets max-age=0.
+     * public, max-age: mosip.certify.mdoc.iaca.crl.max-age-seconds, or the seconds until the CRL's nextUpdate minus
+     * mosip.kernel.keymanager.iaca.crl.refresh-before-hours if that is sooner, at least 0. A CRL without a nextUpdate, or one that cannot be read, gets max-age=0.
      */
     private CacheControl cacheControl(byte[] der) {
         long maxAgeSeconds = 0;
@@ -98,7 +102,8 @@ public class IacaCrlController {
             X509CRL crl = (X509CRL) CertificateFactory.getInstance("X.509").generateCRL(new ByteArrayInputStream(der));
             if (crl.getNextUpdate() != null) {
                 Instant refreshAt = crl.getNextUpdate().toInstant().minus(Duration.ofHours(crlRefreshBeforeHours));
-                maxAgeSeconds = Math.max(0, Duration.between(Instant.now(), refreshAt).getSeconds());
+                long secondsToRefresh = Duration.between(Instant.now(), refreshAt).getSeconds();
+                maxAgeSeconds = Math.max(0, Math.min(crlMaxAgeSeconds, secondsToRefresh));
             } else {
                 log.warn("The IACA CRL has no nextUpdate, so it is served with max-age=0");
             }

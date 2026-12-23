@@ -39,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @RunWith(SpringRunner.class)
 @WebMvcTest(IacaCrlController.class)
-@TestPropertySource(properties = "mosip.kernel.keymanager.iaca.crl.refresh-before-hours=24")
+@TestPropertySource(properties = {"mosip.kernel.keymanager.iaca.crl.refresh-before-hours=24",
+        "mosip.certify.mdoc.iaca.crl.max-age-seconds=3600"})
 public class IacaCrlControllerTest {
 
     private static final Pattern MAX_AGE = Pattern.compile("max-age=(\\d+)");
@@ -98,11 +99,17 @@ public class IacaCrlControllerTest {
     }
 
     @Test
-    public void should_cacheTheCrlUntilKeymanagerWouldReplaceIt_when_nextUpdateIsAWeekAway() throws Exception {
-        long maxAge = maxAgeOf(signedCrl(Instant.now().plus(Duration.ofDays(7))));
+    public void should_capMaxAge_when_keymanagerWouldReplaceTheCrlLater() throws Exception {
+        // 7 days to nextUpdate minus the 24 hours keymanager replaces it before: 6 days, over the cap
+        assertEquals(3600, maxAgeOf(signedCrl(Instant.now().plus(Duration.ofDays(7)))));
+    }
 
-        // 7 days to nextUpdate minus the 24 hours keymanager replaces it before, less the time the test took
-        long expected = Duration.ofDays(6).getSeconds();
+    @Test
+    public void should_cacheTheCrlUntilKeymanagerWouldReplaceIt_when_thatIsSoonerThanTheCap() throws Exception {
+        long maxAge = maxAgeOf(signedCrl(Instant.now().plus(Duration.ofHours(24).plusMinutes(30))));
+
+        // 30 minutes until the refresh period starts, less the time the test took
+        long expected = Duration.ofMinutes(30).getSeconds();
         assertTrue("max-age=" + maxAge, maxAge <= expected && maxAge >= expected - 60);
     }
 

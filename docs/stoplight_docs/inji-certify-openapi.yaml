@@ -1300,10 +1300,8 @@ paths:
       tags:
         - System Information
       summary: Revoke an IACA root or Document Signer key
-      description: 'This endpoint revokes the current ISO/IEC 18013-5 IACA root key or Document Signer (DS) key. The key stops being current, and the next IACA CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued; GET /crl/iaca.crl serves the CRL of the current root only, so it does not serve the CRL of a revoked root. The request needs an access token that carries the scope configured in mosip.certify.mdoc.iaca.revoke-key-scope (default revoke_iaca_key).'
+      description: 'This endpoint revokes the current ISO/IEC 18013-5 IACA root key or Document Signer (DS) key. The key stops being current, and the next IACA CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued; GET /crl/iaca.crl serves the CRL of the current root only, so it does not serve the CRL of a revoked root. The request takes no access token, like /credential-configurations, so the endpoint must only be reachable from the admin network.'
       operationId: revokeIacaKey
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -1328,7 +1326,7 @@ paths:
                       example: EC_SECP256R1_SIGN
                     reasonCode:
                       type: string
-                      description: The reason for the revocation, case ignored. Certify logs it with the caller and passes it to the audit plugin; audit retention depends on the plugin. Certify sends keymanager UNSPECIFIED, so the CRL entry carries no reason (ISO/IEC 18013-5 Table B.9).
+                      description: The reason for the revocation, case ignored. Certify logs it and passes it to the audit plugin; audit retention depends on the plugin. Certify sends keymanager UNSPECIFIED, so the CRL entry carries no reason (ISO/IEC 18013-5 Table B.9).
                       default: UNSPECIFIED
                       enum:
                         - UNSPECIFIED
@@ -1375,10 +1373,6 @@ paths:
                           type: string
                         errorMessage:
                           type: string
-        '401':
-          description: No access token
-        '403':
-          description: The access token does not carry the revoke scope
       servers:
         - url: 'http://localhost:8090/v1/certify'
           description: Generated server url
@@ -1394,10 +1388,10 @@ paths:
           description: The current CRL
           headers:
             Cache-Control:
-              description: 'public, max-age=<seconds>: the seconds until the CRL''s nextUpdate minus mosip.kernel.keymanager.iaca.crl.refresh-before-hours, when keymanager replaces it, and at least 0. A cached copy does not show a revocation made after it was fetched.'
+              description: 'public, max-age=<seconds>: mosip.certify.mdoc.iaca.crl.max-age-seconds (default 3600), or the seconds until the CRL''s nextUpdate minus mosip.kernel.keymanager.iaca.crl.refresh-before-hours, when keymanager replaces it, if that is sooner; at least 0. A cached copy does not show a revocation made after it was fetched.'
               schema:
                 type: string
-                example: 'max-age=518400, public'
+                example: 'max-age=3600, public'
           content:
             application/pkix-crl:
               schema:
