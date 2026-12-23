@@ -208,7 +208,7 @@ Certify now uses keymanager `1.4.2`, which adds an ISO/IEC 18013-5 IACA root key
 | `key_policy_def.app_id` | Key validity (days) | Pre-expire (days) | ISO/IEC 18013-5 limit |
 |---|---|---|---|
 | `IACA_ROOT` | 7305 | 1125 | at most 20 years (Table B.1) |
-| `CERTIFY_ISO_MDL` | 457 | 30 | at most 457 days (Table B.3) |
+| `CERTIFY_ISO_MDL` | 457 | 30 in this row, but the DS key uses 60, the `BASE` row's value ([#1271](https://github.com/inji/inji-certify/issues/1271)) | at most 457 days (Table B.3) |
 
 **Action for existing deployments:** re-run `0.14.0_to_1.0.0_upgrade.sql` (`CURRENT_VERSION=0.14.0`, `UPGRADE_VERSION=1.0.0` in `upgrade.properties`). Its SECTION 7 creates both tables and adds both key policies, and leaves them unchanged when they already exist. It also moves the stored mDL and Photo ID configurations to the Document Signer key (see [The shipped mDL and Photo ID configurations are signed with the Document Signer key](#the-shipped-mdl-and-photo-id-configurations-are-signed-with-the-document-signer-key)). The re-run also applies SECTION 4 and SECTION 5 again: they set `cryptographic_binding_methods_supported` to `jwk` for every `dc+sd-jwt` configuration and to `cose_key` for every `mso_mdoc` configuration. If a configuration's binding was changed after the first upgrade, such as a Bearer Credential configuration, run only SECTION 7, or set that binding again after the re-run.
 
@@ -227,7 +227,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 | `iaca.issuer-alt-name.email`, `iaca.issuer-alt-name.uri` | Issuer Alternative Name. At least one is required. |
 | `iaca.crl-distribution-url` | CRL Distribution Point. Required. It must be the public URL of the IACA CRL endpoint (see below). |
 
-**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. The startup failure names the key, keymanager's error code and what to correct: the `iaca.*` properties, or the key policies of the upgrade script. A certificate keeps the values it was generated with, so set the final CRL URL before the first start.
+**Action for deployments that turn it on:** set these properties first. When the issuer contact, the CRL URL or a common name is missing, the key generation fails and Certify stops at startup. The startup failure names the key, keymanager's error code and what to correct: the `iaca.*` properties, or the key policies of the upgrade script. A certificate keeps the values it was generated with, and rotated keys keep the first certificate's names ([#1279](https://github.com/inji/inji-certify/issues/1279)), so set the final names and CRL URL before the first start.
 
 ## The Document Signer key is a signing key for `mso_mdoc` configurations only
 
@@ -276,7 +276,7 @@ An mDL or a Photo ID that is not signed with the Document Signer key has no IACA
 
 `GET /v1/certify/crl/iaca.crl` returns the Certificate Revocation List (CRL) of the IACA root, DER encoded, with `Content-Type: application/pkix-crl`. It needs no access token, and the `Accept` header is ignored. A verifier follows the CRL Distribution Point of the Document Signer certificate to this endpoint to check that the certificate is not revoked.
 
-The endpoint serves the CRL of the current IACA root only, since keymanager's `getIACACrl()` builds no other. After a new root takes over, or the root is revoked, the CRL of the previous root is not served, so the Document Signer certificates it issued cannot be checked here. Serving it needs a keymanager change.
+The endpoint serves the CRL of the current IACA root only, since keymanager's `getIACACrl()` builds no other. After a new root takes over, or the root is revoked, the CRL of the previous root is not served, so the Document Signer certificates it issued cannot be checked here. Serving it needs a keymanager change ([#1276](https://github.com/inji/inji-certify/issues/1276)). See [Known issues of the IACA root and Document Signer keys](#known-issues-of-the-iaca-root-and-document-signer-keys).
 
 | Response | When |
 |---|---|
@@ -296,7 +296,7 @@ The endpoint serves the CRL of the current IACA root only, since keymanager's `g
 
 ## An IACA root or Document Signer key is revoked with `PUT /iaca/revoke-key`
 
-`PUT /v1/certify/iaca/revoke-key` revokes the current IACA root key or Document Signer (DS) key. The key stops being current, and the next CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued.
+`PUT /v1/certify/iaca/revoke-key` revokes the current IACA root key or Document Signer (DS) key. The key stops being current, and the next CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued. Only current keys can be revoked: a DS key in its pre-expire period cannot ([#1280](https://github.com/inji/inji-certify/issues/1280)). A DS key cannot be revoked and replaced on the day it was generated ([#1274](https://github.com/inji/inji-certify/issues/1274)). See [Known issues of the IACA root and Document Signer keys](#known-issues-of-the-iaca-root-and-document-signer-keys).
 
 ```json
 {
@@ -356,6 +356,23 @@ An mdoc's `x5chain` holds only the Document Signer (DS) certificate. ISO/IEC 180
 | IACA CRL | `GET /v1/certify/crl/iaca.crl`, the URL in the CRL Distribution Point of both certificates. |
 
 None of these requests needs an access token. The root certificate and CRL endpoints answer `404` until the IACA root is generated (`mosip.certify.mdoc.iaca.enabled=true`); the root certificate endpoint also answers `404` once the only root is revoked. It only reads the stored certificates and never generates a key. `**/.well-known/**` is already in `mosip.certify.security.ignore-auth-urls`, so it needs no property change.
+
+## Known issues of the IACA root and Document Signer keys
+
+These keymanager `1.4.2` limits are open, with the fixes pending in keymanager. Check each one before go-live.
+
+| Ticket | Known issue | Impact | Until it's fixed |
+|---|---|---|---|
+| [#1271](https://github.com/inji/inji-certify/issues/1271) | The DS key (reference ID `EC_SECP256R1_SIGN`) takes its pre-expire days from the `BASE` row (60), not from the `CERTIFY_ISO_MDL` row (30). | mDLs valid for 1 to 2 years (`mosip.certify.mdoc.validity-period-years`) outlive their DS certificate, and verifiers reject them once it expires. | No workaround in Certify. |
+| [#1274](https://github.com/inji/inji-certify/issues/1274) | A DS key cannot be revoked and replaced on the day it was generated. | With `autoGenNewKey=true` the revocation fails, and issuance fails until Certify restarts. With `false`, no new DS key can be generated until the next day. | Don't revoke a DS key on its generation day unless issuance can stop until the next day. |
+| [#1275](https://github.com/inji/inji-certify/issues/1275) | Keymanager writes the revocation reason into the CRL entry, which ISO/IEC 18013-5 Table B.9 does not allow. | None while Certify sends `UNSPECIFIED`: the CRL entry carries no reason. | Certify sends `UNSPECIFIED` and keeps the reason in its audit (see [the revoke section](#an-iaca-root-or-document-signer-key-is-revoked-with-put-iacarevoke-key)). |
+| [#1276](https://github.com/inji/inji-certify/issues/1276) | Only the current root's CRL is served. | After the root is replaced, the previous root's DS revocations are no longer published, and verifiers get "undetermined" for its DS certificates. | Avoid replacing the root while its DS certificates are in use. |
+| [#1277](https://github.com/inji/inji-certify/issues/1277) | Certificate validity is converted with the JVM time zone. | On a JVM not in UTC, the certificate dates are shifted from the key dates. | Run Certify with `-Duser.timezone=UTC`. |
+| [#1278](https://github.com/inji/inji-certify/issues/1278) | No link certificate is issued when the root rotates. | Verifiers that have only the old root reject mdocs signed under the new one. | Give the new root (Certify logs a warning when one is generated) to the verifiers. The first automatic rotation is years away. |
+| [#1279](https://github.com/inji/inji-certify/issues/1279) | Rotated keys keep the first certificate's names. | Changing the `mosip.kernel.keymanager.iaca.*` names later has no effect on rotated keys. | Set the final names before the IACA root is first generated. |
+| [#1280](https://github.com/inji/inji-certify/issues/1280) | Revocation reaches current keys only. | A DS key in its pre-expire period cannot be revoked, and revoking the root revokes only its current DS keys. | No workaround in Certify. |
+| [#1281](https://github.com/inji/inji-certify/issues/1281) | Rotation of a DB-stored Ed25519 DS key fails. | Only for Ed25519 DS keys on an HSM without Ed25519 support. | Use `EC_SECP256R1_SIGN`, the shipped configuration. |
+| [#1283](https://github.com/inji/inji-certify/issues/1283) | One DS key signs every mdoc document type, and its certificate always has the mDL extended key usage (`1.0.18013.5.1.2`). | The Photo ID's DS certificate carries the mDL extended key usage, so a verifier that requires an ISO/IEC TS 23220 Photo ID extended key usage rejects it. | Verifiers that validate the chain to the IACA root accept it. |
 
 ## `GET /system-info/certificate` no longer generates a key
 
