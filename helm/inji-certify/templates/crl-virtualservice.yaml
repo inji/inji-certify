@@ -23,9 +23,9 @@ spec:
   http:
     - match:
         - uri:
-            exact: {{ .Values.istio.crl.uri }}
+            prefix: {{ .Values.istio.crl.prefix }}
       rewrite:
-        uri: {{ .Values.istio.crl.rewriteUri }}
+        uri: {{ .Values.istio.crl.rewritePrefix }}
       route:
         - destination:
             host: {{ template "common.names.fullname" . }}

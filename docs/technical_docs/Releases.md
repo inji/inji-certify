@@ -287,7 +287,7 @@ The endpoint serves the CRL of the current IACA root only, since keymanager's `g
 
 `mosip.kernel.keymanager.iaca.crl-distribution-url` now defaults to this endpoint: `${mosip.certify.domain.url}${server.servlet.path}/crl/iaca.crl`. Behind a gateway that exposes the endpoint under another URL, set that public URL instead.
 
-**Helm chart:** `istio.crl.enabled=true` adds a second VirtualService, `<release>-crl`, that exposes only this endpoint, as `/inji/crl/iaca.crl` on the `istio-system/public` gateway. The gateways, hosts and path are in `istio.crl.*`. The chart's own gateway and existing routes are unchanged. It is off by default; `deploy/inji-certify/install.sh` turns it on for the `mock-mdl` use case. The CRL URL to set is then `https://<public API host>/inji/crl/iaca.crl`.
+**Helm chart:** `istio.crl.enabled=true` adds a second VirtualService, `<release>-crl`, that exposes this endpoint as `/inji/crl/iaca.crl` on the `istio-system/public` gateway. It matches the prefix `/inji/crl/` and rewrites it to `/v1/certify/crl/`, so a CRL per IACA root ([#1276](https://github.com/inji/inji-certify/issues/1276)) needs no change to the route. The gateways, hosts and prefixes are in `istio.crl.*`. The chart's own gateway and existing routes are unchanged. It is off by default; `deploy/inji-certify/install.sh` turns it on for the `mock-mdl` use case. The CRL URL to set is then `https://<public API host>/inji/crl/iaca.crl`.
 
 **Action for existing deployments:**
 
