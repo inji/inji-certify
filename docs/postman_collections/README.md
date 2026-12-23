@@ -27,6 +27,12 @@ For each flow that issues a credential (the Credential Status And Ledger Search 
 
 The plugin is what the sample is written for, not a requirement. A use case can be served by another data provider, such as `MockCSVDataProviderPlugin` or `PostgresDataProviderPlugin`, with a configuration whose template uses the fields that plugin returns. [Local Development](../technical_docs/Local_Development.md) shows how to set each plugin up.
 
+## IACA root, CRL and key revocation
+
+The mDL and Photo ID collections have **IACA root certificate** and **IACA CRL** in folder `1. Well-known endpoints`: the trust material a verifier fetches, without an access token. They answer `404` until `mosip.certify.mdoc.iaca.enabled=true` makes Certify generate the IACA root.
+
+**IACA keys → Revoke IACA key** in the Credential Configuration collection revokes the Document Signer key or the IACA root. Set `iacaAdminAccessToken` in `ENV Credential Configuration` to an access token that carries the `revoke_iaca_key` scope, from the authorization server Certify trusts; while it is empty, the request is not sent and fails its `iacaAdminAccessToken is set` test. The request description lists the body's values. [Releases.md](../technical_docs/Releases.md#an-iaca-root-or-document-signer-key-is-revoked-with-put-iacarevoke-key) has the details and the known issues.
+
 ## Registering an OIDC client
 
 The environments ship a client and its key: `wallet-demo` in `ENV Mock Identity Bearer`, `dpop-wallet-demo` in `ENV Mock Identity DPoP`. They work only on the eSignet they were registered on. On any other eSignet, `Get Tokens V2` fails with `invalid_client`, so register your own client there. `ENV Sunbird Insurance` ships a client ID with no key, so register a client before running the Sunbird flow.

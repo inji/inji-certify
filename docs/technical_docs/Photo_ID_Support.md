@@ -190,6 +190,8 @@ A Photo ID's `x5chain` holds only the Document Signer certificate. A verifier th
 - the IACA root certificate that issued it, its trust anchor: [.well-known/iaca/certificate](http://localhost:8090/v1/certify/.well-known/iaca/certificate);
 - the IACA CRL, the URL in the CRL Distribution Point of both certificates: [crl/iaca.crl](http://localhost:8090/v1/certify/crl/iaca.crl).
 
+In Postman, these are **1. Well-known endpoints → IACA root certificate** and **IACA CRL** in the **Inji Certify With mDoc Photo ID VCI** collection. To revoke the Document Signer key or the IACA root, use **IACA keys → Revoke IACA key** in the **Inji Certify Credential Configuration** collection, after setting `iacaAdminAccessToken` in **ENV Credential Configuration** to an access token that carries the `revoke_iaca_key` scope.
+
 The Photo ID shares the Document Signer key with the mDL: keymanager issues Document Signer certificates for `CERTIFY_ISO_MDL` only, always with the mDL extended key usage (`1.0.18013.5.1.2`). The certificate's common name is `mosip.kernel.keymanager.iaca.ds.common-name`. Verifiers that validate the chain to the IACA root accept it; a verifier that requires an ISO/IEC TS 23220 Photo ID extended key usage rejects it. A separate Photo ID Document Signer needs a keymanager change ([#1283](https://github.com/inji/inji-certify/issues/1283)); see [Known issues of the IACA root and Document Signer keys](Releases.md#known-issues-of-the-iaca-root-and-document-signer-keys).
 
 ## Notes
