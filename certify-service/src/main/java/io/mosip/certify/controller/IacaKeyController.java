@@ -2,7 +2,6 @@ package io.mosip.certify.controller;
 
 import io.mosip.certify.api.dto.AuditDTO;
 import io.mosip.certify.api.util.ActionStatus;
-import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.dto.ResponseWrapper;
 import io.mosip.certify.core.exception.CertifyException;
@@ -19,8 +18,6 @@ import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -34,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * Admin operations on the ISO/IEC 18013-5 IACA root key and the Document Signer (DS) keys it issues.
@@ -45,13 +41,10 @@ import java.util.List;
 public class IacaKeyController {
 
     private static final String SCOPE_AUTHORITY_PREFIX = "SCOPE_";
-    // The caches that hold certificates read from keymanager: /.well-known/jwks.json and the ldp_vc signing key
-    private static final List<String> CERTIFICATE_CACHES = List.of(Constants.JWKS_CACHE, Constants.CERTIFICATE_DATA_CACHE);
     // The audit's transactionId holds the serial number of the revoked certificate
     private static final String REVOKED_SERIAL_ID_TYPE = "revokedCertificateSerialNumber";
 
     private final KeymanagerService keymanagerService;
-    private final CacheManager cacheManager;
     private final IacaRootMonitor iacaRootMonitor;
     private final IacaKeyRevocationAudit revocationAudit;
 
@@ -62,10 +55,9 @@ public class IacaKeyController {
     @Value("${mosip.certify.audit.claim-name:preferred_username}")
     private String auditClaimName;
 
-    public IacaKeyController(KeymanagerService keymanagerService, CacheManager cacheManager,
-                             IacaRootMonitor iacaRootMonitor, IacaKeyRevocationAudit revocationAudit) {
+    public IacaKeyController(KeymanagerService keymanagerService, IacaRootMonitor iacaRootMonitor,
+                             IacaKeyRevocationAudit revocationAudit) {
         this.keymanagerService = keymanagerService;
-        this.cacheManager = cacheManager;
         this.iacaRootMonitor = iacaRootMonitor;
         this.revocationAudit = revocationAudit;
     }
@@ -159,7 +151,6 @@ public class IacaKeyController {
                                                                        RevokeIACAKeyResponseDto revoked) {
         ResponseWrapper<RevokeIACAKeyResponseDto> responseWrapper = new ResponseWrapper<>();
         responseWrapper.setResponse(revoked);
-        evictCertificateCaches();
         if (Boolean.TRUE.equals(request.getAutoGenNewKey())) {
             // The replacement of the root is a new root. So is the root keymanager generates to issue the
             // replacement of a Document Signer key when no root is current.
@@ -167,24 +158,6 @@ public class IacaKeyController {
         }
         responseWrapper.setResponseTime(CommonUtil.getUTCDateTime());
         return responseWrapper;
-    }
-
-    /**
-     * Drops the cached certificates after a revocation. Best effort: the key is already revoked at this point, so a
-     * cache that cannot be cleared is logged and does not fail the request, and with the simple cache type only this
-     * instance's caches are cleared. The CRL is what tells a verifier that a certificate is revoked.
-     */
-    private void evictCertificateCaches() {
-        for (String cacheName : CERTIFICATE_CACHES) {
-            try {
-                Cache cache = cacheManager.getCache(cacheName);
-                if (cache != null) {
-                    cache.clear();
-                }
-            } catch (RuntimeException e) {
-                log.warn("The {} cache could not be cleared after the IACA key revocation; it expires on its own", cacheName, e);
-            }
-        }
     }
 
     /**

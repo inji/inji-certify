@@ -4,7 +4,6 @@ import io.mosip.certify.api.dto.AuditDTO;
 import io.mosip.certify.api.spi.AuditPlugin;
 import io.mosip.certify.api.util.Action;
 import io.mosip.certify.api.util.ActionStatus;
-import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.dto.ParsedAccessToken;
 import io.mosip.certify.dpop.DpopProofValidator;
 import io.mosip.certify.services.IacaKeyRevocationAudit;
@@ -23,8 +22,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,7 +41,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -68,9 +64,6 @@ public class IacaKeyControllerTest {
 
     @MockBean
     private KeymanagerService keymanagerService;
-
-    @MockBean
-    private CacheManager cacheManager;
 
     @MockBean
     private IacaRootMonitor iacaRootMonitor;
@@ -397,12 +390,8 @@ public class IacaKeyControllerTest {
     }
 
     @Test
-    public void should_returnTheRevocationAndClearCaches_when_theAuditPluginFails() throws Exception {
+    public void should_returnTheRevocation_when_theAuditPluginFails() throws Exception {
         authenticateWithToken("iaca-admin");
-        Cache jwks = mock(Cache.class);
-        Cache certificateData = mock(Cache.class);
-        when(cacheManager.getCache(Constants.JWKS_CACHE)).thenReturn(jwks);
-        when(cacheManager.getCache(Constants.CERTIFICATE_DATA_CACHE)).thenReturn(certificateData);
         RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
         revoked.setStatus("REVOKED");
         when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);
@@ -414,8 +403,6 @@ public class IacaKeyControllerTest {
                 .andExpect(jsonPath("$.response.status").value("REVOKED"))
                 .andExpect(jsonPath("$.errors").isEmpty());
 
-        verify(jwks).clear();
-        verify(certificateData).clear();
         verify(iacaRootMonitor).warnAboutNewRoots("by a key revocation with autoGenNewKey");
     }
 
@@ -430,51 +417,6 @@ public class IacaKeyControllerTest {
         revoke(REVOKE_DS_KEY).andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_not_found"));
 
         auditedRevocation("iaca-admin", ActionStatus.ERROR);
-    }
-
-    @Test
-    public void should_clearCertificateCaches_when_keyIsRevoked() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
-        Cache jwks = mock(Cache.class);
-        Cache certificateData = mock(Cache.class);
-        when(cacheManager.getCache(Constants.JWKS_CACHE)).thenReturn(jwks);
-        when(cacheManager.getCache(Constants.CERTIFICATE_DATA_CACHE)).thenReturn(certificateData);
-        when(keymanagerService.revokeIACAKey(any())).thenReturn(new RevokeIACAKeyResponseDto());
-
-        revoke(REVOKE_DS_KEY).andExpect(status().isOk());
-
-        verify(jwks).clear();
-        verify(certificateData).clear();
-    }
-
-    @Test
-    public void should_notClearCertificateCaches_when_revocationFails() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
-        when(keymanagerService.revokeIACAKey(any())).thenThrow(new NoUniqueAliasException(
-                KeymanagerErrorConstant.NO_UNIQUE_ALIAS.getErrorCode(), "no current key"));
-
-        revoke(REVOKE_DS_KEY).andExpect(jsonPath("$.errors[0].errorCode").value("iaca_key_not_found"));
-
-        verify(cacheManager, never()).getCache(any());
-    }
-
-    @Test
-    public void should_returnTheRevocation_when_aCacheCannotBeCleared() throws Exception {
-        authenticateWithScopes("SCOPE_revoke_iaca_key");
-        Cache jwks = mock(Cache.class);
-        Cache certificateData = mock(Cache.class);
-        doThrow(new IllegalStateException("cache store is down")).when(jwks).clear();
-        when(cacheManager.getCache(Constants.JWKS_CACHE)).thenReturn(jwks);
-        when(cacheManager.getCache(Constants.CERTIFICATE_DATA_CACHE)).thenReturn(certificateData);
-        RevokeIACAKeyResponseDto revoked = new RevokeIACAKeyResponseDto();
-        revoked.setStatus("REVOKED");
-        when(keymanagerService.revokeIACAKey(any())).thenReturn(revoked);
-
-        revoke(REVOKE_DS_KEY)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.response.status").value("REVOKED"));
-
-        verify(certificateData).clear();
     }
 
     @Test

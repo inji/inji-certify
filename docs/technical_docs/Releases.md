@@ -326,8 +326,6 @@ The CRL entry carries no reason. Keymanager writes the reason code into the CRL 
 
 **Audit plugins:** the audit uses the new `Action.IACA_KEY_REVOCATION` (module `iaca-key-revocation`), and `AuditDTO` gains `applicationId`, `referenceId` and `reasonCode`, set for that action only. `transactionId` holds the revoked certificate's serial number and `idType` is `revokedCertificateSerialNumber`. A plugin that maps only the existing fields records the revocation and the caller, but not the reason. The shipped `LoggerAuditService` logs the action and the caller, for failed actions too.
 
-After a successful revocation, Certify clears the `jwks` and `certificatedatacache` caches of the instance that handled the request. This is best effort: a failed clear is logged and does not fail the revocation, a lookup in progress can put an entry back, and with the per-instance `simple` cache the other instances keep their entries until they expire. The CRL is what states that a certificate is revoked.
-
 The request needs an access token that carries the scope in `mosip.certify.mdoc.iaca.revoke-key-scope` (default `revoke_iaca_key`). A token for a credential scope is not enough.
 
 | Response | When |

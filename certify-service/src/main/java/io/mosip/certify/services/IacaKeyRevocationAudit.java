@@ -31,9 +31,8 @@ public class IacaKeyRevocationAudit {
     }
 
     /**
-     * An audit plugin that fails must not turn a committed revocation into an error, which would skip the cache
-     * eviction, nor replace the error of a failed or denied one. The caller is null when the request has no valid
-     * access token.
+     * An audit plugin that fails must not turn a committed revocation into an error, nor replace the error of a failed
+     * or denied one. The caller is null when the request has no valid access token.
      */
     public void audit(String caller, ActionStatus status, AuditDTO audit, Throwable t) {
         try {
