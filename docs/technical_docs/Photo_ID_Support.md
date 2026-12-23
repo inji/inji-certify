@@ -176,10 +176,11 @@ To run folder **3. VCI** in one go, right-click it and choose **Run folder**, ke
 |---|---|---|
 | `invalid_individual_id` at **3. Send OTP** | The `individual_id` is not a holder in this eSignet | Use `2154189532` or `8267411571` on collab |
 | `invalid_client` at **6. Get Tokens V2** | `clientId` and `privateKey_jwk` don't match a client registered on this eSignet, or `aud` is wrong | Keep the environment's `wallet-demo` key and set `aud` as above |
+| `mdoc_requires_iaca` at **Add Config** | `mosip.certify.mdoc.iaca.enabled` is not `true` in the profile, or the request names a key other than `CERTIFY_ISO_MDL` | Set the property as in step 1 and recreate Certify; keep the collection's `keyManagerAppId` |
 | `mso_mdoc_config_exists` at **Add Config** | A configuration already uses this docType | Get `PhotoIDCredential` and confirm its settings. Skip Add only if it is the expected configuration. Otherwise, resolve the conflicting configuration before continuing. |
 | `unknown_credential_configuration` at **8** | **Add Config** was not run | Run it, then repeat step 8 |
 | `mdoc_template_processing_failed` at **8** | A CSV value does not have the form the Photo ID needs; the message names the element, for example `portrait must be a JPEG or JPEG2000 image` | Fix that value in `photo_id_data.csv` and recreate Certify |
-| `MDOC_CREATION_FAILED` at **8**, "the issuer's signing key for this credential is not available" | `mosip.certify.mdoc.iaca.enabled` is not `true` in the profile, so Certify has no Document Signer key | Set it as in step 1 and recreate Certify |
+| `MDOC_CREATION_FAILED` at **8**, "the issuer has not enabled the IACA root that this credential needs" | `mosip.certify.mdoc.iaca.enabled` is not `true` in the profile, which a Photo ID needs | Set it as in step 1 and recreate Certify |
 | `mdoc_template_processing_failed` at **8** although the CSV looks right | Certify is not running the `mdoc-photoid` profile, so it read another credential's CSV, which has no Photo ID columns | Check `active_profile_env` (step 4) and recreate Certify |
 | `pmlib is not defined` | The Postman utility library is not available | See the stack's [troubleshooting](../../docker-compose/docker-compose-injistack/README.md) |
 
