@@ -1392,6 +1392,12 @@ paths:
       responses:
         '200':
           description: The current CRL
+          headers:
+            Cache-Control:
+              description: 'public, max-age=<seconds>: the seconds until the CRL''s nextUpdate minus mosip.kernel.keymanager.iaca.crl.refresh-before-hours, when keymanager replaces it, and at least 0. A cached copy does not show a revocation made after it was fetched.'
+              schema:
+                type: string
+                example: 'max-age=518400, public'
           content:
             application/pkix-crl:
               schema:
