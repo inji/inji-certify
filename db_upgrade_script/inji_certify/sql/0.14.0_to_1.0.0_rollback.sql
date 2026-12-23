@@ -149,6 +149,10 @@ WHERE credential_format = 'mso_mdoc';
 -- A configuration that signs with the Document Signer key goes back to the generic EC P-256 key,
 -- which has the same reference ID. Without its key policy, keymanager rejects CERTIFY_ISO_MDL
 -- (KER-KMS-002) and the configuration could no longer issue.
+-- qr_signature_algo is kept, including the value the upgrade gave a moved configuration with qr_settings, since the
+-- rollback cannot tell it from one set by hand. It is harmless: 0.14.0 then signs the QR with the first key-alias-mapper
+-- pair for that algorithm, CERTIFY_VC_SIGN_EC_R1 / EC_SECP256R1_SIGN for ES256 in the shipped configuration, the same
+-- key the configuration signs with after this rollback, which also signs the QR when qr_signature_algo is empty.
 UPDATE certify.credential_config
 SET key_manager_app_id = 'CERTIFY_VC_SIGN_EC_R1'
 WHERE key_manager_app_id = 'CERTIFY_ISO_MDL'
