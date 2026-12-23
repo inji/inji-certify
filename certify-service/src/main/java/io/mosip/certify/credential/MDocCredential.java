@@ -7,7 +7,11 @@ import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCFormats;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.utils.KeymanagerError;
 import io.mosip.certify.utils.MDocProcessor;
+import io.mosip.certify.utils.IacaDocTypes;
+import io.mosip.kernel.core.exception.BaseUncheckedException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,6 +35,9 @@ public class MDocCredential extends Credential {
 
     private final MDocProcessor mDocProcessor;
 
+    @Value("${mosip.certify.mdoc.iaca.enabled:false}")
+    private boolean mdocIacaEnabled;
+
     public MDocCredential(VCFormatter vcFormatter, SignatureService signatureService,
                           CoseSignatureService coseSignatureService, KeymanagerService keymanagerService,
                           ObjectMapper objectMapper, MDocProcessor mDocProcessor) {
@@ -46,6 +53,7 @@ public class MDocCredential extends Credential {
 
     @Override
     public String createCredential(Map<String, Object> updatedTemplateParams, String templateName) {
+        requireIaca(templateName);
         try {
             String templatedJSON = super.createCredential(updatedTemplateParams, templateName);
             // addProof signs with this key, so the MSO's signed timestamp must not precede its certificate.
@@ -59,10 +67,46 @@ public class MDocCredential extends Credential {
         } catch (CertifyException e) {
             // Keep the specific error code, e.g. mdoc_template_processing_failed for a rejected template.
             throw e;
+        } catch (BaseUncheckedException e) {
+            if (KeymanagerError.of(e).isNoCurrentKey()) {
+                // The key names stay in the log: the response goes to a wallet
+                log.error("The signing key {} / {} of the mdoc configuration {} has no current key ({}). For the "
+                                + "Document Signer key, check that mosip.certify.mdoc.iaca.enabled is true and that the key "
+                                + "was not revoked without a replacement.",
+                        vcFormatter.getAppID(templateName), vcFormatter.getRefID(templateName), templateName,
+                        e.getErrorCode(), e);
+                throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential: "
+                        + "the issuer's signing key for this credential is not available", e);
+            }
+            log.error("Error creating mDoc credential: {}", e.getMessage(), e);
+            throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential", e);
         } catch (Exception e) {
             log.error("Error creating mDoc credential: {}", e.getMessage(), e);
-            throw new CertifyException("MDOC_CREATION_FAILED", "Failed to create mDoc credential", e);
+            throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential", e);
         }
+    }
+
+    /**
+     * The IACA root issues the Document Signer certificate and publishes the CRL, so an mdoc signed with the
+     * Document Signer key needs mosip.certify.mdoc.iaca.enabled=true, and an mDL or Photo ID (see IacaDocTypes) needs
+     * both that key and the flag. Add and Update reject any other configuration, but one stored before that check
+     * (seeded by certify_init.sql, moved to the Document Signer key by the upgrade script, or left on another key by
+     * it) can still be requested. With the flag off but an earlier root in the database, keymanager would sign it
+     * with a Document Signer key that no published root covers. Other mdocs may be signed with any key. The key and
+     * the flag stay in the log: the response goes to a wallet.
+     */
+    private void requireIaca(String templateName) {
+        String appId = vcFormatter.getAppID(templateName);
+        boolean documentSignerKey = Constants.CERTIFY_ISO_MDL.equals(appId);
+        boolean needsIaca = documentSignerKey || IacaDocTypes.requiresIaca(vcFormatter.getDocType(templateName));
+        if (!needsIaca || (mdocIacaEnabled && documentSignerKey)) {
+            return;
+        }
+        log.error("The mdoc configuration {} (key {}) cannot be issued: an mDL and a Photo ID must be signed with the "
+                + "Document Signer key, {}, and that key needs the IACA root, mosip.certify.mdoc.iaca.enabled=true "
+                + "(now {}).", templateName, appId, Constants.CERTIFY_ISO_MDL, mdocIacaEnabled);
+        throw new CertifyException(ErrorConstants.MDOC_CREATION_FAILED, "Failed to create mDoc credential: "
+                + "the issuer is not set up to sign this credential with its IACA Document Signer key");
     }
 
     /**

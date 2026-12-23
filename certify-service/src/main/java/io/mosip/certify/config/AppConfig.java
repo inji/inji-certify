@@ -21,7 +21,11 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.module.afterburner.AfterburnerModule;
 
 import io.mosip.certify.core.constants.Constants;
+import io.mosip.certify.services.IacaRootMonitor;
+import io.mosip.certify.utils.KeymanagerError;
+import io.mosip.kernel.core.exception.BaseUncheckedException;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateRequestDto;
+import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.SymmetricKeyGenerateRequestDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import lombok.extern.slf4j.Slf4j;
@@ -48,14 +52,20 @@ public class AppConfig implements ApplicationRunner {
 
     private final KeymanagerService keymanagerService;
 
+    private final IacaRootMonitor iacaRootMonitor;
+
     @Value("${mosip.certify.cache.security.secretkey.reference-id}")
     private String cacheSecretKeyRefId;
 
     @Value("${mosip.certify.plugin-mode}")
     private String pluginMode;
 
-    public AppConfig(KeymanagerService keymanagerService) {
+    @Value("${mosip.certify.mdoc.iaca.enabled:false}")
+    private boolean mdocIacaEnabled;
+
+    public AppConfig(KeymanagerService keymanagerService, IacaRootMonitor iacaRootMonitor) {
         this.keymanagerService = keymanagerService;
+        this.iacaRootMonitor = iacaRootMonitor;
     }
 
     @Bean
@@ -152,8 +162,79 @@ public class AppConfig implements ApplicationRunner {
             ecR1Req.setApplicationId(Constants.CERTIFY_VC_SIGN_EC_R1);
             ecR1Req.setReferenceId(Constants.EC_SECP256R1_SIGN);
             keymanagerService.generateECSignKey("certificate", ecR1Req);
+
+            // Also with the flag off: keymanager still generates a root during mdoc issuance when an earlier one
+            // exists but none is current, and IacaRootMonitor reports a root only against the ones seen before
+            iacaRootMonitor.recordCurrentRoots();
+            if (mdocIacaEnabled) {
+                initIacaKeys();
+            }
+        } else if (mdocIacaEnabled) {
+            log.warn("mosip.certify.mdoc.iaca.enabled=true has no effect in {} plugin mode: Certify generates the "
+                    + "IACA root and the Document Signer key in DataProvider mode only", pluginMode);
         }
         log.info("===================== CERTIFY KEY SETUP COMPLETED ========================");
         log.info("===================== INJI Certify -- Started ============================");
+    }
+
+    /**
+     * Generates the ISO/IEC 18013-5 IACA root key and the Document Signer (DS) key, unless a current one exists.
+     * Keymanager rejects the request when the mosip.kernel.keymanager.iaca.* properties are incomplete, which stops
+     * Certify at startup; hence the mosip.certify.mdoc.iaca.enabled flag.
+     */
+    private void initIacaKeys() {
+        // The IACA root issues the DS certificate, so it must exist first
+        log.info("===================== IACA_ROOT KEY CHECK ========================");
+        KeyPairGenerateRequestDto iacaRootReq = new KeyPairGenerateRequestDto();
+        iacaRootReq.setApplicationId(Constants.IACA_ROOT);
+        iacaRootReq.setReferenceId(Constants.EMPTY_REF_ID);
+        // force=true would replace the key on every restart
+        iacaRootReq.setForce(false);
+        generateIacaKey(iacaRootReq);
+        // Keymanager returns the current root when there is one, and generates a root otherwise, also when the
+        // previous root has reached its pre-expiry period
+        iacaRootMonitor.warnAboutNewRoots("at startup");
+        log.info("===================== IACA_ROOT KEY SETUP COMPLETED ========================");
+
+        log.info("===================== CERTIFY_ISO_MDL KEY CHECK ========================");
+        KeyPairGenerateRequestDto mdlDsReq = new KeyPairGenerateRequestDto();
+        mdlDsReq.setApplicationId(Constants.CERTIFY_ISO_MDL);
+        mdlDsReq.setReferenceId(Constants.EC_SECP256R1_SIGN);
+        mdlDsReq.setForce(false);
+        generateIacaKey(mdlDsReq);
+        log.info("===================== CERTIFY_ISO_MDL KEY SETUP COMPLETED ========================");
+    }
+
+    /**
+     * A failure stops Certify at startup, so it names what to correct and keeps keymanager's own error as the cause.
+     */
+    private KeyPairGenerateResponseDto generateIacaKey(KeyPairGenerateRequestDto request) {
+        try {
+            return keymanagerService.generateIACAKey("certificate", request);
+        } catch (BaseUncheckedException e) {
+            throw new IllegalStateException("The " + request.getApplicationId() + " key could not be generated ("
+                    + e.getErrorCode() + ", " + e.getErrorText() + "). " + iacaKeyGenerationHint(KeymanagerError.of(e)), e);
+        }
+    }
+
+    private static String iacaKeyGenerationHint(KeymanagerError error) {
+        switch (error) {
+            case NO_KEY_POLICY:
+                return "The key_policy_def table has no row for this application id: apply the database upgrade "
+                        + "script, which adds the IACA_ROOT and CERTIFY_ISO_MDL key policies.";
+            case INVALID_REQUEST:
+                return "Set the mosip.kernel.keymanager.iaca.* properties: the issuer contact, the CRL URL and the "
+                        + "common names are required, and crl.validity-days must be between 1 and 90.";
+            // Generating a key with none current creates one, so here the code means more than one current key
+            case NO_SINGLE_CURRENT_KEY:
+                return "The key_alias table holds more than one current key for this application id.";
+            case NO_KEY_GENERATED:
+                return "There is no current IACA root to issue the Document Signer certificate.";
+            case UNSUPPORTED_KEY:
+                return "Keymanager does not accept this application id and reference id as an IACA root or Document "
+                        + "Signer key.";
+            default:
+                return "To start without the IACA keys, set mosip.certify.mdoc.iaca.enabled=false.";
+        }
     }
 }

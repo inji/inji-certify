@@ -164,3 +164,105 @@ ALTER TABLE certify.credential_config
 
 ALTER TABLE certify.credential_config
     ALTER COLUMN proof_types_supported DROP NOT NULL;
+
+-- -------------------------------------------------------------------------------------------------
+-- SECTION 7: ISO/IEC 18013-5 IACA root and Document Signer keys (keymanager 1.4.2)
+-- Introduced in: 1.0.0-rc.2
+-- -------------------------------------------------------------------------------------------------
+-- key_revoc: revoked IACA root / Document Signer keys, used to build the CRL
+CREATE TABLE IF NOT EXISTS certify.key_revoc (
+    id character varying(36) NOT NULL,
+    app_id character varying(36) NOT NULL,
+    ref_id character varying(128),
+    cert_serial character varying(64) NOT NULL,
+    cert_thumbprint character varying(128),
+    issuer_key_id character varying(64) NOT NULL,
+    revoc_dtimes timestamp NOT NULL,
+    reason_code smallint NOT NULL DEFAULT 0,
+    cr_by character varying(256) NOT NULL,
+    cr_dtimes timestamp NOT NULL,
+    upd_by character varying(256),
+    upd_dtimes timestamp,
+    is_deleted boolean DEFAULT FALSE,
+    del_dtimes timestamp,
+    CONSTRAINT pk_keyrevoc_id PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_keyrevoc_issuer ON certify.key_revoc (issuer_key_id);
+
+COMMENT ON TABLE certify.key_revoc IS 'Contains the revoked IACA root and Document Signer keys. Used to build the CRL.';
+COMMENT ON COLUMN certify.key_revoc.id IS 'Alias (UUID) of the revoked key, same as key_alias.id';
+COMMENT ON COLUMN certify.key_revoc.app_id IS 'Application ID of the revoked key';
+COMMENT ON COLUMN certify.key_revoc.ref_id IS 'Reference ID of the revoked key';
+COMMENT ON COLUMN certify.key_revoc.cert_serial IS 'Serial number of the revoked certificate in hex';
+COMMENT ON COLUMN certify.key_revoc.cert_thumbprint IS 'Thumbprint of the revoked certificate';
+COMMENT ON COLUMN certify.key_revoc.issuer_key_id IS 'Authority Key Identifier of the revoked certificate in hex, i.e. the key that signs the CRL listing it';
+COMMENT ON COLUMN certify.key_revoc.revoc_dtimes IS 'Date and time (UTC) of the revocation';
+COMMENT ON COLUMN certify.key_revoc.reason_code IS 'RFC 5280 CRLReason value';
+COMMENT ON COLUMN certify.key_revoc.cr_by IS 'ID or name of the user who create / insert record';
+COMMENT ON COLUMN certify.key_revoc.cr_dtimes IS 'Date and Timestamp when the record is created/inserted';
+COMMENT ON COLUMN certify.key_revoc.upd_by IS 'ID or name of the user who update the record with new values';
+COMMENT ON COLUMN certify.key_revoc.upd_dtimes IS 'Date and Timestamp when any of the fields in the record is updated with new values.';
+COMMENT ON COLUMN certify.key_revoc.is_deleted IS 'Flag to mark whether the record is Soft deleted.';
+COMMENT ON COLUMN certify.key_revoc.del_dtimes IS 'Date and Timestamp when the record is soft deleted with is_deleted=TRUE';
+
+-- crl_store: CRLs issued by the IACA root keys
+CREATE TABLE IF NOT EXISTS certify.crl_store (
+    id character varying(36) NOT NULL,
+    issuer_alias character varying(36) NOT NULL,
+    issuer_key_id character varying(64) NOT NULL,
+    crl_number bigint NOT NULL,
+    this_update timestamp NOT NULL,
+    next_update timestamp NOT NULL,
+    crl_data character varying NOT NULL,
+    cr_by character varying(256) NOT NULL,
+    cr_dtimes timestamp NOT NULL,
+    upd_by character varying(256),
+    upd_dtimes timestamp,
+    is_deleted boolean DEFAULT FALSE,
+    del_dtimes timestamp,
+    CONSTRAINT pk_crlstore_id PRIMARY KEY (id),
+    CONSTRAINT uni_crlstore_issuer_num UNIQUE (issuer_key_id, crl_number)
+);
+
+COMMENT ON TABLE certify.crl_store IS 'Contains the CRLs issued by the IACA root keys.';
+COMMENT ON COLUMN certify.crl_store.id IS 'Unique identifier (UUID) of the CRL record';
+COMMENT ON COLUMN certify.crl_store.issuer_alias IS 'Alias of the IACA root key that signed the CRL';
+COMMENT ON COLUMN certify.crl_store.issuer_key_id IS 'Subject Key Identifier of the IACA root certificate in hex';
+COMMENT ON COLUMN certify.crl_store.crl_number IS 'CRL number, increasing per issuer';
+COMMENT ON COLUMN certify.crl_store.this_update IS 'thisUpdate of the CRL (UTC)';
+COMMENT ON COLUMN certify.crl_store.next_update IS 'nextUpdate of the CRL (UTC)';
+COMMENT ON COLUMN certify.crl_store.crl_data IS 'DER encoded CRL, base64 URL-safe';
+COMMENT ON COLUMN certify.crl_store.cr_by IS 'ID or name of the user who create / insert record';
+COMMENT ON COLUMN certify.crl_store.cr_dtimes IS 'Date and Timestamp when the record is created/inserted';
+COMMENT ON COLUMN certify.crl_store.upd_by IS 'ID or name of the user who update the record with new values';
+COMMENT ON COLUMN certify.crl_store.upd_dtimes IS 'Date and Timestamp when any of the fields in the record is updated with new values.';
+COMMENT ON COLUMN certify.crl_store.is_deleted IS 'Flag to mark whether the record is Soft deleted.';
+COMMENT ON COLUMN certify.crl_store.del_dtimes IS 'Date and Timestamp when the record is soft deleted with is_deleted=TRUE';
+
+-- Key policies for the IACA root (20 years, ISO 18013-5 Table B.1) and the Document Signer (457 days, Table B.3)
+INSERT INTO certify.key_policy_def (app_id, key_validity_duration, pre_expire_days, access_allowed, is_active, cr_by, cr_dtimes)
+VALUES ('IACA_ROOT', 7305, 1125, 'NA', true, 'mosipadmin', now()),
+       ('CERTIFY_ISO_MDL', 457, 30, 'NA', true, 'mosipadmin', now())
+ON CONFLICT (app_id) DO NOTHING;
+
+-- The mDL and Photo ID configurations sign with the Document Signer key, whose certificate the IACA root issues.
+-- Before restarting Certify, set the mosip.kernel.keymanager.iaca.* properties, mosip.certify.mdoc.iaca.enabled=true
+-- and the CERTIFY_ISO_MDL pair in the key-alias-mapper. Without the property, issuance fails with MDOC_CREATION_FAILED;
+-- without the pair, an Update of these configurations is rejected.
+-- The Document Signer key does not sign QR codes, so a configuration with qr_settings and no qr_signature_algo gets
+-- its signature_algo as qr_signature_algo: its QR keeps the first key-alias-mapper pair for that algorithm.
+-- The rollback moves them back to CERTIFY_VC_SIGN_EC_R1.
+UPDATE certify.credential_config
+SET key_manager_app_id = 'CERTIFY_ISO_MDL',
+    qr_signature_algo = CASE
+        WHEN jsonb_typeof(qr_settings) = 'array'
+             AND qr_settings <> '[]'::jsonb
+             AND (qr_signature_algo IS NULL OR qr_signature_algo ~ '^[[:space:]]*$')
+        THEN signature_algo
+        ELSE qr_signature_algo
+    END
+WHERE credential_format = 'mso_mdoc'
+  AND doctype IN ('org.iso.18013.5.1.mDL', 'org.iso.23220.photoid.1')
+  AND key_manager_app_id = 'CERTIFY_VC_SIGN_EC_R1'
+  AND key_manager_ref_id = 'EC_SECP256R1_SIGN';

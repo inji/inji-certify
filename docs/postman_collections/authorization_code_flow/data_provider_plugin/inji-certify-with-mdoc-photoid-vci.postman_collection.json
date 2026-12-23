@@ -83,6 +83,87 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "IACA root certificate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Content-Type is application/x-pem-file', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/x-pem-file');",
+                  "});",
+                  "",
+                  "pm.test('The body is a PEM certificate', function () {",
+                  "    pm.expect(pm.response.text()).to.include('-----BEGIN CERTIFICATE-----');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{certifyUrl}}/.well-known/iaca/certificate",
+              "host": [
+                "{{certifyUrl}}"
+              ],
+              "path": [
+                ".well-known",
+                "iaca",
+                "certificate"
+              ]
+            },
+            "description": "The IACA root certificate, PEM encoded: the trust anchor a verifier needs to check who issued the Photo ID. The Photo ID carries only its Document Signer certificate, which this root issued. No access token is needed. The file holds every IACA root that has not expired, newest first. 404 until mosip.certify.mdoc.iaca.enabled=true makes Certify generate the root, and once the only root is revoked or expired."
+          },
+          "response": []
+        },
+        {
+          "name": "IACA CRL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Content-Type is application/pkix-crl', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pkix-crl');",
+                  "});",
+                  "",
+                  "pm.test('Cache-Control has a max-age', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.match(/max-age=\\d+/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{certifyUrl}}/crl/iaca.crl",
+              "host": [
+                "{{certifyUrl}}"
+              ],
+              "path": [
+                "crl",
+                "iaca.crl"
+              ]
+            },
+            "description": "The Certificate Revocation List of the IACA root, DER encoded: the URL in the CRL Distribution Point of the Photo ID's Document Signer certificate. A verifier fetches it to check that the certificate is not revoked. No access token is needed. Postman shows the body as binary: save the response to a file and read it with `openssl crl -inform DER -in iaca.crl -noout -text`. Cache-Control lets a verifier keep it until keymanager would replace it. 404 when no IACA root is generated; 503 when no root is current (revoked without a replacement, or in its pre-expiry period)."
+          },
+          "response": []
         }
       ]
     },

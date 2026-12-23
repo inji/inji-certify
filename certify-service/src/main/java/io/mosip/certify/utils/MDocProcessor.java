@@ -14,6 +14,7 @@ import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
 import io.mosip.certify.core.exception.CertifyException;
 import io.mosip.certify.core.util.MdocValueUtils;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CoseSignRequestDto;
 import io.mosip.kernel.signature.service.CoseSignatureService;
@@ -87,6 +88,8 @@ public class MDocProcessor {
 
     private final KeymanagerService keymanagerService;
 
+    private final IacaRootMonitor iacaRootMonitor;
+
     /** The time the validityInfo dates are taken from. */
     private final Clock clock;
 
@@ -94,8 +97,9 @@ public class MDocProcessor {
     public MDocProcessor(ObjectMapper objectMapper,
                          MDocConfig mDocConfig,
                          CoseSignatureService coseSignatureService,
-                         KeymanagerService keymanagerService) {
-        this(objectMapper, mDocConfig, coseSignatureService, keymanagerService, Clock.systemUTC());
+                         KeymanagerService keymanagerService,
+                         IacaRootMonitor iacaRootMonitor) {
+        this(objectMapper, mDocConfig, coseSignatureService, keymanagerService, iacaRootMonitor, Clock.systemUTC());
     }
 
     /** With the clock the validityInfo dates are taken from, so that tests can fix the time. */
@@ -103,17 +107,20 @@ public class MDocProcessor {
                   MDocConfig mDocConfig,
                   CoseSignatureService coseSignatureService,
                   KeymanagerService keymanagerService,
+                  IacaRootMonitor iacaRootMonitor,
                   Clock clock) {
         this.objectMapper = objectMapper;
         this.mDocConfig = mDocConfig;
         this.coseSignatureService = coseSignatureService;
         this.keymanagerService = keymanagerService;
+        this.iacaRootMonitor = iacaRootMonitor;
         this.clock = clock;
     }
 
     /**
      * The notBefore of the certificate that signing with this key puts in the MSO header (x5chain):
-     * keymanager signs with the key's current certificate, which getCertificate returns.
+     * keymanager signs with the key's current certificate, which getCertificate returns. For the Document Signer key,
+     * getCertificate generates a new key when none is current, and with it a new IACA root when none is current.
      */
     public ZonedDateTime signingCertificateNotBefore(String appID, String refID) throws CertificateException {
         // An mso_mdoc configuration names its key (keyManagerAppId / keyManagerRefId), so there is no default
@@ -121,6 +128,9 @@ public class MDocProcessor {
         String certificatePem = keymanagerService.getCertificate(appID, Optional.ofNullable(refID)).getCertificate();
         X509Certificate certificate = (X509Certificate) CertificateFactory.getInstance("X.509")
                 .generateCertificate(new ByteArrayInputStream(certificatePem.getBytes(StandardCharsets.UTF_8)));
+        if (Constants.CERTIFY_ISO_MDL.equals(appID)) {
+            iacaRootMonitor.checkDocumentSigner(certificate);
+        }
         return certificate.getNotBefore().toInstant().atZone(ZoneOffset.UTC);
     }
 

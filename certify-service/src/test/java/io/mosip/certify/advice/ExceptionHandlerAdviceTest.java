@@ -29,6 +29,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.ServletWebRequest;
@@ -357,6 +358,15 @@ public class ExceptionHandlerAdviceTest {
     public void should_returnUnauthorized_when_internalAuthenticationCredentialsNotFound() {
         ResponseEntity<?> response = advice.handleExceptions(
                 new AuthenticationCredentialsNotFoundException("nope"), webRequest("/other"));
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    public void should_returnUnauthorized_when_internalRequestHasNoAccessToken() {
+        // What LocalAuthenticationEntryPoint passes on for a protected URL called without an access token
+        ResponseEntity<?> response = advice.handleExceptions(
+                new InsufficientAuthenticationException("Full authentication is required to access this resource"),
+                webRequest("/other"));
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
     }
 

@@ -18,6 +18,7 @@ import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.VCDM2Constants;
 import io.mosip.certify.core.constants.VCIErrorConstants;
 import io.mosip.certify.core.exception.CertifyException;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.kernel.keymanagerservice.dto.KeyPairGenerateResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import io.mosip.kernel.signature.dto.CoseSignRequestDto;
@@ -97,6 +98,9 @@ public class MDocProcessorTest {
     @Mock
     private KeymanagerService keymanagerService;
 
+    @Mock
+    private IacaRootMonitor iacaRootMonitor;
+
     private MDocProcessor mDocProcessor;
 
     private ObjectMapper objectMapper;
@@ -113,7 +117,7 @@ public class MDocProcessorTest {
 
     /** An MDocProcessor whose clock is fixed at the given time. */
     private MDocProcessor processorAt(ZonedDateTime now) {
-        return new MDocProcessor(objectMapper, mDocConfig, coseSignatureService, keymanagerService,
+        return new MDocProcessor(objectMapper, mDocConfig, coseSignatureService, keymanagerService, iacaRootMonitor,
                 Clock.fixed(now.toInstant(), ZoneOffset.UTC));
     }
 
@@ -327,6 +331,30 @@ public class MDocProcessorTest {
                 .thenReturn(certificate);
 
         assertEquals(notBefore, mDocProcessor.signingCertificateNotBefore("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN"));
+    }
+
+    @Test
+    public void should_checkForANewIacaRoot_when_theDocumentSignerCertificateIsRead() throws Exception {
+        KeyPairGenerateResponseDto certificate = new KeyPairGenerateResponseDto();
+        certificate.setCertificate(selfSignedCertificatePem(ZonedDateTime.of(2026, 7, 20, 8, 30, 15, 0, ZoneOffset.UTC)));
+        when(keymanagerService.getCertificate(Constants.CERTIFY_ISO_MDL, Optional.of(Constants.EC_SECP256R1_SIGN)))
+                .thenReturn(certificate);
+
+        mDocProcessor.signingCertificateNotBefore(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN);
+
+        verify(iacaRootMonitor).checkDocumentSigner(any(java.security.cert.X509Certificate.class));
+    }
+
+    @Test
+    public void should_notCheckForANewIacaRoot_when_theKeyIsNotTheDocumentSignerKey() throws Exception {
+        KeyPairGenerateResponseDto certificate = new KeyPairGenerateResponseDto();
+        certificate.setCertificate(selfSignedCertificatePem(ZonedDateTime.of(2026, 7, 20, 8, 30, 15, 0, ZoneOffset.UTC)));
+        when(keymanagerService.getCertificate("CERTIFY_VC_SIGN_EC_R1", Optional.of("EC_SECP256R1_SIGN")))
+                .thenReturn(certificate);
+
+        mDocProcessor.signingCertificateNotBefore("CERTIFY_VC_SIGN_EC_R1", "EC_SECP256R1_SIGN");
+
+        verifyNoInteractions(iacaRootMonitor);
     }
 
     @Test
@@ -2544,7 +2572,8 @@ public class MDocProcessorTest {
         MDocConfig sha384Config = new MDocConfig();
         sha384Config.setDigestAlgorithm("SHA-384");
         sha384Config.validate();
-        MDocProcessor processor = new MDocProcessor(objectMapper, sha384Config, coseSignatureService, keymanagerService);
+        MDocProcessor processor = new MDocProcessor(objectMapper, sha384Config, coseSignatureService, keymanagerService,
+                iacaRootMonitor);
         List<Map<String, Object>> elements = List.of(
                 createSaltedElement(3, "family_name", "Doe"),
                 createSaltedElement(11, "birth_date", "1990-08-25"));

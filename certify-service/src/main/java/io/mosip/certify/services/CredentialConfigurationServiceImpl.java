@@ -15,6 +15,7 @@ import io.mosip.certify.entity.attributes.Claims;
 import io.mosip.certify.repository.CredentialConfigRepository;
 import io.mosip.certify.utils.CredentialConfigMapper;
 import io.mosip.certify.utils.CredentialConfigMetadataResolver;
+import io.mosip.certify.utils.IacaDocTypes;
 import io.mosip.certify.validators.credentialconfigvalidators.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -80,6 +81,9 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
     @Value("${mosip.certify.claim169.qr-signing-algorithms:" + Constants.DEFAULT_CLAIM169_QR_SIGNING_ALGORITHMS + "}")
     private List<String> qrSigningAlgorithms;
 
+    @Value("${mosip.certify.mdoc.iaca.enabled:false}")
+    private boolean mdocIacaEnabled;
+
     private static final String CREDENTIAL_CONFIG_CACHE_NAME = "credentialConfig";
 
     public CredentialConfigurationServiceImpl(CredentialConfigRepository credentialConfigRepository,
@@ -139,6 +143,8 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
 
     private void validateCredentialConfiguration(CredentialConfigurationDTO credentialConfig, boolean shouldCheckDuplicate) {
         validateCommonCredentialConfig(credentialConfig.getCredentialStatusPurposes(),credentialConfig.getVcTemplate(),credentialConfig.getQrSettings(),credentialConfig.getQrSignatureAlgo(),credentialConfig.getSignatureAlgo());
+        validateIacaDocTypeSigningKey(credentialConfig);
+        validateDocumentSignerKeyFormat(credentialConfig);
 
         switch (credentialConfig.getCredentialFormat()) {
             case VCFormats.LDP_VC:
@@ -246,6 +252,64 @@ public class CredentialConfigurationServiceImpl implements CredentialConfigurati
             throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "Set signatureAlgo to an allowed QR signing algorithm, or provide both signatureAlgo and an allowed qrSignatureAlgo. Supported QR algorithms: " + qrSigningAlgorithms);
         } else if (!qrSigningAlgorithms.contains(signatureAlgo)) {
             throw new CertifyException(ErrorConstants.INVALID_QR_SIGNING_ALGORITHM, "The QR is signed with signatureAlgo " + signatureAlgo + " when qrSignatureAlgo is not set, and " + signatureAlgo + " is not supported for QR signing. Set qrSignatureAlgo to one of: " + qrSigningAlgorithms);
+        }
+    }
+
+    /**
+     * An mDL or a Photo ID is trusted by verifiers through the IACA root, which issues the Document Signer
+     * certificate and publishes the CRL. In DataProvider mode Certify signs it, so its configuration must use the
+     * Document Signer key, CERTIFY_ISO_MDL, with mosip.certify.mdoc.iaca.enabled=true. Other docTypes may use any
+     * key. In VCIssuance mode the plugin signs the mdoc, so the key is not checked.
+     */
+    private void validateIacaDocTypeSigningKey(CredentialConfigurationDTO credentialConfig) {
+        String docType = credentialConfig.getDocType();
+        if (Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode)
+                || !VCFormats.MSO_MDOC.equals(credentialConfig.getCredentialFormat())
+                || !IacaDocTypes.requiresIaca(docType)) {
+            return;
+        }
+        if (!Constants.CERTIFY_ISO_MDL.equals(credentialConfig.getKeyManagerAppId())) {
+            String currentKey = StringUtils.hasText(credentialConfig.getKeyManagerAppId())
+                    ? ", not with " + credentialConfig.getKeyManagerAppId() : "";
+            throw new CertifyException(ErrorConstants.MDOC_REQUIRES_IACA, "The docType " + docType + " must be signed"
+                    + " with the Document Signer key, " + Constants.CERTIFY_ISO_MDL + ", whose certificate the IACA root"
+                    + " issues" + currentKey + ".");
+        }
+        if (!mdocIacaEnabled) {
+            throw new CertifyException(ErrorConstants.MDOC_REQUIRES_IACA, "The docType " + docType + " needs the IACA"
+                    + " root: set mosip.certify.mdoc.iaca.enabled=true.");
+        }
+    }
+
+    /**
+     * The Document Signer certificate is issued for signing mdocs only (ISO/IEC 18013-5: key usage
+     * digitalSignature and the critical extended key usage 1.0.18013.5.1.2), so its key signs no other format.
+     * The key-alias-mapper lists it under ES256, which any format may use.
+     * <p>
+     * The QR code is signed with the credential's key when qrSignatureAlgo is not set, so an mso_mdoc configuration
+     * with this key and qrSettings must set qrSignatureAlgo.
+     * <p>
+     * The IACA root issues the Document Signer certificate, so the key needs mosip.certify.mdoc.iaca.enabled=true.
+     */
+    private void validateDocumentSignerKeyFormat(CredentialConfigurationDTO credentialConfig) {
+        if (Constants.VC_ISSUANCE_PLUGIN_MODE.equals(pluginMode)
+                || !Constants.CERTIFY_ISO_MDL.equals(credentialConfig.getKeyManagerAppId())) {
+            return;
+        }
+        if (!VCFormats.MSO_MDOC.equals(credentialConfig.getCredentialFormat())) {
+            throw new CertifyException(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, "The key " + Constants.CERTIFY_ISO_MDL
+                    + " is the Document Signer key and signs only the mso_mdoc format, not "
+                    + credentialConfig.getCredentialFormat() + ".");
+        }
+        if (!mdocIacaEnabled) {
+            throw new CertifyException(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, "The key " + Constants.CERTIFY_ISO_MDL
+                    + " is the Document Signer key and needs mosip.certify.mdoc.iaca.enabled=true.");
+        }
+        List<Map<String, Object>> qrSettings = credentialConfig.getQrSettings();
+        if (qrSettings != null && !qrSettings.isEmpty() && !StringUtils.hasText(credentialConfig.getQrSignatureAlgo())) {
+            throw new CertifyException(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, "The key " + Constants.CERTIFY_ISO_MDL
+                    + " is the Document Signer key and does not sign QR codes. Set qrSignatureAlgo to sign the"
+                    + " QR code with another key.");
         }
     }
 

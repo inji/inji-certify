@@ -25,6 +25,7 @@ import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
 import org.bouncycastle.jcajce.provider.asymmetric.edec.BCEdDSAPublicKey;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import io.ipfs.multibase.Multibase;
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
 import io.mosip.certify.core.constants.SignatureAlg;
 import io.mosip.certify.core.exception.CertifyException;
@@ -259,7 +260,7 @@ public class DIDDocumentUtil {
         return verificationMethod;
     }
 
-    @Cacheable(value = "certificatedatacache", key = "#appId + '-' + #refId")
+    @Cacheable(value = Constants.CERTIFICATE_DATA_CACHE, key = "#appId + '-' + #refId")
     public CertificateResponseDTO getCertificateDataResponseDto(String appId, String refId) {
         AllCertificatesDataResponseDto kidResponse = keymanagerService.getAllCertificates(appId, Optional.of(refId));
         if (kidResponse == null || kidResponse.getAllCertificates() == null || kidResponse.getAllCertificates().length == 0) {
@@ -291,6 +292,12 @@ public class DIDDocumentUtil {
         for (CredentialConfig config : allConfigs) {
             String appId = config.getKeyManagerAppId();
             String refId = config.getKeyManagerRefId();
+
+            // The Document Signer key is not a DID verification method: a verifier takes its certificate
+            // from the mdoc's x5chain and trusts it through the IACA root.
+            if (Constants.CERTIFY_ISO_MDL.equals(appId)) {
+                continue;
+            }
 
             if (appId != null) {
                 String uniqueKey = appId + "-" + (refId != null ? refId : "");

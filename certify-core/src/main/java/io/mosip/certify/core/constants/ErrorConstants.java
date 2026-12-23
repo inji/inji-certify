@@ -61,6 +61,7 @@ public class ErrorConstants {
     public static final String MSO_MDOC_MANDATORY_FIELDS_MISSING = "mso_mdoc_mandatory_fields_missing";
     public static final String MSO_MDOC_CONFIG_EXISTS = "mso_mdoc_config_exists";
     public static final String MDL_MANDATORY_FIELDS_MISSING = "mdl_mandatory_fields_missing";
+    public static final String MDOC_REQUIRES_IACA = "mdoc_requires_iaca";
     public static final String PHOTO_ID_MANDATORY_FIELDS_MISSING = "photo_id_mandatory_fields_missing";
     public static final String DC_SD_JWT_MANDATORY_FIELDS_MISSING = "dc_sd_jwt_mandatory_fields_missing";
     public static final String DC_SD_JWT_CONFIG_EXISTS = "dc_sd_jwt_config_exists";
@@ -69,6 +70,11 @@ public class ErrorConstants {
     public static final String UNSUPPORTED_SIGNATURE_ALGO = "unsupported_signature_algo";
     public static final String KEY_CHOOSER_CONFIG_NOT_FOUND = "key_chooser_config_not_found";
     public static final String KEY_CHOOSER_APP_REF_NOT_FOUND = "key_chooser_app_ref_not_found";
+    public static final String KEY_NOT_ALLOWED_FOR_FORMAT = "key_not_allowed_for_format";
+    public static final String INVALID_IACA_KEY = "invalid_iaca_key";
+    public static final String KEY_NOT_FOUND = "key_not_found";
+    public static final String IACA_KEY_NOT_FOUND = "iaca_key_not_found";
+    public static final String IACA_KEY_REVOCATION_FAILED = "iaca_key_revocation_failed";
     public static final String UNSUPPORTED_CRYPTOGRAPHIC_BINDING_METHOD = "unsupported_cryptographic_binding_method";
     public static final String CRYPTOGRAPHIC_BINDING_CONFIG_NOT_FOUND = "cryptographic_binding_config_not_found";
     public static final String UNSUPPORTED_CREDENTIAL_SIGNING_ALG = "unsupported_credential_signing_alg";
@@ -78,6 +84,8 @@ public class ErrorConstants {
     public static final String CONFIG_NOT_FOUND_FOR_UPDATE = "config_not_found_for_update";
     public static final String CONFIG_NOT_FOUND_FOR_DELETE = "config_not_found_for_delete";
     public static final String MDOC_TEMPLATE_PROCESSING_FAILED = "mdoc_template_processing_failed";
+    // Upper case, unlike the other codes: wallets already receive this value
+    public static final String MDOC_CREATION_FAILED = "MDOC_CREATION_FAILED";
     public static final String QR_SIGNATURE_ALGO_NOT_ALLOWED = "qr_signature_algo_not_allowed";
     public static final String INVALID_QR_SIGNING_ALGORITHM = "invalid_qr_signing_algorithm";
     public static final String INVALID_QR_SIGNED_RESULT = "invalid_qr_signed_result";

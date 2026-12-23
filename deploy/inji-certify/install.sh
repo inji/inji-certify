@@ -37,6 +37,9 @@ function installing_inji-certify() {
   echo "Copy secrets"
   ../copy_cm_func.sh secret softhsm-certify softhsm config-server
 
+  # Exposes the IACA CRL at /inji/crl/iaca.crl on the public gateway; only the mDL usecase needs it
+  CRL_ROUTE_ENABLED=false
+
   # Prompt until valid usecase is chosen
   while true; do
     echo "Please choose the required usecase to proceed with installation:"
@@ -176,6 +179,7 @@ function installing_inji-certify() {
         ;;
       5)
         PROFILE_VALUE="default,mock-mdl"
+        CRL_ROUTE_ENABLED=true
 
         echo "Please provide the hostname for the injicertify mdl:"
         read -p "injicertify mdl host (e.g., injicertify-mdl.sandbox.xyz.net): " INJICERTIFY_HOST
@@ -211,6 +215,7 @@ function installing_inji-certify() {
   echo "Installing inji-certify service..."
   helm -n $NS install inji-certify inji/inji-certify \
     --set istio.hosts[0]=$INJICERTIFY_HOST \
+    --set istio.crl.enabled=$CRL_ROUTE_ENABLED \
     --version $CHART_VERSION
 
   kubectl -n $NS get deploy -o name | xargs -n1 -t kubectl -n $NS rollout status

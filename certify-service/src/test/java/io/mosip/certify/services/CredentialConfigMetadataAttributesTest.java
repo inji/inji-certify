@@ -77,18 +77,23 @@ public class CredentialConfigMetadataAttributesTest {
 
         Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
         keyAliasMapper.put("EdDSA", List.of(List.of("TEST2019", "TEST2019-REF")));
-        keyAliasMapper.put("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF")));
+        // the Document Signer pair after the existing pair, as the shipped properties list it
+        keyAliasMapper.put("ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"),
+                List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
 
         ReflectionTestUtils.setField(credentialConfigurationService, "credentialIssuer", "http://example.com/");
         ReflectionTestUtils.setField(credentialConfigurationService, "authUrl", "http://auth.com");
         ReflectionTestUtils.setField(credentialConfigurationService, "servletPath", "v1/test");
         ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "DataProvider");
+        ReflectionTestUtils.setField(credentialConfigurationService, "qrSigningAlgorithms", List.of("ES256", "EdDSA"));
         ReflectionTestUtils.setField(credentialConfigurationService, "issuerDisplay", List.of(Map.of()));
         ReflectionTestUtils.setField(credentialConfigurationService, "cryptographicBindingMethodsSupportedMap", bindingMethods);
         declareSigningAlgs(signingAlgs);
         ReflectionTestUtils.setField(credentialConfigurationService, "proofTypesSupported", proofTypes);
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", keyAliasMapper);
         ReflectionTestUtils.setField(credentialConfigurationService, "authorizationServerMapping", Map.of());
+        // an mDL needs the IACA root and the Document Signer key
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", true);
     }
 
     /**
@@ -161,6 +166,9 @@ public class CredentialConfigMetadataAttributesTest {
     /** The docType an mso_mdoc template writes, which issuance sets to the configured doctype. */
     private static final String DOC_TYPE_REFERENCE = "\"docType\": \"${_doctype}\"";
 
+    /** An mdoc docType that is neither the mDL nor the Photo ID, so it may use any key. */
+    private static final String OTHER_DOC_TYPE = "io.inji.certify.test.1";
+
     /** The validityInfo an mso_mdoc template must leave for Certify to fill in. */
     private static final String VALIDITY_INFO_PLACEHOLDERS =
             "\"validityInfo\": {\"signed\": \"${_signed}\", \"validFrom\": \"${_validFrom}\", \"validUntil\": \"${_validUntil}\"}";
@@ -182,8 +190,8 @@ public class CredentialConfigMetadataAttributesTest {
         dto.setDocType("org.iso.18013.5.1.mDL");
         dto.setSignatureAlgo("ES256");
         dto.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
-        dto.setKeyManagerAppId("TEST_EC");
-        dto.setKeyManagerRefId("TEST_EC-REF");
+        dto.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        dto.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
         return dto;
     }
 
@@ -743,7 +751,9 @@ public class CredentialConfigMetadataAttributesTest {
                 dto -> dto.setKeyManagerAppId("TEST2019"),
                 dto -> dto.setKeyManagerRefId("TEST2019-REF"));
         for (Consumer<CredentialConfigurationDTO> wrongKey : wrongKeys) {
+            // neither an mDL nor a Photo ID, which must use the Document Signer key (mdoc_requires_iaca)
             CredentialConfigurationDTO request = msoMdocRequest();
+            request.setDocType(OTHER_DOC_TYPE);
             wrongKey.accept(request);
 
             CertifyException exception = Assert.assertThrows(CertifyException.class,
@@ -754,10 +764,222 @@ public class CredentialConfigMetadataAttributesTest {
         verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
     }
 
+    /** Lists the Document Signer pair under ES256, after the existing pair, as the shipped properties do. */
+    private void listDocumentSignerKey() {
+        ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", Map.of(
+                "EdDSA", List.of(List.of("TEST2019", "TEST2019-REF")),
+                "ES256", List.of(List.of("TEST_EC", "TEST_EC-REF"),
+                        List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN))));
+    }
+
+    @Test
+    public void should_acceptMsoMdoc_when_keyIsTheDocumentSignerKey() {
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_rejectOtherFormats_when_keyIsTheDocumentSignerKey() {
+        // the Document Signer certificate is issued for mdocs only, yet the mapper lists its key under ES256
+        listDocumentSignerKey();
+        CredentialConfigurationDTO ldpVc = ldpVcRequest();
+        ldpVc.setSignatureCryptoSuite("EcdsaSecp256r1Signature2019");
+        ldpVc.setSignatureAlgo("ES256");
+        for (CredentialConfigurationDTO request : List.of(ldpVc, sdJwtRequest())) {
+            request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+            request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+
+            CertifyException exception = Assert.assertThrows(request.getCredentialFormat(), CertifyException.class,
+                    () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+            Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        }
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectMsoMdoc_when_documentSignerKeyWouldSignTheQrCode() {
+        // without qrSignatureAlgo, the QR code is signed with the credential's key
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        request.setQrSettings(List.of(Map.of("name", "Static")));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_acceptMsoMdoc_when_documentSignerKeyHasAQrSignatureAlgo() {
+        // qrSignatureAlgo signs the QR code with the first pair of its algorithm, not the Document Signer key
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        request.setQrSettings(List.of(Map.of("name", "Static")));
+        request.setQrSignatureAlgo("ES256");
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_notCheckTheDocumentSignerKey_when_pluginModeIsVcIssuance() {
+        // the VCIssuance plugin signs the credential, so Certify never uses the key
+        ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
+        listDocumentSignerKey();
+        CredentialConfigurationDTO request = sdJwtRequest();
+        request.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        request.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(sdJwtEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    /** The docTypes verifiers trust through the IACA root, so they must use the Document Signer key. */
+    private static final List<String> IACA_DOC_TYPES = List.of("org.iso.18013.5.1.mDL", "org.iso.23220.photoid.1");
+
+    @Test
+    public void should_rejectMdlAndPhotoId_when_keyIsNotTheDocumentSignerKey() {
+        // without the Document Signer key, an mDL or a Photo ID has no IACA chain and no CRL
+        for (String docType : IACA_DOC_TYPES) {
+            CredentialConfigurationDTO request = msoMdocRequest();
+            request.setDocType(docType);
+            request.setKeyManagerAppId("TEST_EC");
+            request.setKeyManagerRefId("TEST_EC-REF");
+
+            CertifyException exception = Assert.assertThrows(docType, CertifyException.class,
+                    () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+            Assert.assertEquals(ErrorConstants.MDOC_REQUIRES_IACA, exception.getErrorCode());
+            Assert.assertEquals("The docType " + docType + " must be signed with the Document Signer key, CERTIFY_ISO_MDL,"
+                    + " whose certificate the IACA root issues, not with TEST_EC.", exception.getMessage());
+        }
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectMdlAndPhotoId_when_iacaIsDisabled() {
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", false);
+        for (String docType : IACA_DOC_TYPES) {
+            CredentialConfigurationDTO request = msoMdocRequest();
+            request.setDocType(docType);
+
+            CertifyException exception = Assert.assertThrows(docType, CertifyException.class,
+                    () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+            Assert.assertEquals(ErrorConstants.MDOC_REQUIRES_IACA, exception.getErrorCode());
+            Assert.assertEquals("The docType " + docType + " needs the IACA root: set mosip.certify.mdoc.iaca.enabled=true.",
+                    exception.getMessage());
+        }
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectMdlAndPhotoIdUpdate_when_iacaIsDisabledOrKeyIsNotTheDocumentSignerKey() {
+        // an Update is validated as it would be saved, so a stored mDL or Photo ID is checked too
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", false);
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-mso-mdoc")).thenReturn(Optional.of(msoMdocEntity()));
+        doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));
+
+        for (String docType : IACA_DOC_TYPES) {
+            CredentialConfigurationDTO storedWithDocumentSignerKey = msoMdocConfig();
+            storedWithDocumentSignerKey.setDocType(docType);
+            CredentialConfigurationDTO storedWithOtherKey = msoMdocConfig();
+            storedWithOtherKey.setDocType(docType);
+            storedWithOtherKey.setKeyManagerAppId("TEST_EC");
+            storedWithOtherKey.setKeyManagerRefId("TEST_EC-REF");
+
+            for (CredentialConfigurationDTO merged : List.of(storedWithDocumentSignerKey, storedWithOtherKey)) {
+                when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(merged);
+
+                CertifyException exception = Assert.assertThrows(docType + " " + merged.getKeyManagerAppId(), CertifyException.class,
+                        () -> credentialConfigurationService.updateCredentialConfiguration("test-mso-mdoc", new CredentialConfigurationDTO()));
+
+                Assert.assertEquals(ErrorConstants.MDOC_REQUIRES_IACA, exception.getErrorCode());
+            }
+        }
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_acceptOtherMdoc_when_keyIsNotTheDocumentSignerKeyAndIacaIsDisabled() {
+        // only the mDL and the Photo ID need the IACA root
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", false);
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setDocType(OTHER_DOC_TYPE);
+        request.setKeyManagerAppId("TEST_EC");
+        request.setKeyManagerRefId("TEST_EC-REF");
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_notCheckTheMdlKey_when_pluginModeIsVcIssuance() {
+        // the VCIssuance plugin signs the mDL, and Certify generates no IACA root in that mode
+        ReflectionTestUtils.setField(credentialConfigurationService, "pluginMode", "VCIssuance");
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", false);
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setKeyManagerAppId("TEST_EC");
+        request.setKeyManagerRefId("TEST_EC-REF");
+        when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(msoMdocEntity());
+        when(credentialConfigRepository.save(any(CredentialConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Assert.assertNotNull(credentialConfigurationService.addCredentialConfiguration(request));
+    }
+
+    @Test
+    public void should_rejectTheDocumentSignerKey_when_iacaIsDisabled() {
+        // the IACA root issues the Document Signer certificate, for any mdoc docType
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", false);
+        CredentialConfigurationDTO request = msoMdocRequest();
+        request.setDocType(OTHER_DOC_TYPE);
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.addCredentialConfiguration(request));
+
+        Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        Assert.assertEquals("The key CERTIFY_ISO_MDL is the Document Signer key and needs"
+                + " mosip.certify.mdoc.iaca.enabled=true.", exception.getMessage());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
+    @Test
+    public void should_rejectDocumentSignerKeyUpdate_when_iacaIsDisabled() {
+        ReflectionTestUtils.setField(credentialConfigurationService, "mdocIacaEnabled", false);
+        CredentialConfigurationDTO merged = msoMdocConfig();
+        merged.setDocType(OTHER_DOC_TYPE);
+        when(credentialConfigRepository.findByCredentialConfigKeyId("test-mso-mdoc")).thenReturn(Optional.of(msoMdocEntity()));
+        when(credentialConfigMapper.toDto(any(CredentialConfig.class))).thenReturn(merged);
+        doNothing().when(credentialConfigMapper).updateEntityFromDto(any(CredentialConfigurationDTO.class), any(CredentialConfig.class));
+
+        CertifyException exception = Assert.assertThrows(CertifyException.class,
+                () -> credentialConfigurationService.updateCredentialConfiguration("test-mso-mdoc", new CredentialConfigurationDTO()));
+
+        Assert.assertEquals(ErrorConstants.KEY_NOT_ALLOWED_FOR_FORMAT, exception.getErrorCode());
+        verify(credentialConfigRepository, never()).save(any(CredentialConfig.class));
+    }
+
     @Test
     public void should_rejectMsoMdocUpdate_when_mergedConfigHasNoKeyManagerAppId() {
         // An update is validated as it would be saved, so a stored config without a key is caught.
+        // neither an mDL nor a Photo ID, which must use the Document Signer key (mdoc_requires_iaca)
         CredentialConfigurationDTO merged = msoMdocConfig();
+        merged.setDocType(OTHER_DOC_TYPE);
         merged.setKeyManagerAppId(null);
         merged.setKeyManagerRefId(null);
         when(credentialConfigRepository.findByCredentialConfigKeyId("test-mso-mdoc")).thenReturn(Optional.of(msoMdocEntity()));
@@ -1056,7 +1278,7 @@ public class CredentialConfigMetadataAttributesTest {
     @Test
     public void should_rejectMsoMdoc_when_algorithmHasNoCoseEquivalent() {
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper",
-                Map.of("PS256", List.of(List.of("TEST_EC", "TEST_EC-REF"))));
+                Map.of("PS256", List.of(List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN))));
         CredentialConfig entity = msoMdocEntity();
         entity.setSignatureAlgo("PS256");
         when(credentialConfigMapper.toEntity(any(CredentialConfigurationDTO.class))).thenReturn(entity);
@@ -1082,7 +1304,7 @@ public class CredentialConfigMetadataAttributesTest {
     public void should_rejectConfiguration_when_msoMdocAlgorithmIsUnsupported() {
         Map<String, List<List<String>>> keyAliasMapper = new HashMap<>();
         for (String alg : List.of("ES256", "EdDSA", "RS256", "ES256K")) {
-            keyAliasMapper.put(alg, List.of(List.of("TEST_EC", "TEST_EC-REF")));
+            keyAliasMapper.put(alg, List.of(List.of(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
         }
         ReflectionTestUtils.setField(credentialConfigurationService, "keyAliasMapper", keyAliasMapper);
 

@@ -1,5 +1,7 @@
 package io.mosip.certify.controller;
 
+import io.mosip.certify.services.IacaRootMonitor;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.mosip.certify.core.constants.Constants;
@@ -50,7 +52,7 @@ public class CredentialConfigControllerTest {
     static class ApplicationObjectMapper {
         @Bean
         ObjectMapper objectMapper() {
-            return new AppConfig(Mockito.mock(KeymanagerService.class)).objectMapper();
+            return new AppConfig(Mockito.mock(KeymanagerService.class), Mockito.mock(IacaRootMonitor.class)).objectMapper();
         }
     }
     ObjectMapper objectMapper = new ObjectMapper();

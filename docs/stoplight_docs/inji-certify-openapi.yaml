@@ -135,7 +135,7 @@ paths:
         - Credential Configuration
       summary: Update credential configuration
       description: |-
-        Updates a credential configuration. The updated configuration must meet the same rules as Add credential configuration, except the duplicate check.
+        Updates a credential configuration. The updated configuration must meet the same rules as Add credential configuration, except the duplicate check. A stored configuration is checked as it would be saved, so an mDL or a Photo ID that does not use `CERTIFY_ISO_MDL`, or uses it while `mosip.certify.mdoc.iaca.enabled` is false, is rejected (`mdoc_requires_iaca`), and so is another configuration that names `CERTIFY_ISO_MDL` while the flag is false (`key_not_allowed_for_format`).
       operationId: updateCredentialConfiguration
       parameters:
         - name: configurationId
@@ -728,6 +728,8 @@ paths:
         - `ldp_vc`: `signatureCryptoSuite` must be declared in `mosip.certify.credential-config.credential-signing-alg-values-supported` (`unsupported_crypto_suite`), and `signatureAlgo` must be one of its algorithms (`unsupported_signature_algo`). Data Integrity suites: `eddsa-rdfc-2022` and `eddsa-jcs-2022` use `EdDSA`; `ecdsa-rdfc-2019` and `ecdsa-jcs-2019` use `ES256K` or `ES256`.
         - `mso_mdoc` and `dc+sd-jwt`: `signatureAlgo` must have a key in `mosip.certify.signature-algo.key-alias-mapper` (`key_chooser_config_not_found`). `mso_mdoc` accepts only `ES256` (`unsupported_credential_signing_alg`), and ignores `signatureCryptoSuite`.
         - `ldp_vc` and `mso_mdoc` in DataProvider plugin mode: `keyManagerAppId` and `keyManagerRefId` must be a pair the key-alias mapper gives for `signatureAlgo` (`key_chooser_app_ref_not_found`).
+        - `CERTIFY_ISO_MDL`, the Document Signer key, signs `mso_mdoc` only: in DataProvider plugin mode an `ldp_vc` or `dc+sd-jwt` configuration that names it as `keyManagerAppId` is rejected (`key_not_allowed_for_format`), and so is an `mso_mdoc` one with `qrSettings` but no `qrSignatureAlgo`, whose QR code it would sign. The IACA root issues its certificate, so an `mso_mdoc` configuration that names it while `mosip.certify.mdoc.iaca.enabled` is false is rejected too (`key_not_allowed_for_format`).
+        - An mDL (`doctype` `org.iso.18013.5.1.mDL`) or a Photo ID (`org.iso.23220.photoid.1`) in DataProvider plugin mode must name `CERTIFY_ISO_MDL` as `keyManagerAppId`, and needs `mosip.certify.mdoc.iaca.enabled=true` (`mdoc_requires_iaca`). Without the IACA root, it has no certificate chain or CRL that verifiers can trust. Other doctypes may use any key-alias-mapper pair.
         - The issuer metadata advertises `signatureAlgo` in `credential_signing_alg_values_supported` (as its COSE identifier for `mso_mdoc`), or `signatureCryptoSuite` for `ldp_vc`. The request doesn't accept `credentialSigningAlgValuesSupported` (`invalid_request`).
 
         #### Binding methods and proof types
@@ -1245,7 +1247,7 @@ paths:
         - System Information
       operationId: getCertificate
       summary: Fetch signature certificate
-      description: 'This endpoint retrieves the certificate associated with a given application ID and an optional reference ID. When a client calls this endpoint with a valid application ID, the service fetches the corresponding certificate details from the key manager service. If the request is valid and the certificate exists, the endpoint returns the certificate information wrapped in a response object, along with the response time. If the request is invalid or the certificate cannot be found, an appropriate error is returned.'
+      description: 'This endpoint returns the newest certificate that has not expired for a given application ID and an optional reference ID, wrapped in a response object, along with the response time. A revoked key counts as expired from its revocation on. The endpoint only reads the stored certificates and never generates a key: during a key''s pre-expire period it returns that key until the next one is generated at startup or when the key is next used to sign. When the key has no valid certificate, the errors array holds key_not_found.'
       parameters:
         - name: applicationId
           description: Identifier for the application whose certificate is requested.
@@ -1290,6 +1292,138 @@ paths:
             '*/*':
               schema:
                 type: string
+      servers:
+        - url: 'http://localhost:8090/v1/certify'
+          description: Generated server url
+  /iaca/revoke-key:
+    put:
+      tags:
+        - System Information
+      summary: Revoke an IACA root or Document Signer key
+      description: 'This endpoint revokes the current ISO/IEC 18013-5 IACA root key or Document Signer (DS) key. The key stops being current, and the next IACA CRL lists the revoked DS certificate. Revoking the root also revokes every current DS key it issued; GET /crl/iaca.crl serves the CRL of the current root only, so it does not serve the CRL of a revoked root. The request takes no access token, like /credential-configurations, so the endpoint must only be reachable from the admin network.'
+      operationId: revokeIacaKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - request
+              properties:
+                request:
+                  type: object
+                  required:
+                    - applicationId
+                  properties:
+                    applicationId:
+                      type: string
+                      description: CERTIFY_ISO_MDL for a Document Signer key, IACA_ROOT for the root.
+                      example: CERTIFY_ISO_MDL
+                    referenceId:
+                      type: string
+                      description: The Document Signer reference ID. Empty for the root.
+                      example: EC_SECP256R1_SIGN
+                    reasonCode:
+                      type: string
+                      description: The reason for the revocation, case ignored. Certify logs it and passes it to the audit plugin; audit retention depends on the plugin. Certify sends keymanager UNSPECIFIED, so the CRL entry carries no reason (ISO/IEC 18013-5 Table B.9).
+                      default: UNSPECIFIED
+                      enum:
+                        - UNSPECIFIED
+                        - KEY_COMPROMISE
+                        - CA_COMPROMISE
+                        - AFFILIATION_CHANGED
+                        - SUPERSEDED
+                        - CESSATION_OF_OPERATION
+                        - PRIVILEGE_WITHDRAWN
+                    autoGenNewKey:
+                      type: boolean
+                      description: Generate the replacement key at once and return its certificate.
+      responses:
+        '200':
+          description: 'The key is revoked, or the errors array says why not: invalid_request, invalid_iaca_key, iaca_key_not_found or iaca_key_revocation_failed.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  responseTime:
+                    type: string
+                  response:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                      revokedCertificateSerialNumber:
+                        type: string
+                      certificate:
+                        type: string
+                        description: The replacement certificate, with autoGenNewKey.
+                      timestamp:
+                        type: array
+                        description: 'The revocation time in UTC as [year, month, day, hour, minute, second, nanosecond].'
+                        items:
+                          type: integer
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        errorCode:
+                          type: string
+                        errorMessage:
+                          type: string
+      servers:
+        - url: 'http://localhost:8090/v1/certify'
+          description: Generated server url
+  /crl/iaca.crl:
+    get:
+      tags:
+        - System Information
+      summary: IACA Certificate Revocation List
+      description: 'This endpoint returns the Certificate Revocation List (CRL) of the ISO/IEC 18013-5 IACA root, DER encoded. The IACA root and Document Signer certificates carry its public URL in their CRL Distribution Points extension, so a verifier calls it without an access token to check that a Document Signer certificate is not revoked. It serves the CRL of the current IACA root only: after a new root takes over, or the root is revoked, the CRL of the previous root is not served. The Accept header is ignored. An error is answered with a status and no body.'
+      operationId: getIacaCrl
+      responses:
+        '200':
+          description: The current CRL
+          headers:
+            Cache-Control:
+              description: 'public, max-age=<seconds>: mosip.certify.mdoc.iaca.crl.max-age-seconds (default 3600), or the seconds until the CRL''s nextUpdate minus mosip.kernel.keymanager.iaca.crl.refresh-before-hours, when keymanager replaces it, if that is sooner; at least 0. A cached copy does not show a revocation made after it was fetched.'
+              schema:
+                type: string
+                example: 'max-age=3600, public'
+          content:
+            application/pkix-crl:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No IACA root key is generated (mosip.certify.mdoc.iaca.enabled is false)
+        '500':
+          description: Keymanager could not build the CRL
+        '503':
+          description: 'No IACA root is current: it was revoked without autoGenNewKey, or it reached its pre-expiry period. The CRL is back once the next root is generated, at startup or with the next Document Signer key.'
+      servers:
+        - url: 'http://localhost:8090/v1/certify'
+          description: Generated server url
+  /.well-known/iaca/certificate:
+    get:
+      tags:
+        - Well-known
+      summary: IACA root certificate
+      description: 'This endpoint returns the ISO/IEC 18013-5 IACA root certificate, the trust anchor of the mdocs Certify issues, as a PEM file. An mdoc carries only its Document Signer certificate, so a verifier calls this endpoint without an access token to get the root. The file holds every IACA root that has not expired, newest first: normally one, and two while a new root takes over from the previous one. A revoked root is left out. The endpoint only reads the stored certificates and never generates a key. The Accept header is ignored. An error is answered with a status and no body.'
+      operationId: getIacaRootCertificates
+      responses:
+        '200':
+          description: The IACA root certificates, PEM encoded
+          content:
+            application/x-pem-file:
+              schema:
+                type: string
+        '404':
+          description: 'There is no valid IACA root: none is generated (mosip.certify.mdoc.iaca.enabled is false), or the last one is revoked or expired'
+        '500':
+          description: Keymanager could not read the certificates
       servers:
         - url: 'http://localhost:8090/v1/certify'
           description: Generated server url
@@ -1648,7 +1782,7 @@ tags:
   - name: Rendering Template
     description: Operations for rendering template
   - name: System Information
-    description: Operations to upload and fetch signature certificates
+    description: Operations to upload and fetch signature certificates, and to fetch the IACA CRL
   - name: VC Issuance
     description: Verifiable credential issuance and issuer metadata APIs
   - name: Well-known
@@ -1719,7 +1853,7 @@ components:
         keyManagerAppId:
           type: string
           description: |-
-            Key manager application ID of the signing key. With `keyManagerRefId`, it must be a pair that `mosip.certify.signature-algo.key-alias-mapper` gives for `signatureAlgo`.
+            Key manager application ID of the signing key. With `keyManagerRefId`, it must be a pair that `mosip.certify.signature-algo.key-alias-mapper` gives for `signatureAlgo`. In DataProvider plugin mode, `CERTIFY_ISO_MDL` is accepted only for `mso_mdoc`, and with `qrSettings` only when `qrSignatureAlgo` is set.
         keyManagerRefId:
           type: string
           description: |-

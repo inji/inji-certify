@@ -452,5 +452,22 @@ istio:
     - matchType: prefix
       uri: /
       port: 80
+  ## A separate VirtualService that exposes only the IACA CRL (GET /v1/certify/crl/iaca.crl) on the public gateway.
+  ## The gateway and the routes above stay as they are.
+  ## Turn it on for the release that issues mDLs, and set mosip.kernel.keymanager.iaca.crl-distribution-url to
+  ## https://<public api host><prefix>iaca.crl before the IACA root and Document Signer keys are generated.
+  ## It matches the prefix, so a CRL per IACA root (#1276) needs no change to the route.
+  crl:
+    enabled: false
+    ## Gateways as <namespace>/<name>. They must already exist; the chart doesn't create them.
+    gateways:
+      - istio-system/public
+    ## "*" matches every host of those gateways. Name the public API host to restrict it.
+    hosts:
+      - "*"
+    ## Istio replaces the matched prefix with rewritePrefix: /inji/crl/iaca.crl goes to /v1/certify/crl/iaca.crl.
+    prefix: /inji/crl/
+    rewritePrefix: /v1/certify/crl/
+    port: 80
 
 installHSMPlugin: true

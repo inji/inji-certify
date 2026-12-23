@@ -24,6 +24,9 @@ public class Constants {
     public static final String CERTIFY_VC_SIGN_EC_R1 = "CERTIFY_VC_SIGN_EC_R1";
     public static final String EC_SECP256K1_SIGN = "EC_SECP256K1_SIGN";
     public static final String EC_SECP256R1_SIGN = "EC_SECP256R1_SIGN";
+    // ISO/IEC 18013-5 keys: the IACA root, and the Document Signer whose certificate the root issues
+    public static final String IACA_ROOT = "IACA_ROOT";
+    public static final String CERTIFY_ISO_MDL = "CERTIFY_ISO_MDL";
     public static final String ACTIVE = "active";
     public static final String INACTIVE = "inactive";
     public static final String DELIMITER = "::";  // delimiter is ::  its not used by url or within any context of VC name and is distinct
@@ -58,6 +61,9 @@ public class Constants {
     // Cache names, as listed in mosip.certify.cache.names and mosip.certify.cache.expire-in-seconds.
     public static final String PRE_AUTH_CODE_CACHE = "preAuthCodeCache";
     public static final String CREDENTIAL_OFFER_CACHE = "credentialOfferCache";
+    public static final String JWKS_CACHE = "jwks";
+    public static final String CERTIFICATE_DATA_CACHE = "certificatedatacache";
+    public static final String QR_SIGNING_CERT_CACHE = "qrSigningCert";
     public static final String PRE_AUTH_CODE_PREFIX = "pre_auth_code:";
     public static final String PRE_AUTH_CODE_USED_PREFIX = "used:";
     public static final String CREDENTIAL_OFFER_PREFIX = "credential_offer:";

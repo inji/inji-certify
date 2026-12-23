@@ -39,17 +39,20 @@ public class LoggerAuditService implements AuditPlugin {
     public void audit(String username, Action action, ActionStatus status, AuditDTO auditDTO, Throwable t) {
     	addAuditDetailsToMDC(auditDTO);
         try {
+            // Every status keeps the caller, so a failed action is attributed as a successful one is
+            String message = username != null ? "Sessionuser: " + username + " with action: " + action.name()
+                    : action.name();
             if(t != null) {
-                log.error(action.name(), t);
+                log.error(message, t);
                 return;
             }
 
             switch (status) {
                 case ERROR:
-                    log.error(action.name());
+                    log.error(message);
                     break;
                 default:
-                    log.info(username != null ? "Sessionuser: " +username+ "with action: " +action.name() : action.name());
+                    log.info(message);
             }
         } finally {
             MDC.clear();

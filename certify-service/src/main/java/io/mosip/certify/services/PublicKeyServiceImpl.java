@@ -66,7 +66,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
      * Only successful responses are cached (method returns non-null Map)
      */
     @Override
-    @Cacheable(value = "jwks", key = "'oauth-jwks'")
+    @Cacheable(value = Constants.JWKS_CACHE, key = "'oauth-jwks'")
     public Map<String, Object> getJwks() {
         List<Map<String, Object>> jwkList = new ArrayList<>();
 
@@ -74,6 +74,11 @@ public class PublicKeyServiceImpl implements PublicKeyService {
         signatureAlgoKeyAliasMapper.forEach((algo, keyAliases) -> {
             keyAliases.forEach(keyAlias -> {
                 String appId = keyAlias.get(0);
+                // The Document Signer key signs mdocs only: a verifier takes its certificate from the mdoc's
+                // x5chain and trusts it through the IACA root, so it is not published as a JWK.
+                if (Constants.CERTIFY_ISO_MDL.equals(appId)) {
+                    return;
+                }
                 String refId = keyAlias.size() > 1 ? keyAlias.get(1) : "";
                 AllCertificatesDataResponseDto response = keymanagerService.getAllCertificates(appId, Optional.of(refId));
                 jwkList.addAll(getJwks(response));
@@ -217,7 +222,7 @@ public class PublicKeyServiceImpl implements PublicKeyService {
 
     // Only pinned requests are cached: the unpinned answer changes when the key rotates.
     @Override
-    @Cacheable(value = "qrSigningCert",
+    @Cacheable(value = Constants.QR_SIGNING_CERT_CACHE,
             key = "#applicationId + '|' + #referenceId + '|' + #thumbprint + '|' + #accept",
             condition = "#thumbprint != null", unless = "#result == null")
     public Optional<PublicCertificateDTO> getCertificate(String applicationId, String referenceId, String thumbprint, String accept) {
@@ -246,6 +251,11 @@ public class PublicKeyServiceImpl implements PublicKeyService {
 
     // Same sources the QR signer reads: the algo key-alias map and each credential config's key.
     private boolean isQrSigningKey(String applicationId, String referenceId) {
+        // The Document Signer key signs mdocs only, never a QR code, so its certificate is not served here. It is
+        // in the key alias map and in the mdoc configurations that name it, so the checks below would match it.
+        if (Constants.CERTIFY_ISO_MDL.equals(applicationId)) {
+            return false;
+        }
         String refId = referenceId == null ? "" : referenceId;
         boolean inAliasMap = signatureAlgoKeyAliasMapper.values().stream()
                 .flatMap(List::stream)

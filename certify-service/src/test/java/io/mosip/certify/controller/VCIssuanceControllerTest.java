@@ -1,5 +1,7 @@
 package io.mosip.certify.controller;
 
+import io.mosip.certify.services.IacaRootMonitor;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import foundation.identity.jsonld.JsonLDObject;
 import io.mosip.certify.api.spi.AuditPlugin;
@@ -57,7 +59,7 @@ public class VCIssuanceControllerTest {
     static class ApplicationObjectMapper {
         @Bean
         ObjectMapper objectMapper() {
-            return new AppConfig(Mockito.mock(KeymanagerService.class)).objectMapper();
+            return new AppConfig(Mockito.mock(KeymanagerService.class), Mockito.mock(IacaRootMonitor.class)).objectMapper();
         }
     }
 

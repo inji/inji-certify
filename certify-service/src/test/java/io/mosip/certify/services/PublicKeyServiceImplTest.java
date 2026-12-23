@@ -1,5 +1,6 @@
 package io.mosip.certify.services;
 
+import io.mosip.certify.core.constants.Constants;
 import io.mosip.kernel.keymanagerservice.dto.AllCertificatesDataResponseDto;
 import io.mosip.kernel.keymanagerservice.dto.CertificateDataResponseDto;
 import io.mosip.kernel.keymanagerservice.service.KeymanagerService;
@@ -30,6 +31,8 @@ import static io.mosip.certify.core.constants.Constants.CERTIFY_SERVICE_APP_ID;
 import static org.hamcrest.CoreMatchers.*;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -496,6 +499,28 @@ public class PublicKeyServiceImplTest {
     }
 
     @Test
+    public void should_returnEmptyWithoutAnyLookup_when_documentSignerKeyIsRequested() {
+        // The Document Signer key is listed in the key alias map and named by the mdoc configurations
+        Map<String, List<List<String>>> mapper = new LinkedHashMap<>();
+        mapper.put("ES256", List.of(Arrays.asList(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)));
+        ReflectionTestUtils.setField(jwksService, "signatureAlgoKeyAliasMapper", mapper);
+        io.mosip.certify.entity.CredentialConfig mdl = new io.mosip.certify.entity.CredentialConfig();
+        mdl.setKeyManagerAppId(Constants.CERTIFY_ISO_MDL);
+        mdl.setKeyManagerRefId(Constants.EC_SECP256R1_SIGN);
+        org.mockito.Mockito.lenient().when(credentialConfigRepository.findAll()).thenReturn(List.of(mdl));
+
+        assertFalse(jwksService.getCertificate(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN, null, null)
+                .isPresent());
+        assertFalse(jwksService.getCertificate(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN, "thumbprint",
+                null).isPresent());
+
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getAllCertificates(anyString(), any());
+        org.mockito.Mockito.verify(keymanagerService, org.mockito.Mockito.never())
+                .getCertificate(anyString(), any());
+    }
+
+    @Test
     public void should_returnCertificate_when_PairedWithCredentialConfig() throws Exception {
         io.mosip.certify.entity.CredentialConfig config = new io.mosip.certify.entity.CredentialConfig();
         config.setKeyManagerAppId("CFG_APP");
@@ -642,5 +667,27 @@ public class PublicKeyServiceImplTest {
         String base64 = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII))
                 .encodeToString(derBytes);
         return "-----BEGIN CERTIFICATE-----\n" + base64 + "\n-----END CERTIFICATE-----";
+    }
+
+    @Test
+    public void should_leaveDocumentSignerKeyOutOfJwks_when_keyAliasMapperListsIt() throws Exception {
+        LocalDateTime future = LocalDateTime.now().plusDays(45);
+        Map<String, List<List<String>>> mapper = new LinkedHashMap<>();
+        mapper.put("ES256", Arrays.asList(
+                Arrays.asList("APP1", "REF1"),
+                Arrays.asList(Constants.CERTIFY_ISO_MDL, Constants.EC_SECP256R1_SIGN)
+        ));
+        ReflectionTestUtils.setField(jwksService, "signatureAlgoKeyAliasMapper", mapper);
+
+        when(keymanagerService.getAllCertificates(eq("APP1"), eq(Optional.of("REF1"))))
+                .thenReturn(buildAllCertificatesDto("kid-a1", generateRsaSelfSignedPem("CN=First pair", future), future));
+
+        Map<String, Object> result = jwksService.getJwks();
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> keys = (List<Map<String, Object>>) result.get("keys");
+        assertThat(keys.size(), is(1));
+        assertEquals("kid-a1", keys.get(0).get("kid"));
+        verify(keymanagerService, never()).getAllCertificates(eq(Constants.CERTIFY_ISO_MDL), any());
     }
 }

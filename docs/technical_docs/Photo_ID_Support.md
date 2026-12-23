@@ -10,7 +10,7 @@ Inji Certify can issue an ISO/IEC TS 23220 Photo ID as an `mso_mdoc` credential,
 | Format and docType | `mso_mdoc`, `org.iso.23220.photoid.1` |
 | Namespaces | `org.iso.23220.1` (core elements such as `family_name`, `birth_date`, `portrait`) and `org.iso.23220.photoid.1` (Photo ID elements such as `person_id`) |
 | Plugin mode | `DataProvider`: Certify builds and signs the Photo ID; the data provider plugin only supplies the holder's data |
-| Signing | Certify's own `CERTIFY_VC_SIGN_EC_R1` key (ES256), the same as the mDL. No issuer key or certificate needs to be onboarded |
+| Signing | The Document Signer key, `CERTIFY_ISO_MDL` (ES256), whose certificate Certify's IACA root issues. Certify generates both at startup, so no issuer key or certificate needs to be onboarded |
 | Holder key | P-256, proven with an ES256 `jwt` proof |
 | Scope | `sample_vc_mdoc` |
 
@@ -33,6 +33,11 @@ mosip.certify.integration.scan-base-package=io.mosip.certify.mock.integration
 mosip.certify.integration.audit-plugin=LoggerAuditService
 mosip.certify.integration.data-provider-plugin=MockCSVDataProviderPlugin
 mosip.certify.plugin-mode=DataProvider
+# PhotoIDCredential signs with CERTIFY_ISO_MDL, the Document Signer key, so Certify generates the IACA root and that key
+# at startup. Their certificate attributes are the mosip.kernel.keymanager.iaca.* properties in certify-default.properties.
+mosip.certify.mdoc.iaca.enabled=true
+# Use a URL reachable by the verifier before generating either certificate.
+mosip.kernel.keymanager.iaca.crl-distribution-url=http://localhost:8090/v1/certify/crl/iaca.crl
 
 # Issuer DID. It also feeds inji.did.verify.uri, which the verify library resolves during VP verification.
 # A Photo ID mdoc is verified with the certificate inside it, not with this DID.
@@ -54,6 +59,8 @@ mosip.certify.credential-config.issuer.display={\
   }\
 }
 ```
+
+Use the public host in `mosip.kernel.keymanager.iaca.crl-distribution-url` instead when the verifier runs on another machine.
 
 **2. Add the holders' data** as `config/photo_id_data.csv`: the sample file above, or your own. The first line is the header with these 31 columns, in this order, and each following line is one holder. Give every column a value: the sample template reads all of them.
 
@@ -169,17 +176,23 @@ To run folder **3. VCI** in one go, right-click it and choose **Run folder**, ke
 |---|---|---|
 | `invalid_individual_id` at **3. Send OTP** | The `individual_id` is not a holder in this eSignet | Use `2154189532` or `8267411571` on collab |
 | `invalid_client` at **6. Get Tokens V2** | `clientId` and `privateKey_jwk` don't match a client registered on this eSignet, or `aud` is wrong | Keep the environment's `wallet-demo` key and set `aud` as above |
+| `mdoc_requires_iaca` at **Add Config** | `mosip.certify.mdoc.iaca.enabled` is not `true` in the profile, or the request names a key other than `CERTIFY_ISO_MDL` | Set the property as in step 1 and recreate Certify; keep the collection's `keyManagerAppId` |
 | `mso_mdoc_config_exists` at **Add Config** | A configuration already uses this docType | Get `PhotoIDCredential` and confirm its settings. Skip Add only if it is the expected configuration. Otherwise, resolve the conflicting configuration before continuing. |
 | `unknown_credential_configuration` at **8** | **Add Config** was not run | Run it, then repeat step 8 |
 | `mdoc_template_processing_failed` at **8** | A CSV value does not have the form the Photo ID needs; the message names the element, for example `portrait must be a JPEG or JPEG2000 image` | Fix that value in `photo_id_data.csv` and recreate Certify |
+| `MDOC_CREATION_FAILED` at **8**, "the issuer is not set up to sign this credential with its IACA Document Signer key" | `mosip.certify.mdoc.iaca.enabled` is not `true` in the profile, or the stored configuration names another key than `CERTIFY_ISO_MDL` | Set the property as in step 1 and recreate Certify, or update the configuration to `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` |
 | `mdoc_template_processing_failed` at **8** although the CSV looks right | Certify is not running the `mdoc-photoid` profile, so it read another credential's CSV, which has no Photo ID columns | Check `active_profile_env` (step 4) and recreate Certify |
 | `pmlib is not defined` | The Postman utility library is not available | See the stack's [troubleshooting](../../docker-compose/docker-compose-injistack/README.md) |
 
 ## Checking the issuer
 
-A verifier that checks who issued a Photo ID can fetch:
-- the signing certificate, the one inside the credential (`x5chain`): [system-info/certificate?applicationId=CERTIFY_VC_SIGN_EC_R1&referenceId=EC_SECP256R1_SIGN](http://localhost:8090/v1/certify/system-info/certificate?applicationId=CERTIFY_VC_SIGN_EC_R1&referenceId=EC_SECP256R1_SIGN);
-- the root certificate that issued it: [system-info/certificate?applicationId=ROOT](http://localhost:8090/v1/certify/system-info/certificate?applicationId=ROOT).
+A Photo ID's `x5chain` holds only the Document Signer certificate. A verifier that checks who issued it fetches, without an access token:
+- the IACA root certificate that issued it, its trust anchor: [.well-known/iaca/certificate](http://localhost:8090/v1/certify/.well-known/iaca/certificate);
+- the IACA CRL, the URL in the CRL Distribution Point of both certificates: [crl/iaca.crl](http://localhost:8090/v1/certify/crl/iaca.crl).
+
+In Postman, these are **1. Well-known endpoints → IACA root certificate** and **IACA CRL** in the **Inji Certify With mDoc Photo ID VCI** collection. To revoke the Document Signer key or the IACA root, use **IACA keys → Revoke IACA key** in the **Inji Certify Credential Configuration** collection. The request takes no access token, so the endpoint must only be reachable from the admin network.
+
+The Photo ID shares the Document Signer key with the mDL: keymanager issues Document Signer certificates for `CERTIFY_ISO_MDL` only, always with the mDL extended key usage (`1.0.18013.5.1.2`). The certificate's common name is `mosip.kernel.keymanager.iaca.ds.common-name`. Verifiers that validate the chain to the IACA root accept it; a verifier that requires an ISO/IEC TS 23220 Photo ID extended key usage rejects it. A separate Photo ID Document Signer needs a keymanager change ([#1283](https://github.com/inji/inji-certify/issues/1283)); see [Known issues of the IACA root and Document Signer keys](Releases.md#known-issues-of-the-iaca-root-and-document-signer-keys).
 
 ## Notes
 

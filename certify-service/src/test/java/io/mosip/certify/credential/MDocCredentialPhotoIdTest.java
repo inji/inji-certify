@@ -11,6 +11,7 @@ import co.nstant.in.cbor.model.UnicodeString;
 import co.nstant.in.cbor.model.UnsignedInteger;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.mosip.certify.api.dto.VCResult;
+import io.mosip.certify.services.IacaRootMonitor;
 import io.mosip.certify.config.MDocConfig;
 import io.mosip.certify.core.constants.Constants;
 import io.mosip.certify.core.constants.ErrorConstants;
@@ -33,6 +34,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -71,7 +73,7 @@ import static org.mockito.Mockito.*;
 public class MDocCredentialPhotoIdTest {
 
     private static final String TEMPLATE_NAME = "PhotoIDCredential";
-    private static final String APP_ID = "CERTIFY_VC_SIGN_EC_R1";
+    private static final String APP_ID = "CERTIFY_ISO_MDL";
     private static final String REF_ID = "EC_SECP256R1_SIGN";
     private static final String PHOTO_ID_PROFILE_NAMESPACE = "org.iso.23220.photoid.1";
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46};
@@ -93,8 +95,11 @@ public class MDocCredentialPhotoIdTest {
     @Before
     public void setUp() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
-        MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService);
+        MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService,
+                mock(IacaRootMonitor.class));
         mDocCredential = new MDocCredential(vcFormatter, mock(SignatureService.class), coseSignatureService, keymanagerService, objectMapper, processor);
+        // a Photo ID needs the IACA root
+        ReflectionTestUtils.setField(mDocCredential, "mdocIacaEnabled", true);
 
         issuerKey = p256KeyPair();
         issuerCertificate = certificate(issuerKey);
