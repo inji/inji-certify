@@ -239,6 +239,7 @@ Keymanager writes the `mosip.kernel.keymanager.iaca.*` properties into both cert
 
 - An `mso_mdoc` configuration can now name `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN` as `keyManagerAppId` / `keyManagerRefId`.
 - In DataProvider plugin mode, Add and Update reject an `ldp_vc` or `dc+sd-jwt` configuration that names `CERTIFY_ISO_MDL`, with the new error `key_not_allowed_for_format`. The Document Signer certificate is issued for signing mdocs only. An `mso_mdoc` configuration that names it with `qrSettings` must also set `qrSignatureAlgo`, since the QR code is otherwise signed with the credential's key.
+- Add and Update also reject an `mso_mdoc` configuration that names `CERTIFY_ISO_MDL` while `mosip.certify.mdoc.iaca.enabled` is false, with `key_not_allowed_for_format`: the IACA root issues the Document Signer certificate.
 - `/.well-known/jwks.json`, the DID document (`/.well-known/did.json`) and `/.well-known/qr-signing-cert` leave the Document Signer key out, although the property lists it. `/.well-known/qr-signing-cert` answers `404` for `CERTIFY_ISO_MDL`. A verifier takes the Document Signer certificate from the mDL's `x5chain` and checks it against the IACA root.
 
 **Action for existing deployments:** add the pair to the property, after the existing `ES256` pair. The first pair of an algorithm signs the status list credential and, when `qrSignatureAlgo` is set, the QR code, so `CERTIFY_VC_SIGN_EC_R1` must stay first.
@@ -259,7 +260,17 @@ The Docker Compose `mock-mdl` profile sets `mosip.certify.mdoc.iaca.enabled=true
 
 A Docker Compose database created before this change has neither the key policies nor the new seed: with the `mock-mdl` profile Certify stops at startup until the upgrade script is applied or the database is re-created.
 
-An mdoc request whose signing key has no current key is still answered with `MDOC_CREATION_FAILED`, and its description now gives the reason: "Failed to create mDoc credential: the issuer's signing key for this credential is not available". An example is an mdoc configuration that names `CERTIFY_ISO_MDL` while `mosip.certify.mdoc.iaca.enabled` is `false`. The log names the key.
+An mdoc request whose signing key has no current key is still answered with `MDOC_CREATION_FAILED`, and its description now gives the reason: "Failed to create mDoc credential: the issuer's signing key for this credential is not available". The log names the key.
+
+## An mDL and a Photo ID need the IACA root and the Document Signer key
+
+An mDL or a Photo ID that is not signed with the Document Signer key has no IACA chain and no CRL, so verifiers cannot trust it. In DataProvider plugin mode:
+
+- Add and Update reject an `mso_mdoc` configuration with docType `org.iso.18013.5.1.mDL` or `org.iso.23220.photoid.1` unless it names `CERTIFY_ISO_MDL` as `keyManagerAppId` and `mosip.certify.mdoc.iaca.enabled` is true, with the new error `mdoc_requires_iaca`. An Update checks the configuration as it would be saved, so a stored mDL or Photo ID configuration with another key is rejected on its next Update.
+- While `mosip.certify.mdoc.iaca.enabled` is false, issuance fails with `MDOC_CREATION_FAILED` for an mDL and a Photo ID, whatever their key, and for any other mdoc signed with `CERTIFY_ISO_MDL`. This applies to configurations stored before these checks too: seeded by `certify_init.sql` or moved by the upgrade script. The description says that the issuer has not enabled the IACA root that the credential needs; the log names the configuration, its key and the property.
+- Other docTypes may still use any key-alias-mapper pair. In VCIssuance plugin mode the plugin signs the mdoc, so none of these checks applies.
+
+**Action for existing deployments:** set `mosip.certify.mdoc.iaca.enabled=true`, with the `mosip.kernel.keymanager.iaca.*` properties, before issuing mDLs or Photo IDs. An mDL or Photo ID configuration with a key other than `CERTIFY_VC_SIGN_EC_R1` / `EC_SECP256R1_SIGN`, which the upgrade script does not move, must be updated to `CERTIFY_ISO_MDL` / `EC_SECP256R1_SIGN`.
 
 ## The IACA CRL is served at `GET /crl/iaca.crl`
 

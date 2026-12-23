@@ -34,6 +34,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -97,6 +98,8 @@ public class MDocCredentialPhotoIdTest {
         MDocProcessor processor = new MDocProcessor(objectMapper, new MDocConfig(), coseSignatureService, keymanagerService,
                 mock(IacaRootMonitor.class));
         mDocCredential = new MDocCredential(vcFormatter, mock(SignatureService.class), coseSignatureService, keymanagerService, objectMapper, processor);
+        // a Photo ID needs the IACA root
+        ReflectionTestUtils.setField(mDocCredential, "mdocIacaEnabled", true);
 
         issuerKey = p256KeyPair();
         issuerCertificate = certificate(issuerKey);

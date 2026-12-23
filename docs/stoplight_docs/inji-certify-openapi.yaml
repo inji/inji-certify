@@ -135,7 +135,7 @@ paths:
         - Credential Configuration
       summary: Update credential configuration
       description: |-
-        Updates a credential configuration. The updated configuration must meet the same rules as Add credential configuration, except the duplicate check.
+        Updates a credential configuration. The updated configuration must meet the same rules as Add credential configuration, except the duplicate check. A stored configuration is checked as it would be saved, so an mDL or a Photo ID that does not use `CERTIFY_ISO_MDL`, or uses it while `mosip.certify.mdoc.iaca.enabled` is false, is rejected (`mdoc_requires_iaca`), and so is another configuration that names `CERTIFY_ISO_MDL` while the flag is false (`key_not_allowed_for_format`).
       operationId: updateCredentialConfiguration
       parameters:
         - name: configurationId
@@ -728,7 +728,8 @@ paths:
         - `ldp_vc`: `signatureCryptoSuite` must be declared in `mosip.certify.credential-config.credential-signing-alg-values-supported` (`unsupported_crypto_suite`), and `signatureAlgo` must be one of its algorithms (`unsupported_signature_algo`). Data Integrity suites: `eddsa-rdfc-2022` and `eddsa-jcs-2022` use `EdDSA`; `ecdsa-rdfc-2019` and `ecdsa-jcs-2019` use `ES256K` or `ES256`.
         - `mso_mdoc` and `dc+sd-jwt`: `signatureAlgo` must have a key in `mosip.certify.signature-algo.key-alias-mapper` (`key_chooser_config_not_found`). `mso_mdoc` accepts only `ES256` (`unsupported_credential_signing_alg`), and ignores `signatureCryptoSuite`.
         - `ldp_vc` and `mso_mdoc` in DataProvider plugin mode: `keyManagerAppId` and `keyManagerRefId` must be a pair the key-alias mapper gives for `signatureAlgo` (`key_chooser_app_ref_not_found`).
-        - `CERTIFY_ISO_MDL`, the Document Signer key, signs `mso_mdoc` only: in DataProvider plugin mode an `ldp_vc` or `dc+sd-jwt` configuration that names it as `keyManagerAppId` is rejected (`key_not_allowed_for_format`), and so is an `mso_mdoc` one with `qrSettings` but no `qrSignatureAlgo`, whose QR code it would sign.
+        - `CERTIFY_ISO_MDL`, the Document Signer key, signs `mso_mdoc` only: in DataProvider plugin mode an `ldp_vc` or `dc+sd-jwt` configuration that names it as `keyManagerAppId` is rejected (`key_not_allowed_for_format`), and so is an `mso_mdoc` one with `qrSettings` but no `qrSignatureAlgo`, whose QR code it would sign. The IACA root issues its certificate, so an `mso_mdoc` configuration that names it while `mosip.certify.mdoc.iaca.enabled` is false is rejected too (`key_not_allowed_for_format`).
+        - An mDL (`doctype` `org.iso.18013.5.1.mDL`) or a Photo ID (`org.iso.23220.photoid.1`) in DataProvider plugin mode must name `CERTIFY_ISO_MDL` as `keyManagerAppId`, and needs `mosip.certify.mdoc.iaca.enabled=true` (`mdoc_requires_iaca`). Without the IACA root, it has no certificate chain or CRL that verifiers can trust. Other doctypes may use any key-alias-mapper pair.
         - The issuer metadata advertises `signatureAlgo` in `credential_signing_alg_values_supported` (as its COSE identifier for `mso_mdoc`), or `signatureCryptoSuite` for `ldp_vc`. The request doesn't accept `credentialSigningAlgValuesSupported` (`invalid_request`).
 
         #### Binding methods and proof types
