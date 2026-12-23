@@ -1,6 +1,7 @@
 package io.inji.testrig.apirig.injicertify.testscripts;
 
 import java.lang.reflect.Field;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,6 +23,8 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.BaseTestMethod;
 import org.testng.internal.TestResult;
+
+import com.nimbusds.jwt.SignedJWT;
 
 import io.inji.testrig.apirig.injicertify.utils.InjiCertifyConfigManager;
 import io.inji.testrig.apirig.injicertify.utils.InjiCertifyUtil;
@@ -284,8 +287,9 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 				addComparison(expected, actual, "Issued mDoc value", "true",
 						String.valueOf(encodedCredential != null));
 			} else if ("vc+sd-jwt".equals(expectation.optString("expectedCredentialFormat"))) {
-				addComparison(expected, actual, "Issued SD-JWT value", "true",
-						String.valueOf(encodedCredential != null));
+				addComparison(expected, actual, "Issued credential (SD-JWT)", "Valid SD-JWT",
+						encodedCredential == null ? "Credential missing"
+								: isParsableSdJwt(encodedCredential) ? "Valid SD-JWT" : "Invalid SD-JWT format");
 			} else {
 				addComparison(expected, actual, "Issued VC object", "true",
 						String.valueOf(credential != null && credential.length() > 0));
@@ -309,6 +313,15 @@ public class SimplePost extends InjiCertifyUtil implements ITest {
 			String label, String expectedValue, String actualValue) {
 		expected.put(label, expectedValue);
 		actual.put(label, actualValue);
+	}
+
+	private static boolean isParsableSdJwt(String credential) {
+		try {
+			SignedJWT.parse(credential.split("~", -1)[0]);
+			return true;
+		} catch (ParseException | RuntimeException e) {
+			return false;
+		}
 	}
 
 	private static boolean expectsCredential(String output) {
